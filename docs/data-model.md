@@ -1,0 +1,110 @@
+# Data model
+
+D1 (SQLite) through Drizzle ORM. Schema source files:
+
+- `src/infrastructure/data/auth-schema.ts`: **generated** by Better Auth's CLI. Never edit by hand.
+- `src/infrastructure/data/schema.ts`: our tables.
+- `migrations/0001_*invariants*.sql`: hand-written rules (triggers, an index on Better Auth's `user` table).
+
+## Conventions
+
+| Thing | Convention |
+|---|---|
+| IDs | `TEXT`, `crypto.randomUUID()`, typed as branded `PartyId`, `InviteId`, `UserId` via `.$type<>()` |
+| Timestamps | `INTEGER` unix **milliseconds** (`mode: 'timestamp_ms'` → `Date` in TypeScript) |
+| Calendar dates | `TEXT` `YYYY-MM-DD` (`IsoDate`), validated with `swap_date is date(swap_date)` |
+| Money | `INTEGER` cents + `currency` (default `AUD`) |
+| Emails | Stored trimmed + lowercased; `invites` has a `CHECK` enforcing it |
+| Link tokens | Only `sha256Hex(token)` is stored; the raw token lives only in the URL |
+| Enums | `TEXT` + a `CHECK (col in (...))` built from the same `as const` tuple as the TypeScript union (`oneOf()` in `schema.ts`) |
+| Deletes | No hard deletes, except deleting a whole party (cascades). Members are `removed`, invites `revoked`. |
+| Foreign keys | Enforced (D1's default). Our tables reference `user` **without** cascade, so a user who's in a party can't be deleted by accident. |
+
+## Tables
+
+### Better Auth (generated)
+
+| Table | Holds |
+|---|---|
+| `user` | Account: `email` (unique), `name`, `email_verified`, `image`, **`role`** (`admin`/`organiser`/`user`, our additional field) |
+| `session` | Sessions; deleted with the user |
+| `account` | One row per login method linked to a user (e.g. Google); deleted with the user |
+| `verification` | Email codes and magic-link tokens, **hashed** |
+
+### Ours
+
+**`parties`**: `id`, `name`, `status` (`open`/`locked`/`drawn`), `budget_cents`, `currency`, `swap_date`, `join_token_hash` (share link; `NULL` = off; unique), `created_by` (audit only; ownership is in `party_members`), `created_at`, `locked_at`, `drawn_at`, `drawn_by`.
+
+**`invites`**: one table for both kinds.
+
+| Column | Party invite | Organiser invite |
+|---|---|---|
+| `kind` | `party` | `organiser` |
+| `party_id` | set | `NULL` |
+| `role` | `guest` or `owner` (co-host) | `NULL` |
+
+Plus `email`, `token_hash` (unique), `invited_by`, `created_at`, `expires_at`, `accepted_at`, `accepted_by`, `revoked_at`. Partial unique indexes allow **one live invite** per (party, email) and per organiser email.
+
+**`party_members`**: primary key `(party_id, user_id)`. `role` (`owner`/`guest`), `status` (`pending`/`approved`/`removed`), `participates`, `source` (`creator`/`invite`/`link`), `invite_id`, `joined_at`, `approved_at`, `approved_by`, `removed_at`. Indexed on `user_id` for "my parties". `CHECK`: owners are always approved.
+
+**`assignments`**: primary key `(party_id, giver_id)`; unique `(party_id, recipient_id)`; `CHECK giver_id <> recipient_id`; both ids are composite foreign keys to `party_members`. **Never listed in any UI.**
+
+## Database-enforced rules (triggers)
+
+In the custom invariants migration. Services check these first to give friendly errors; the triggers are the backstop. The `RAISE` messages double as error codes.
+
+| Rule | Mechanism | Error |
+|---|---|---|
+| Exactly one platform owner | Partial unique index on `user(role) WHERE role = 'admin'` | `UNIQUE constraint failed` |
+| Nobody joins a party that isn't open | `BEFORE INSERT ON party_members` | `party_not_open` |
+| A party keeps at least one approved owner | `BEFORE UPDATE OF role, status ON party_members` | `last_owner` |
+| Who's in the draw is frozen once locked | `BEFORE UPDATE OF status, participates` when party ≠ open | `party_not_open` |
+| Assignments only during the draw, between approved participants | `BEFORE INSERT ON assignments` | `invalid_assignment` |
+| Assignments can't be edited | `BEFORE UPDATE ON assignments` | `assignments_immutable` |
+
+There's intentionally **no `DELETE` trigger** for the last owner: triggers also fire on cascading deletes, so it would block deleting a party. The app never deletes member rows (it sets `status = 'removed'`).
+
+## Guarded statements (race-safe state changes)
+
+Never check-then-write in two statements for these:
+
+```sql
+-- Join (share link): only succeeds while open
+INSERT INTO party_members (...) SELECT ... WHERE EXISTS (SELECT 1 FROM parties WHERE id = ? AND status = 'open');
+
+-- Lock: only from open, only with nobody pending
+UPDATE parties SET status = 'locked', locked_at = ?
+ WHERE id = ? AND status = 'open'
+   AND NOT EXISTS (SELECT 1 FROM party_members WHERE party_id = ? AND status = 'pending');
+
+-- Draw: insert all assignments, then mark drawn, in ONE db.batch()
+UPDATE parties SET status = 'drawn', drawn_at = ?, drawn_by = ? WHERE id = ? AND status = 'locked';
+```
+
+Check the affected row count: `0` means someone else got there first, or the precondition failed.
+
+## Migrations workflow
+
+Migrations live in `migrations/` at the project root (`out` in `drizzle.config.ts`, `migrations_dir` in `wrangler.jsonc`). Wrangler applies them in number order.
+
+| Change | Steps |
+|---|---|
+| Our tables | Edit `schema.ts` → `bunx drizzle-kit generate --name=<kebab-case>` → review SQL → `bun run db:migrate:local` |
+| Better Auth options (new plugin/field) | Edit `options.ts` → `bun run auth:generate` → `bunx drizzle-kit generate --name=<name>` → apply |
+| Triggers / hand-written SQL | `bunx drizzle-kit generate --custom --name=<name>` → write SQL in the empty file (separate statements with `--> statement-breakpoint`) → apply |
+
+Rules:
+
+- **Never edit a migration that's been applied anywhere.** Add a new one.
+- Always use `--custom` for hand-written SQL, so Drizzle records it in `migrations/meta/_journal.json` and the numbering stays consistent.
+- Apply to production with `bun run db:migrate:remote` only when deploying code that needs it.
+- After changing `auth-schema.ts` or `schema.ts`, `bunx drizzle-kit generate` should be the only thing that produces SQL; if it reports changes you didn't intend, a path or import is wrong.
+
+## SQLite gotcha: CHECK and NULL
+
+A `CHECK` whose expression evaluates to `NULL` **passes**. Examples caught while building this schema:
+
+- `swap_date = date(swap_date)` let `2026-13-01` through, because `date('2026-13-01')` is `NULL`. Fixed with `swap_date is date(swap_date)`.
+- `role in ('owner','guest')` let a `NULL` role through inside an `AND`. Fixed with an explicit `role is not null`.
+
+When writing a `CHECK`, ask "what if this column is NULL?"

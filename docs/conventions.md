@@ -1,0 +1,61 @@
+# Conventions
+
+## Inside a feature folder
+
+Feature folders are flat: no `application/` or `presentation/` subfolders. A file's role comes from its name:
+
+| File | Role | May import |
+|---|---|---|
+| `routes.tsx` | HTTP: parse and validate input, call a use case, render or redirect | anything in its feature; top-level `domain/`, `infrastructure/`, `presentation/` |
+| `views.tsx` (split into `*-views.tsx` when it grows) | `hono/jsx` pages | `presentation/views/` |
+| Adapters that read cookies or headers (e.g. `sign-up-policy.ts`) | presentation | same as `routes.tsx` |
+| **Use cases**, named verb-first (`start-login.ts`, `lock-party.ts`) | application | pure rule files in its feature; top-level `domain/` and `infrastructure/`. **Never** `hono` or `presentation/` |
+| **Pure rules**, named as nouns (`shuffle.ts`) | domain | top-level `domain/` only |
+| `*.test.ts` | tests, next to the file they test | anything |
+
+Example, once built:
+
+```
+features/draw/
+  routes.tsx  views.tsx
+  lock-party.ts  unlock-party.ts  run-draw.ts  get-my-recipient.ts
+  shuffle.ts  shuffle.test.ts  run-draw.test.ts
+```
+
+## Use cases
+
+- Signature: `export async function lockParty(deps, actor, input)`.
+  - `deps`: `db` plus any interfaces (mailer, clock).
+  - `actor`: the logged-in user (`{ id, role }`). Omit it for use cases without one, e.g. `startLogin(deps, input)`.
+  - `input`: already validated by the route.
+- **Expected failures are return values**, not exceptions: `{ ok: false, error: 'party_not_open' }`. Reuse the database triggers' `RAISE` codes where they overlap. Routes map them to responses.
+- **Authorisation lives in the use case** (e.g. `requirePartyRole`, planned), so it holds whatever calls it. Middleware like `requireUser` is only a first gate.
+- Use Drizzle directly (no repositories). For join, lock and draw, use the guarded statements in [data-model.md](data-model.md#guarded-statements-race-safe-state-changes).
+
+## Routes and views
+
+- Each feature exports one `Hono<AppEnv>` sub-app from `routes.tsx`, mounted in `src/index.tsx`.
+- Forms `POST`; success answers with a `303` redirect. Pass any user-supplied redirect through `safeNext()`.
+- Read the current user from `c.var.user`, the database from `c.var.db`, Better Auth from `c.var.auth`.
+- Views are wrapped in `Layout`. No client framework; a few lines of inline JS at most.
+- Never show other members' email addresses on guest-facing pages; show names.
+
+## Types
+
+- Branded IDs (`UserId`, `PartyId`, `InviteId`): cast only at boundaries (ID generators, Drizzle `.$type<>()`, reading the session).
+- Statuses and roles come from the `as const` tuples in `src/domain/types.ts`; don't repeat string literals elsewhere.
+
+## Style
+
+- Files kebab-case. One use case per file.
+- Australian/British English in user-facing text and docs ("organiser", "authorise").
+- Comments explain *why*. Keep existing ones accurate when you change code.
+
+## Adding a use case
+
+1. Find the rule in [product-rules.md](product-rules.md). If it isn't there, ask.
+2. Schema change? Edit `src/infrastructure/data/schema.ts` → `bunx drizzle-kit generate --name=<kebab-case>` → review the SQL → `bun run db:migrate:local`. See [data-model.md](data-model.md#migrations-workflow).
+3. Write the use case and its tests in `src/features/<feature>/`.
+4. Add the route and view. New feature? Mount its routes in `src/index.tsx`.
+5. `bun run typecheck && bun run test`, then try it in `bun run dev`.
+6. Tick it off in [roadmap.md](roadmap.md); record any design decision in [decisions.md](decisions.md).

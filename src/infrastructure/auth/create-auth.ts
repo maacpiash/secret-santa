@@ -1,0 +1,100 @@
+// The per-request Better Auth instance. On Workers, `env` only exists inside a request,
+// so it's built by middleware for each request — never at module level.
+import { betterAuth } from 'better-auth'
+import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { drizzle } from 'drizzle-orm/d1'
+import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
+import * as authSchema from '../data/auth-schema'
+import { emails, type Mailer } from '../email'
+import { createAuthOptions } from './options'
+
+/** What auth needs from the Worker's env. CloudflareBindings satisfies this. */
+export interface AuthEnv {
+  DB: D1Database
+  BETTER_AUTH_URL: string
+  BETTER_AUTH_SECRET: string
+  GOOGLE_CLIENT_ID: string
+  GOOGLE_CLIENT_SECRET: string
+  PLATFORM_OWNER_EMAIL: string
+}
+
+/**
+ * Decides whether a brand-new account may be created. Runs for every sign-up path
+ * (email code and Google) with the headers of the request creating the account,
+ * so it can read cookies. The platform owner is always allowed and never reaches this.
+ */
+export type SignUpPolicy = (args: { email: string; headers: Headers }) => Promise<boolean>
+
+export type AuthDeps = {
+  ctx: Pick<ExecutionContext, 'waitUntil'>
+  mailer: Mailer
+  canSignUp: SignUpPolicy
+}
+
+export const normalizeEmail = (email: string) => email.trim().toLowerCase()
+
+export function createAuth(env: AuthEnv, deps: AuthDeps) {
+  return createAuthWithDb(drizzle(env.DB), env, deps)
+}
+
+/** Split out so tests can pass a different SQLite driver. */
+export function createAuthWithDb(
+  db: BaseSQLiteDatabase<'sync' | 'async', unknown>,
+  env: Omit<AuthEnv, 'DB'>,
+  { ctx, mailer, canSignUp }: AuthDeps,
+) {
+  const baseURL = env.BETTER_AUTH_URL
+  const platformOwnerEmail = normalizeEmail(env.PLATFORM_OWNER_EMAIL)
+
+  // Send after the response, so response time doesn't reveal whether an email was sent.
+  const sendLater = (email: Parameters<Mailer['send']>[0]) =>
+    ctx.waitUntil(mailer.send(email).catch((err) => console.error('Email failed', email.subject, err)))
+
+  const options = createAuthOptions({
+    sendCode: async ({ email, otp }) => sendLater(emails.code(email, otp)),
+    sendMagicLink: async ({ email, token }) =>
+      sendLater(emails.magicLink(email, `${baseURL}/auth/continue?token=${encodeURIComponent(token)}`)),
+  })
+
+  return betterAuth({
+    ...options,
+    baseURL,
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [baseURL],
+    database: drizzleAdapter(db, { provider: 'sqlite', schema: authSchema }),
+
+    socialProviders: {
+      google: {
+        clientId: env.GOOGLE_CLIENT_ID,
+        clientSecret: env.GOOGLE_CLIENT_SECRET,
+        prompt: 'select_account', // let friends pick which Google account
+      },
+    },
+
+    advanced: {
+      useSecureCookies: baseURL.startsWith('https://'),
+    },
+
+    databaseHooks: {
+      user: {
+        create: {
+          // Runs for every new account: email code or Google.
+          before: async (user, hookCtx) => {
+            const email = normalizeEmail(user.email)
+            // Only a confirmed inbox can become platform owner. The unique index in the
+            // invariants migration stops a second one regardless.
+            const isPlatformOwner = user.emailVerified === true && email === platformOwnerEmail
+            // Browser requests (Google callback) carry `request`; server-side auth.api calls carry `headers`.
+            const headers = new Headers(hookCtx?.request?.headers ?? hookCtx?.headers ?? undefined)
+            if (!isPlatformOwner && !(await canSignUp({ email, headers }))) {
+              return false // Better Auth aborts the sign-up
+            }
+            return { data: { ...user, email, role: isPlatformOwner ? 'admin' : 'user' } }
+          },
+        },
+      },
+    },
+  })
+}
+
+export type Auth = ReturnType<typeof createAuth>

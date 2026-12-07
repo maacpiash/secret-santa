@@ -1,0 +1,171 @@
+// Domain tables. Better Auth's tables (user, session, account, verification) live in ./auth-schema.ts.
+// Conventions: IDs are TEXT, timestamps are INTEGER unix ms, emails are stored trimmed + lowercased,
+// secret tokens are stored only as SHA-256 hex hashes. Rows are never hard-deleted except via party deletion.
+
+import { sql } from 'drizzle-orm'
+import {
+  sqliteTable,
+  text,
+  integer,
+  primaryKey,
+  foreignKey,
+  uniqueIndex,
+  index,
+  check,
+  type AnySQLiteColumn,
+} from 'drizzle-orm/sqlite-core'
+import { user } from './auth-schema'
+import {
+  PARTY_STATUSES,
+  MEMBER_ROLES,
+  MEMBER_STATUSES,
+  MEMBER_SOURCES,
+  INVITE_KINDS,
+  type PartyId,
+  type UserId,
+  type InviteId,
+  type IsoDate,
+} from '../../domain/types'
+
+/** CHECK (col IN ('a', 'b')) built from the same tuple the TypeScript union comes from. */
+const oneOf = (col: AnySQLiteColumn, values: readonly string[]) =>
+  sql`${col} in (${sql.raw(values.map((v) => `'${v}'`).join(', '))})`
+
+const ms = (name: string) => integer(name, { mode: 'timestamp_ms' })
+
+// ─── parties ────────────────────────────────────────────────────────────────
+
+export const parties = sqliteTable(
+  'parties',
+  {
+    id: text('id').$type<PartyId>().primaryKey(),
+    name: text('name').notNull(),
+    status: text('status', { enum: PARTY_STATUSES }).notNull().default('open'),
+    budgetCents: integer('budget_cents'),
+    currency: text('currency').notNull().default('AUD'),
+    swapDate: text('swap_date').$type<IsoDate>(),
+    /** Hash of the shareable join link's token. NULL = share link disabled. Rotating it kills the old link. */
+    joinTokenHash: text('join_token_hash'),
+    /** Audit only — ownership lives in party_members.role. */
+    createdBy: text('created_by').$type<UserId>().notNull().references(() => user.id),
+    createdAt: ms('created_at').notNull(),
+    lockedAt: ms('locked_at'),
+    drawnAt: ms('drawn_at'),
+    drawnBy: text('drawn_by').$type<UserId>().references(() => user.id),
+  },
+  (t) => [
+    uniqueIndex('parties_join_token_hash_uq').on(t.joinTokenHash),
+    check('parties_status_ck', oneOf(t.status, PARTY_STATUSES)),
+    check('parties_budget_ck', sql`${t.budgetCents} is null or ${t.budgetCents} >= 0`),
+    // `is` (not `=`) so an invalid date, where date() returns NULL, fails instead of slipping through.
+    check('parties_swap_date_ck', sql`${t.swapDate} is date(${t.swapDate})`),
+  ],
+)
+
+// ─── invites ────────────────────────────────────────────────────────────────
+
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: text('id').$type<InviteId>().primaryKey(),
+    kind: text('kind', { enum: INVITE_KINDS }).notNull(),
+    /** Set for 'party' invites, NULL for 'organiser' invites. */
+    partyId: text('party_id').$type<PartyId>().references(() => parties.id, { onDelete: 'cascade' }),
+    /** Role granted in the party: 'guest', or 'owner' for a co-host. NULL for 'organiser' invites. */
+    role: text('role', { enum: MEMBER_ROLES }),
+    email: text('email').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    invitedBy: text('invited_by').$type<UserId>().notNull().references(() => user.id),
+    createdAt: ms('created_at').notNull(),
+    expiresAt: ms('expires_at').notNull(),
+    acceptedAt: ms('accepted_at'),
+    acceptedBy: text('accepted_by').$type<UserId>().references(() => user.id),
+    revokedAt: ms('revoked_at'),
+  },
+  (t) => [
+    uniqueIndex('invites_token_hash_uq').on(t.tokenHash),
+    // At most one live invite per email per party, and per email for organiser invites.
+    uniqueIndex('invites_live_party_uq')
+      .on(t.partyId, t.email)
+      .where(sql`kind = 'party' and accepted_at is null and revoked_at is null`),
+    uniqueIndex('invites_live_organiser_uq')
+      .on(t.email)
+      .where(sql`kind = 'organiser' and accepted_at is null and revoked_at is null`),
+    check('invites_kind_ck', oneOf(t.kind, INVITE_KINDS)),
+    check(
+      'invites_shape_ck',
+      // Explicit `is not null`: a CHECK that evaluates to NULL passes in SQLite.
+      sql`(${t.kind} = 'party' and ${t.partyId} is not null and ${t.role} is not null and ${t.role} in ('owner', 'guest'))
+       or (${t.kind} = 'organiser' and ${t.partyId} is null and ${t.role} is null)`,
+    ),
+    check('invites_email_ck', sql`${t.email} = lower(trim(${t.email}))`),
+  ],
+)
+
+// ─── party_members ──────────────────────────────────────────────────────────
+
+export const partyMembers = sqliteTable(
+  'party_members',
+  {
+    partyId: text('party_id').$type<PartyId>().notNull().references(() => parties.id, { onDelete: 'cascade' }),
+    userId: text('user_id').$type<UserId>().notNull().references(() => user.id),
+    role: text('role', { enum: MEMBER_ROLES }).notNull().default('guest'),
+    status: text('status', { enum: MEMBER_STATUSES }).notNull().default('pending'),
+    /** Hosts can run a party without being in the draw. */
+    participates: integer('participates', { mode: 'boolean' }).notNull().default(true),
+    source: text('source', { enum: MEMBER_SOURCES }).notNull(),
+    inviteId: text('invite_id').$type<InviteId>().references(() => invites.id),
+    joinedAt: ms('joined_at').notNull(),
+    approvedAt: ms('approved_at'),
+    approvedBy: text('approved_by').$type<UserId>().references(() => user.id),
+    removedAt: ms('removed_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.partyId, t.userId] }),
+    index('party_members_user_idx').on(t.userId), // "my parties"
+    check('party_members_role_ck', oneOf(t.role, MEMBER_ROLES)),
+    check('party_members_status_ck', oneOf(t.status, MEMBER_STATUSES)),
+    check('party_members_source_ck', oneOf(t.source, MEMBER_SOURCES)),
+    // Owners are always approved; to remove an owner, demote them first.
+    check('party_members_owner_ck', sql`${t.role} <> 'owner' or ${t.status} = 'approved'`),
+  ],
+)
+
+// ─── assignments ────────────────────────────────────────────────────────────
+// Never exposed as a list in any UI — each user only ever reads the row where giver_id = their id.
+
+export const assignments = sqliteTable(
+  'assignments',
+  {
+    partyId: text('party_id').$type<PartyId>().notNull().references(() => parties.id, { onDelete: 'cascade' }),
+    giverId: text('giver_id').$type<UserId>().notNull(),
+    recipientId: text('recipient_id').$type<UserId>().notNull(),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.partyId, t.giverId] }),
+    uniqueIndex('assignments_recipient_uq').on(t.partyId, t.recipientId), // everyone receives exactly once
+    check('assignments_not_self_ck', sql`${t.giverId} <> ${t.recipientId}`),
+    foreignKey({
+      name: 'assignments_giver_fk',
+      columns: [t.partyId, t.giverId],
+      foreignColumns: [partyMembers.partyId, partyMembers.userId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'assignments_recipient_fk',
+      columns: [t.partyId, t.recipientId],
+      foreignColumns: [partyMembers.partyId, partyMembers.userId],
+    }).onDelete('cascade'),
+  ],
+)
+
+// ─── Row types ──────────────────────────────────────────────────────────────
+
+export type Party = typeof parties.$inferSelect
+export type NewParty = typeof parties.$inferInsert
+export type Invite = typeof invites.$inferSelect
+export type NewInvite = typeof invites.$inferInsert
+export type PartyMember = typeof partyMembers.$inferSelect
+export type NewPartyMember = typeof partyMembers.$inferInsert
+export type Assignment = typeof assignments.$inferSelect
+export type NewAssignment = typeof assignments.$inferInsert

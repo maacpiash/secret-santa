@@ -1,0 +1,59 @@
+# Secret Santa
+
+A small web app for running Secret Santa parties with friends. Hosts create a party, invite people by email or with a shareable link, approve who joins, lock the party and run the draw. Each guest logs in to see only their own recipient.
+
+Live at **https://santa.ahadchowdhury.com** (short link: `pia.sh/santa`).
+
+## How it works
+
+1. **Host creates a party** (name, budget, swap date).
+2. **Guests join** through an email invite or a share link posted in a group chat. They sign up with a 6-digit email code or Google.
+3. **Host approves** people who joined through the share link, then **locks** the party. Nobody new can join after that.
+4. **Host runs the draw.** Everyone gets an email, then logs in to see who they're buying for.
+
+Nobody, including hosts, can see the full list of pairings in the app.
+
+## Stack
+
+| Concern | Choice |
+|---|---|
+| Runtime | Cloudflare Workers (workerd) |
+| Web framework | [Hono](https://hono.dev) with server-rendered `hono/jsx` |
+| Database | Cloudflare D1 (SQLite) via [Drizzle ORM](https://orm.drizzle.team) |
+| Auth | [Better Auth](https://www.better-auth.com): email codes, magic links, Google |
+| Package manager | Bun (package manager only; the app runs on workerd) |
+| Tests | Vitest 4 with `@cloudflare/vitest-pool-workers` |
+
+## Getting started
+
+```sh
+bun install
+cp .env.example .env                 # then fill in the values (see docs/development.md)
+bun run cf-typegen                   # generate binding + runtime types
+bun run db:migrate:local             # create the local D1 database
+bun run dev                          # http://localhost:8787
+```
+
+Emails (login codes and links) are printed to the `bun run dev` terminal in local development.
+
+To log in the first time, use the address in `PLATFORM_OWNER_EMAIL`. That account becomes the platform owner.
+
+## Scripts
+
+| Script | What it does |
+|---|---|
+| `bun run dev` | Local dev server (workerd + local D1) |
+| `bun run typecheck` | `tsc --noEmit` |
+| `bun run test` | Vitest (tests run inside workerd) |
+| `bun run cf-typegen` | Regenerate `worker-configuration.d.ts` after changing `wrangler.jsonc` |
+| `bun run auth:generate` | Regenerate Better Auth's tables after changing its options |
+| `bun run db:generate` | Create a migration from schema changes |
+| `bun run db:migrate:local` | Apply migrations to the local D1 |
+| `bun run db:migrate:remote` | Apply migrations to production D1 |
+| `bun run deploy` | Deploy to Cloudflare |
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the code is organised and why
+- [AGENTS.md](AGENTS.md): short index and hard rules for AI coding agents (`CLAUDE.md` imports it)
+- [docs/](docs/): product rules, data model, auth, development, testing, deployment, roadmap and decisions

@@ -1,0 +1,32 @@
+{
+  "name": "secret-santa",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy --minify",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest",
+    "auth:generate": "auth generate --config scripts/auth-cli.ts --adapter drizzle --dialect sqlite --output src/data/auth-schema.ts --yes",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply santa --local",
+    "db:migrate:remote": "wrangler d1 migrations apply santa --remote"
+  },
+  "dependencies": {
+    "better-auth": "^1.7.30",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "auth": "^1.7.30",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^7.0.2",
+    "vitest": "^4",
+    "wrangler": "^4.171.1"
+  },
+  "trustedDependencies": [
+    "esbuild",
+    "workerd"
+  ]
+}

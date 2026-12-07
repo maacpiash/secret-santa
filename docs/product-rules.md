@@ -1,0 +1,100 @@
+# Product rules
+
+The rules the app enforces. If code and this document disagree, ask before changing either.
+
+## Roles
+
+There are two independent kinds of role.
+
+**Platform role** (`user.role`, one per account)
+
+| Role | Who | Can |
+|---|---|---|
+| `admin` | The **platform owner**. Exactly one, set by `PLATFORM_OWNER_EMAIL` at sign-up. | Everything an organiser can, plus invite organisers and see the cross-party overview |
+| `organiser` | Invited by the platform owner | Create parties |
+| `user` | Everyone else | Join parties they're invited to or have a link for |
+
+**Party role** (`party_members.role`, one per person per party)
+
+| Role | Can |
+|---|---|
+| `owner` | Manage that party: settings, share link, invites, approvals, co-hosts, lock/unlock, draw. A party can have several owners (co-hosts). |
+| `guest` | Take part; see their own recipient after the draw |
+
+Creating a party makes you its first owner. A party must always keep at least one approved owner.
+
+## Party lifecycle
+
+```
+open ──lock──► locked ──draw──► drawn
+  ▲              │
+  └───unlock─────┘   (allowed until the draw)
+```
+
+| Status | Joining | Approving / removing members | Changing who's in the draw | Draw |
+|---|---|---|---|---|
+| `open` | ✅ via invite or share link | ✅ | ✅ | ❌ |
+| `locked` | ❌ | ❌ | ❌ | ✅ |
+| `drawn` | ❌ | ❌ | ❌ | ❌ (final) |
+
+- **Locking** requires that nobody is `pending`: approve or remove them first.
+- **Co-hosts** can still be added or removed (role changes) while locked or drawn.
+- **There's no redraw.** A drawn party is final. If something goes wrong, the platform owner fixes it by hand.
+
+## Joining a party
+
+### Email invite (`/i/<token>`)
+
+- An owner enters email addresses; each gets a unique invite link (expires; can be revoked).
+- An invite works only for **the address it was sent to**. Someone logged in with a different email sees "this invite was for x".
+- Accepting makes you an **approved** member straight away, since the owner chose your address. A co-host invite makes you an approved owner.
+- At most one live invite per email per party.
+
+### Share link (`/p/<token>`)
+
+- An owner can generate one share link per party to post in group chats. Regenerating it cancels the old link; it can also be turned off.
+- Anyone with the link can sign up and request to join while the party is **open**. They become **pending** until an owner approves them.
+- Once the party is locked, the link stops working, both for joining and for creating new accounts.
+
+### Organiser invite
+
+- Only the platform owner can send these. Accepting grants the `organiser` platform role.
+
+### Who may create an account at all
+
+Only:
+
+1. the platform owner's address, or
+2. someone who arrived through an **open** party's share link, or
+3. someone with a **live** invite (party or organiser) to **that exact email**.
+
+Everyone else sees the normal "enter your code" screen but never receives a code. See [auth.md](auth.md).
+
+## Membership
+
+| Status | Meaning |
+|---|---|
+| `pending` | Joined through the share link; waiting for an owner |
+| `approved` | In the party |
+| `removed` | Taken out by an owner; kept for history (rows aren't deleted) |
+
+- **`participates`** (default on): an approved member can be left out of the draw, e.g. a host who's organising but not playing.
+- Owners are always `approved`. To remove an owner, demote them to guest first. The last owner can't be demoted.
+
+## The draw
+
+- Only approved members with `participates = true` are included.
+- **Minimum participants: 3** (proposed; see [roadmap.md](roadmap.md#open-questions)).
+- The shuffle uses `crypto.getRandomValues` (Fisher–Yates), then each person gives to the next in the shuffled order and the last gives to the first. That guarantees one single loop and nobody drawing themselves.
+- All assignments and the status change to `drawn` are written in one `db.batch()` (a single transaction).
+- After the draw, every participant gets an email saying the draw is done, with a link to the party page. The **recipient's name isn't in the email** (proposed; see open questions).
+
+## Privacy rules
+
+These are hard rules; see [AGENTS.md](../AGENTS.md#hard-rules-ask-before-breaking-any).
+
+- A participant sees **only their own recipient**, on the party page, after logging in.
+- **No screen shows the full list of pairings**, not to owners, co-hosts or the platform owner. Owners see who's joined, who's approved, and whether the draw is done.
+- The platform owner's overview shows parties, owners and member counts, never pairings.
+- Reading pairings means querying D1 directly. That's deliberate, and as the operator you're trusted not to.
+- Never put other members' email addresses on a guest-facing page; show names.

@@ -1,0 +1,66 @@
+// Better Auth settings that don't need `env`. Shared by the per-request instance (./index.ts)
+// and the schema-generating CLI (scripts/auth-cli.ts), so generated tables always match the app.
+import type { BetterAuthOptions } from 'better-auth'
+import { emailOTP, magicLink } from 'better-auth/plugins'
+
+export type AuthSenders = {
+  sendCode: (args: { email: string; otp: string }) => Promise<void>
+  /** Gets the raw token, not Better Auth's GET URL — we email our own "Continue" page instead. */
+  sendMagicLink: (args: { email: string; token: string }) => Promise<void>
+}
+
+export const noopSenders: AuthSenders = {
+  sendCode: async () => {},
+  sendMagicLink: async () => {},
+}
+
+export function createAuthOptions(senders: AuthSenders) {
+  return {
+    basePath: '/api/auth',
+
+    // These flows only run through our own routes, which call auth.api.* on the server:
+    // the code routes tie a code to the browser that asked for it, and magic links are
+    // verified by a POST from our "Continue" page so email scanners can't use them up.
+    disabledPaths: [
+      '/email-otp/send-verification-otp',
+      '/email-otp/check-verification-otp',
+      '/email-otp/verify-email',
+      '/sign-in/email-otp',
+      '/forget-password/email-otp',
+      '/email-otp/reset-password',
+      '/magic-link/verify',
+    ],
+
+    user: {
+      additionalFields: {
+        // 'admin' (platform owner) | 'organiser' | 'user'. input: false = no request can set it.
+        role: { type: 'string', required: true, defaultValue: 'user', input: false },
+      },
+    },
+
+    account: {
+      accountLinking: { enabled: true, trustedProviders: ['google'] },
+    },
+
+    session: {
+      expiresIn: 60 * 60 * 24 * 30, // 30 days, so most friends log in once
+      updateAge: 60 * 60 * 24, // refresh the expiry at most once a day
+    },
+
+    plugins: [
+      emailOTP({
+        sendVerificationOTP: ({ email, otp }) => senders.sendCode({ email, otp }),
+        otpLength: 6,
+        expiresIn: 300,
+        allowedAttempts: 3,
+        storeOTP: 'hashed',
+      }),
+      magicLink({
+        sendMagicLink: ({ email, token }) => senders.sendMagicLink({ email, token }),
+        disableSignUp: true, // only the code flow creates accounts
+        expiresIn: 900,
+        storeToken: 'hashed',
+      }),
+    ],
+  } satisfies BetterAuthOptions
+}

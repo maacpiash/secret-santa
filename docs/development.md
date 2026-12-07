@@ -1,0 +1,91 @@
+# Development
+
+## Prerequisites
+
+- Bun (package manager and script runner)
+- A Cloudflare account with Wrangler logged in (`bunx wrangler login`) for anything remote
+- A Google OAuth client (only needed to test Google sign-in)
+
+## First-time setup
+
+```sh
+bun install
+cp .env.example .env          # fill in values (below)
+bunx auth secret              # paste into BETTER_AUTH_SECRET
+openssl rand -base64 32       # paste into COOKIE_SECRET
+bun run cf-typegen
+bun run db:migrate:local
+bun run dev
+```
+
+Open http://localhost:8787/login and enter the `PLATFORM_OWNER_EMAIL` address. The code appears in the terminal.
+
+## Configuration
+
+Non-secret values are `vars` in `wrangler.jsonc` (committed). Secrets are listed by name in `secrets.required` and set with `wrangler secret put` in production. Locally, everything comes from `.env` (not committed), which overrides `vars`.
+
+| Name | Kind | Local value | Purpose |
+|---|---|---|---|
+| `BETTER_AUTH_URL` | var | `http://localhost:8787` | Base URL for links, cookies, OAuth callbacks |
+| `PLATFORM_OWNER_EMAIL` | var | your email | The one account that becomes `admin` |
+| `BETTER_AUTH_SECRET` | secret | `bunx auth secret` | Better Auth signing/encryption |
+| `COOKIE_SECRET` | secret | `openssl rand -base64 32` | Signs our own cookies |
+| `GOOGLE_CLIENT_ID` | secret | from Google Cloud | Google sign-in |
+| `GOOGLE_CLIENT_SECRET` | secret | from Google Cloud | Google sign-in |
+| `DB` | D1 binding | local SQLite in `.wrangler/` | Database |
+
+We use `.env`, not `.dev.vars`. Wrangler reads one or the other, never both. If a `.dev.vars` file exists, `.env` is ignored.
+
+After changing `wrangler.jsonc` (bindings, vars, secrets, compatibility date/flags), run `bun run cf-typegen` and commit `worker-configuration.d.ts`.
+
+## `package.json` scripts
+
+The docs assume these exist:
+
+```json
+"scripts": {
+  "dev": "wrangler dev",
+  "deploy": "wrangler deploy --minify",
+  "cf-typegen": "wrangler types --env-interface CloudflareBindings",
+  "typecheck": "tsc --noEmit",
+  "test": "vitest",
+  "auth:generate": "auth generate --config scripts/auth-cli.ts --adapter drizzle --dialect sqlite --output src/infrastructure/data/auth-schema.ts --yes",
+  "db:generate": "drizzle-kit generate",
+  "db:migrate:local": "wrangler d1 migrations apply santa --local",
+  "db:migrate:remote": "wrangler d1 migrations apply santa --remote"
+}
+```
+
+## Everyday commands
+
+| Task | Command |
+|---|---|
+| Run locally | `bun run dev` |
+| Type-check | `bun run typecheck` |
+| Tests | `bun run test` |
+| Query local DB | `bunx wrangler d1 execute santa --local --command "select email, role from user"` |
+| Reset local DB | Delete `.wrangler/state`, then `bun run db:migrate:local` |
+| Schema change | See [data-model.md](data-model.md#migrations-workflow) |
+| Better Auth option change | `bun run auth:generate`, then `bunx drizzle-kit generate --name=<name>` |
+
+Local resources only: when Wrangler asks whether to connect to remote resources for local dev, answer **No**.
+
+## Testing the login flows by hand
+
+- **Platform owner:** `/login` with `PLATFORM_OWNER_EMAIL` → code in terminal → enter code + name.
+- **Existing account:** `/login` again with the same email → magic link in terminal → open it → **Continue**.
+- **Friend sign-up:** needs a join cookie, which the share-link/invite pages will set (planned). Until then, insert a party with a known `join_token_hash` and set the cookie in a test.
+- **Google:** needs real `GOOGLE_CLIENT_ID`/`SECRET` in `.env`.
+
+## Gotchas
+
+- **Bun is not the runtime.** Code in `src/` runs on workerd. No `Bun.*`, no `bun:sqlite`. Node built-ins only via `nodejs_compat`, and only when necessary.
+- **`env` only exists inside a request.** Never create the Better Auth instance or Drizzle client at module level; the `services` middleware does it per request.
+- **Types come from `wrangler types`.** Don't install `@cloudflare/workers-types` and don't add `"DOM"` to `lib`. If `crypto` or `D1Database` is "not found", run `bun run cf-typegen` and check `tsconfig.json` has `"types": ["./worker-configuration.d.ts"]`.
+- **Vitest 4 only.** `@cloudflare/vitest-pool-workers` doesn't support Vitest 5; `bun add -d vitest` without a version will break it.
+- **Better Auth's CLI** is the `auth` package. `@better-auth/cli` is deprecated and stuck at 1.4. Keep `auth` and `better-auth` on the same version.
+- **`auth generate` needs** `--adapter drizzle --dialect sqlite`, so it can generate without a database connection (D1 only exists inside a request).
+- **SQLite `CHECK` with `NULL` passes.** See [data-model.md](data-model.md#sqlite-gotcha-check-and-null).
+- **Triggers fire on cascading deletes.** Don't add `DELETE` triggers on child tables that would block deleting a party.
+- **Hono's `csrf()`** rejects cross-origin **form** POSTs. When testing with `curl`, send `-H "Origin: http://localhost:8787"`.
+- **Cookies on localhost** use plain names; on https they're `__Host-…`. Tests that set cookies by hand must use the right name for the URL.

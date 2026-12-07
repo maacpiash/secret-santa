@@ -1,0 +1,116 @@
+# Authentication
+
+Better Auth 1.7 with the **email OTP** and **magic link** plugins, plus **Google**. Our own routes sit in front of the parts that need custom behaviour.
+
+## Files
+
+| File | Role |
+|---|---|
+| `src/infrastructure/auth/options.ts` | `createAuthOptions(senders)`: settings that don't need `env`; shared with the CLI |
+| `src/infrastructure/auth/create-auth.ts` | `createAuth(env, { ctx, mailer, canSignUp })`: per-request instance; platform owner rule; sign-up hook |
+| `scripts/auth-cli.ts` | Used only by `bun run auth:generate` |
+| `src/presentation/cookies.ts` | Our signed cookies: code-to-browser binding, join context |
+| `src/features/auth/start-login.ts` | Email → magic link or code |
+| `src/features/auth/sign-up-eligibility.ts` | Who may create an account |
+| `src/features/auth/sign-up-policy.ts` | Reads the join cookie and calls the eligibility check; plugged in by `src/index.tsx` |
+| `src/features/auth/routes.tsx`, `views.tsx` | Login routes and pages |
+
+## Flows
+
+### One email box
+
+`POST /login` with an email:
+
+| Situation | What happens | Page shown |
+|---|---|---|
+| Account exists | Magic link emailed | "We've sent a login link" |
+| New + allowed to sign up | 6-digit code emailed; `code_for` cookie set | "Enter your code" + name |
+| New + not allowed | Nothing sent; `code_for` cookie set | "Enter your code" + name (identical) |
+
+The last two look the same on purpose, so the form can't be used to probe who's allowed in.
+
+### New account: code, tied to the browser
+
+1. `POST /login` sets the signed `code_for` cookie (email, 5 minutes).
+2. `POST /login/verify` with `email`, `otp`, `name`: refused unless `code_for` matches the email. Then calls `auth.api.signInEmailOTP` server-side, forwards Better Auth's session cookie, and redirects (`303`) to `next`.
+
+**Why:** if a friend mistypes their address, a stranger receives the code. Without this browser's cookie, the stranger can't use it. A link would let them in with one click. The code email deliberately contains no link.
+
+Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed.
+
+### Existing account: magic link
+
+1. Email contains `${BETTER_AUTH_URL}/auth/continue?token=…` (not Better Auth's own verify URL).
+2. `GET /auth/continue` only shows a **Continue** button.
+3. `POST /auth/continue` calls `auth.api.magicLinkVerify` server-side and forwards the session cookie.
+
+**Why:** email security scanners (e.g. Outlook Safe Links) open links to check them. If a GET used up the token, the scanner would log in and the real user would get an error. Links: 15 minutes, single use, hashed, and **can't create accounts** (`disableSignUp: true`).
+
+### Google
+
+- `POST /auth/google` → `auth.api.signInSocial` → `303` to Google (`prompt=select_account`). Better Auth handles the callback at `/api/auth/callback/google`.
+- Account linking is on, with Google trusted: a Google account whose verified email matches an existing user is linked to that user.
+- On a refused sign-up, Better Auth redirects to `/login?error=google`, which shows an explanation.
+- Redirect URIs registered with Google: `http://localhost:8787/api/auth/callback/google` and `https://santa.ahadchowdhury.com/api/auth/callback/google`.
+
+### Logout
+
+`POST /logout` → `auth.api.signOut` → `303 /login`.
+
+## The sign-up gate
+
+Every new account (code **or** Google) passes through Better Auth's `databaseHooks.user.create.before` in `create-auth.ts`:
+
+1. Lowercase the email.
+2. If `emailVerified` and the email equals `PLATFORM_OWNER_EMAIL` → allow with `role: 'admin'`.
+3. Otherwise call `canSignUp({ email, headers })`; if `false`, return `false` and Better Auth cancels the sign-up.
+4. Otherwise allow with `role: 'user'`.
+
+`canSignUp` is `signUpPolicy` from the auth feature. It reads the **join cookie** from the request headers and calls `isEligibleToSignUp`:
+
+- `{ kind: 'link', token }` → a party with that `join_token_hash` exists and is `open`.
+- `{ kind: 'invite', token }` → a live invite (not accepted, revoked or expired) with that `token_hash`, sent to **this exact email**; for party invites, the party is `open`.
+
+The check runs inside the hook (not just in our routes) so it also covers Google sign-ins, which never pass through our routes. `startLogin` runs the same check earlier only to decide whether to send a code.
+
+The **join cookie** is set by the share-link and invite pages (`setJoinContext`) when someone opens `/p/<token>` or `/i/<token>`. Those pages belong to the membership and invites features (planned).
+
+## Cookies
+
+| Cookie | Set by | Contents | Lifetime |
+|---|---|---|---|
+| Better Auth session (`…session_token`) | Better Auth | Session token | 30 days, refreshed daily |
+| `code_for` | `POST /login` | Email the code was requested for | 5 minutes |
+| `join` | `/p/<token>`, `/i/<token>` (planned) | `JoinContext` JSON | 24 hours |
+| OAuth state | Better Auth | Google flow state | Short |
+
+Our cookies are **signed** with `COOKIE_SECRET` (separate from `BETTER_AUTH_SECRET`), `HttpOnly`, `SameSite=Lax`. On https they use the `__Host-` prefix (Secure, `Path=/`, no `Domain`), so only `santa.ahadchowdhury.com` itself can set or read them; on `http://localhost` they use plain names.
+
+## Disabled Better Auth endpoints
+
+In `options.ts` → `disabledPaths`. These return **404** over HTTP, but `auth.api.*` calls on the server still work:
+
+```
+/email-otp/send-verification-otp   /email-otp/check-verification-otp
+/email-otp/verify-email            /sign-in/email-otp
+/forget-password/email-otp         /email-otp/reset-password
+/magic-link/verify
+```
+
+Don't remove entries: each one would let a client skip the browser binding or the scanner-safe continue page.
+
+## Roles and the platform owner
+
+- `user.role` is a Better Auth `additionalFields` entry with **`input: false`**, so no request can set it. (Verified: a sign-up sending `role: "admin"` gets `user`.)
+- Exactly one `admin`, enforced by a partial unique index. Changing `PLATFORM_OWNER_EMAIL` later doesn't create a second admin; that sign-up fails loudly.
+- Removing an address from `PLATFORM_OWNER_EMAIL` doesn't demote the account; change the role in D1 if ever needed.
+- Promoting organisers happens through organiser invites (planned).
+
+## Rate limiting and bots (not done yet)
+
+- Better Auth's built-in rate limiter keeps counts **in memory**, which on Workers means per isolate. Don't rely on it.
+- Planned: the **Workers Rate Limiting binding** on `POST /login` (per email and per IP) and **Turnstile** on the login form. See [roadmap.md](roadmap.md).
+
+## Email
+
+`Mailer` interface in `src/infrastructure/email/index.ts`. `consoleMailer` prints to the `bun run dev` terminal. Emails are sent with `ctx.waitUntil` **after** the response, so response time doesn't reveal whether anything was sent. The production provider isn't chosen yet (Cloudflare Email Service needs Workers Paid; Resend is the alternative). See [deployment.md](deployment.md#email).

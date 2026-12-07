@@ -1,0 +1,73 @@
+// Our own signed cookies (Better Auth manages its session cookie itself).
+// On https they use the __Host- prefix: Secure, Path=/, and no Domain — so only this exact
+// host can set or read them. Plain names on http://localhost, where Secure cookies can't be relied on.
+import type { Context } from 'hono'
+import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie'
+import { parseSigned } from 'hono/utils/cookie'
+import type { JoinContext } from '../domain/types'
+import type { AppEnv } from './app-env'
+
+type Ctx = Context<AppEnv>
+
+const isHttps = (url: string) => new URL(url).protocol === 'https:'
+const cookieName = (name: string, https: boolean) => (https ? `__Host-${name}` : name)
+
+async function setCookie(c: Ctx, name: string, value: string, maxAge: number) {
+  const base = { httpOnly: true, sameSite: 'Lax' as const, maxAge }
+  if (isHttps(c.req.url)) await setSignedCookie(c, name, value, c.env.COOKIE_SECRET, { ...base, prefix: 'host' })
+  else await setSignedCookie(c, name, value, c.env.COOKIE_SECRET, { ...base, path: '/' })
+}
+
+async function getCookie(c: Ctx, name: string): Promise<string | null> {
+  const https = isHttps(c.req.url)
+  const value = https
+    ? await getSignedCookie(c, c.env.COOKIE_SECRET, name, 'host')
+    : await getSignedCookie(c, c.env.COOKIE_SECRET, name)
+  return typeof value === 'string' ? value : null
+}
+
+function clearCookie(c: Ctx, name: string) {
+  if (isHttps(c.req.url)) deleteCookie(c, name, { prefix: 'host' })
+  else deleteCookie(c, name, { path: '/' })
+}
+
+// ─── Sign-up code ↔ browser binding ────────────────────────────────────────
+// Set when a sign-up code is requested; checked when it's entered. A stranger who
+// receives the code through a mistyped address doesn't have this cookie.
+
+const CODE = 'code_for'
+
+export const bindCodeToBrowser = (c: Ctx, email: string) => setCookie(c, CODE, email, 5 * 60)
+export const getCodeBinding = (c: Ctx) => getCookie(c, CODE)
+export const clearCodeBinding = (c: Ctx) => clearCookie(c, CODE)
+
+// ─── Join context ──────────────────────────────────────────────────────────
+// Set when someone opens a share link or invite link, so sign-up (code or Google)
+// knows they arrived through one.
+
+const JOIN = 'join'
+
+export const setJoinContext = (c: Ctx, join: JoinContext) => setCookie(c, JOIN, JSON.stringify(join), 24 * 60 * 60)
+export const clearJoinContext = (c: Ctx) => clearCookie(c, JOIN)
+
+export async function getJoinContext(c: Ctx): Promise<JoinContext | null> {
+  return parseJoin(await getCookie(c, JOIN))
+}
+
+/** For code that only has request headers (Better Auth's sign-up hook). */
+export async function readJoinContext(headers: Headers, url: string, secret: string): Promise<JoinContext | null> {
+  const name = cookieName(JOIN, isHttps(url))
+  const cookies = await parseSigned(headers.get('cookie') ?? '', secret, name)
+  const value = cookies[name]
+  return parseJoin(typeof value === 'string' ? value : null)
+}
+
+function parseJoin(raw: string | null): JoinContext | null {
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw)
+    return (v?.kind === 'link' || v?.kind === 'invite') && typeof v.token === 'string' ? v : null
+  } catch {
+    return null
+  }
+}
