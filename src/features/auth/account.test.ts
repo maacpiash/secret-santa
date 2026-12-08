@@ -154,6 +154,31 @@ describe('linking Google with a different address', () => {
   })
 })
 
+describe("linking a Google account whose address has its own account", () => {
+  const db = testDb()
+
+  it('is refused, so one address never opens two accounts', async () => {
+    const other = await createUser(db) // signed up with the address Google will report
+    const me = await createUser(db)
+    const cookie = await sessionCookie(emailOf(me))
+    const returnFromGoogle = await fakeGoogle({ sub: `sub-${other.id}`, email: emailOf(other) })
+
+    const res = await returnFromGoogle(await request('/account/google', { method: 'POST', cookie }), cookie)
+    const back = new URL(res.headers.get('location')!, BASE)
+    expect(back.pathname).toBe('/account')
+    expect(back.searchParams.get('error')).toBe('google_email_has_account')
+    expect(await db.select().from(account).where(eq(account.userId, me.id)).all()).toEqual([])
+    const html = await (await request('/account?error=google_email_has_account', { cookie })).text()
+    expect(html).toContain('already has its own account here')
+  })
+
+  it("can't be done through Better Auth's own endpoint (which skips that check)", async () => {
+    const me = await createUser(db)
+    const res = await request('/api/auth/link-social', { method: 'POST', cookie: await sessionCookie(emailOf(me)) })
+    expect(res.status).toBe(404)
+  })
+})
+
 describe('POST /account/google/unlink', () => {
   const db = testDb()
 

@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { normalizeEmail } from '../../infrastructure/auth/create-auth'
+import { GOOGLE_EMAIL_HAS_ACCOUNT, normalizeEmail } from '../../infrastructure/auth/create-auth'
 import type { AppEnv } from '../../presentation/app-env'
 import { bindCodeToBrowser, clearCodeBinding, getCodeBinding, getJoinContext } from '../../presentation/cookies'
 import { formString, forwardCookies, looksLikeEmail, safeNext } from '../../presentation/http'
@@ -21,6 +21,9 @@ const ACCOUNT_ERRORS: Record<string, string> = {
   account_already_linked_to_different_user:
     'That Google account already logs in to a different account here. Log in with Google, unlink it on that ' +
     'account\'s page, then log back in here and link it again.',
+  [GOOGLE_EMAIL_HAS_ACCOUNT]:
+    "That Google account's address already has its own account here, so it can't be linked to this one. " +
+    'To log in with that Google account, use the other account.',
   not_fresh: 'For safety, unlinking needs a recent login. Log out, log back in, then try again.',
   unlink_failed: "Google couldn't be unlinked. Please try again.",
 }

@@ -32,6 +32,9 @@ export function createAuthOptions(senders: AuthSenders) {
       '/forget-password/email-otp',
       '/email-otp/reset-password',
       '/magic-link/verify',
+      // Linking runs through our account page. Better Auth's ID-token variant of this endpoint
+      // skips `validateUserInfo`, which refuses Google addresses that have their own account.
+      '/link-social',
     ],
 
     user: {

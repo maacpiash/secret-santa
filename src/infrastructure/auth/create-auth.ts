@@ -2,6 +2,7 @@
 // so it's built by middleware for each request — never at module level.
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 import * as authSchema from '../data/auth-schema'
@@ -32,6 +33,9 @@ export type AuthDeps = {
 }
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase()
+
+/** Linking error code: the Google account's address belongs to a different account here. */
+export const GOOGLE_EMAIL_HAS_ACCOUNT = 'google_email_has_account'
 
 export function createAuth(env: AuthEnv, deps: AuthDeps) {
   return createAuthWithDb(drizzle(env.DB), env, deps)
@@ -66,6 +70,25 @@ export function createAuthWithDb(
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [baseURL],
     database: drizzleAdapter(db, { provider: 'sqlite', schema: authSchema }),
+
+    user: {
+      ...options.user,
+      // Refuse to link a Google account whose address is another account's email. Otherwise
+      // that address would open one account through Google and another through the email box.
+      // Runs on every link (Better Auth's `link-account` action); for links made by matching
+      // emails, the owner is the same user, so they pass.
+      validateUserInfo: async ({ user: info, source }) => {
+        if (source.action !== 'link-account' || !info.email || !info.id) return
+        const owner = await db
+          .select({ id: authSchema.user.id })
+          .from(authSchema.user)
+          .where(eq(authSchema.user.email, normalizeEmail(info.email)))
+          .get()
+        if (owner && owner.id !== info.id) {
+          return { error: GOOGLE_EMAIL_HAS_ACCOUNT } // the account page has the explanation
+        }
+      },
+    },
 
     socialProviders: {
       google: {

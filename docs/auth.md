@@ -58,10 +58,14 @@ Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed.
 For someone whose account uses one address (say a work email) who also wants to log in with a Google account on another (a Gmail):
 
 1. Log in with the email, open **Your account** (`/account`, linked from the home page), press **Link a Google account**.
-2. `POST /account/google` → `auth.api.linkSocialAccount` → Google. On the way back, Better Auth checks the session that started the link is still live, and refuses a Google account already linked to another user (`?error=account_already_linked_to_different_user`).
+2. `POST /account/google` → `auth.api.linkSocialAccount` → Google. On the way back, Better Auth checks the session that started the link is still live, and refuses:
+   - a Google account already linked to another user (`?error=account_already_linked_to_different_user`);
+   - a Google account whose address is **another user's email** (`?error=google_email_has_account`; our `user.validateUserInfo` in `create-auth.ts`). Otherwise that address would open one account through Google and another through the email box.
 3. From then on, **Continue with Google** opens the same account: Better Auth looks the Google account up by its id (`account.account_id`, Google's `sub`) **before** comparing emails.
 
 The account's email doesn't change; linking never creates a user, so the sign-up gate isn't involved. Settings in `options.ts`: `allowDifferentEmails: true` (needed for step 3) and `allowUnlinkingAll: true` (email logins have no `account` row, so Google is often the only one; the email still works after unlinking). **Unlink Google** (`POST /account/google/unlink`) needs a session from the last day (Better Auth's `freshAge`); otherwise the page asks the user to log in again.
+
+Better Auth's `/link-social` is in `disabledPaths`: its ID-token variant skips `validateUserInfo`. Our route calls it server-side.
 
 Not covered: someone who signed up **with Google** and wants to log in with a different email box address. Their account's email is the Gmail; that needs a change-email flow.
 - Redirect URIs registered with Google: `http://localhost:8787/api/auth/callback/google` and `https://santa.ahadchowdhury.com/api/auth/callback/google`.
@@ -107,10 +111,10 @@ In `options.ts` → `disabledPaths`. These return **404** over HTTP, but `auth.a
 /email-otp/send-verification-otp   /email-otp/check-verification-otp
 /email-otp/verify-email            /sign-in/email-otp
 /forget-password/email-otp         /email-otp/reset-password
-/magic-link/verify
+/magic-link/verify                 /link-social
 ```
 
-Don't remove entries: each one would let a client skip the browser binding or the scanner-safe continue page.
+Don't remove entries: each one would let a client skip the browser binding, the scanner-safe continue page, or (`/link-social`) the check that a linked Google address isn't another account's email.
 
 ## Roles and the platform owner
 
