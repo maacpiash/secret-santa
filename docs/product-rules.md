@@ -48,7 +48,9 @@ open ──lock──► locked ──draw──► drawn
 - An owner enters email addresses; each gets a unique invite link (expires; can be revoked).
 - An invite works only for **the address it was sent to**. Someone logged in with a different email sees "this invite was for x".
 - Accepting makes you an **approved** member straight away, since the owner chose your address. A co-host invite makes you an approved owner.
-- At most one live invite per email per party.
+- At most one live invite per email per party. Invites expire after **14 days**; "Resend" sends a new link with a new expiry (the old link stops working). Inviting an address whose invite has expired renews it.
+- Accepting also works for someone who **left or was removed**: they're back as an approved member, in the draw. A pending member who accepts is approved; an approved guest who accepts a co-host invite becomes a co-host (an invite never demotes anyone).
+- Current members (approved or pending) aren't sent invites.
 
 ### Share link (`/p/<token>`)
 
@@ -76,11 +78,12 @@ Everyone else sees the normal "enter your code" screen but never receives a code
 |---|---|
 | `pending` | Joined through the share link; waiting for an owner |
 | `approved` | In the party |
-| `removed` | Taken out by an owner; kept for history (rows aren't deleted) |
+| `removed` | Taken out by an owner, or left; kept for history (rows aren't deleted) |
 
 - **`participates`** (default on): an approved member can be left out of the draw, e.g. a host who's organising but not playing.
 - Owners are always `approved`. To remove an owner, demote them to guest first. The last owner can't be demoted.
-- **A removed member can't rejoin through the share link**: removing (or declining) someone isn't undone by them clicking the link again. A host who changes their mind can invite them (step 5).
+- **Members can leave a party themselves** while it's open (a pending member withdraws their request). An owner who leaves steps down at the same time; the last owner can't leave. Once locked, a host has to unlock first; after the draw it's a manual fix.
+- **A removed member can't rejoin through the share link**: being removed, declined or leaving isn't undone by clicking the link again. A host who changes their mind can invite them (step 5).
 
 ## The draw
 

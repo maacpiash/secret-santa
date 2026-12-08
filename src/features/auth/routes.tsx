@@ -92,7 +92,9 @@ authRoutes.post('/auth/google', async (c) => {
 })
 
 authRoutes.post('/logout', async (c) => {
+  const next = safeNext((await c.req.parseBody()).next, '')
   const res = await c.var.auth.api.signOut({ headers: c.req.raw.headers, asResponse: true })
   forwardCookies(res, c)
-  return c.redirect('/login', 303)
+  // `next`: e.g. an invite opened while logged in as someone else; log in again, then go back to it.
+  return c.redirect(next ? `/login?next=${encodeURIComponent(next)}` : '/login', 303)
 })

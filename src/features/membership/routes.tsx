@@ -10,7 +10,9 @@ import { previewShareLink } from './preview-share-link'
 import { removeMember } from './remove-member'
 import { setCoHost } from './set-co-host'
 import { setParticipates } from './set-participates'
-import { JoinPage } from './views'
+import { leaveParty, type LeavePartyError } from './leave-party'
+import { previewLeave } from './preview-leave'
+import { JoinPage, LeavePage } from './views'
 
 type Ctx = Context<AppEnv>
 
@@ -28,7 +30,10 @@ function linkError(c: Ctx, error: JoinViaLinkError) {
     case 'party_not_open':
       return c.html(<MessagePage title="Party closed" message="This party isn't taking new people any more." />, 410)
     case 'removed':
-      return c.html(<MessagePage title="Can't join" message="You can't join this party with this link. Ask a host if you think that's a mistake." />, 403)
+      return c.html(
+        <MessagePage title="Can't join" message="You've left or been removed from this party, so this link won't add you back. Ask a host if you'd like to rejoin." />,
+        403,
+      )
   }
 }
 
@@ -110,4 +115,40 @@ membershipRoutes.post('/parties/:id/members/:userId/co-host', async (c) => {
 membershipRoutes.post('/parties/:id/members/:userId/participates', async (c) => {
   const participates = await flag(c, 'participates')
   return respond(c, target(c), await setParticipates({ db: c.var.db }, currentActor(c), { ...target(c), participates }))
+})
+
+// ─── Leaving ────────────────────────────────────────────────────────────────
+
+membershipRoutes.use('/parties/:id/leave', requireUser)
+
+function leaveError(c: Ctx, error: LeavePartyError, partyId: PartyId) {
+  const back = `/parties/${partyId}`
+  switch (error) {
+    case 'party_not_found':
+      return c.html(<MessagePage title="Party not found" message="That party doesn't exist, or you're not in it." />, 404)
+    case 'party_not_open':
+      return c.html(
+        <MessagePage title="Party locked" message="The party is locked for the draw. Ask a host to unlock it if you need to drop out." backTo={back} />,
+        409,
+      )
+    case 'last_owner':
+      return c.html(<MessagePage title="You're the only host" message="Make someone else a host first, then you can leave." backTo={back} />, 409)
+  }
+}
+
+// A confirmation page rather than a JS confirm(): no inline scripts (see the CSP plans in the roadmap).
+membershipRoutes.get('/parties/:id/leave', async (c) => {
+  const partyId = c.req.param('id') as PartyId
+  const result = await previewLeave({ db: c.var.db }, currentActor(c), partyId)
+  if (!result.ok) return leaveError(c, result.error, partyId)
+  if (result.value.partyStatus !== 'open') return leaveError(c, 'party_not_open', partyId)
+  const { name, role, status } = result.value
+  return c.html(<LeavePage partyId={partyId} name={name} isOwner={role === 'owner'} isPending={status === 'pending'} />)
+})
+
+membershipRoutes.post('/parties/:id/leave', async (c) => {
+  const partyId = c.req.param('id') as PartyId
+  const result = await leaveParty({ db: c.var.db }, currentActor(c), partyId)
+  if (!result.ok) return leaveError(c, result.error, partyId)
+  return c.redirect('/', 303)
 })

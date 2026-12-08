@@ -36,8 +36,9 @@ features/draw/
 
 - Each feature exports one `Hono<AppEnv>` sub-app from `routes.tsx`, mounted in `src/index.tsx`.
 - Forms `POST`; success answers with a `303` redirect. Pass any user-supplied redirect through `safeNext()`. Exception: a response that must show a secret once (a new share link) renders the page directly, with `Cache-Control: no-store`.
-- Read the current user from `c.var.user`, the database from `c.var.db`, Better Auth from `c.var.auth`.
-- Views are wrapped in `Layout`. No client framework; a few lines of inline JS at most.
+- Read the current user from `c.var.user`, the database from `c.var.db`, Better Auth from `c.var.auth`, the mailer from `c.var.mailer` (sends after the response, via `waitUntil`).
+- Views are wrapped in `Layout`. No client framework, and no JS where HTML can do it: the planned CSP blocks inline scripts.
+- **Confirming an action:** a `<dialog popover>` opened by `popovertarget` (no JS), plus a link to a confirmation page for browsers without the Popover API; CSS swaps them with `@supports selector(:popover-open)` (`.with-popover` / `.without-popover` in the layout). Example: `LeaveControl` in `features/parties/views.tsx`.
 - Never show other members' email addresses on guest-facing pages; show names.
 
 ## Types

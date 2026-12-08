@@ -22,6 +22,15 @@ export const emails = {
     text: `Your Secret Santa code is ${otp}\n\nIt expires in 5 minutes. If you didn't ask for it, you can ignore this email.`,
   }),
 
+  partyInvite: (to: string, p: { inviterName: string; partyName: string; url: string; expires: string; coHost: boolean }): Email => ({
+    to,
+    subject: `${p.inviterName} invited you to ${p.partyName} on Secret Santa`,
+    text:
+      `${p.inviterName} has invited you to join "${p.partyName}"${p.coHost ? ' as a co-host' : ''} on Secret Santa.\n\n` +
+      `Open this link to accept:\n\n${p.url}\n\n` +
+      `The link is just for ${to} and works until ${p.expires}. If you weren't expecting it, you can ignore this email.`,
+  }),
+
   magicLink: (to: string, url: string): Email => ({
     to,
     subject: 'Your Secret Santa login link',

@@ -156,6 +156,14 @@ export function PartyPage(props: { page: PartyPageData; newShareLink?: string })
               </a>
             </p>
           )}
+          {party.status === 'open' && (
+            <p>
+              {/* The invites feature's page. */}
+              <a class="button" href={`/parties/${party.id}/invites`}>
+                Invite by email
+              </a>
+            </p>
+          )}
           <ShareLinkSection
             partyId={party.id}
             open={party.status === 'open'}
@@ -165,7 +173,46 @@ export function PartyPage(props: { page: PartyPageData; newShareLink?: string })
           <PeopleSection partyId={party.id} open={party.status === 'open'} viewerId={viewer.userId} members={management.members} />
         </>
       )}
+
+      {party.status === 'open' && (
+        <LeaveControl partyId={party.id} partyName={party.name} isOwner={viewer.role === 'owner'} isPending={viewer.status === 'pending'} />
+      )}
     </Layout>
+  )
+}
+
+/**
+ * "Leave this party", confirmed in a popover: no JavaScript, so nothing for a strict CSP to block.
+ * Browsers without the Popover API get a link to the membership feature's confirmation page
+ * instead (the CSS swaps them with `@supports selector(:popover-open)`). Both post to the same route.
+ */
+function LeaveControl(props: { partyId: string; partyName: string; isOwner: boolean; isPending: boolean }) {
+  const url = `/parties/${props.partyId}/leave`
+  const label = props.isPending ? 'Withdraw my request' : 'Leave this party'
+  return (
+    <>
+      <p class="muted">
+        <a class="without-popover" href={url}>
+          {label}
+        </a>
+        <button type="button" class="link with-popover" popovertarget="leave-dialog">
+          {label}
+        </button>
+      </p>
+      <dialog id="leave-dialog" popover="auto" aria-labelledby="leave-dialog-title">
+        <h2 id="leave-dialog-title">{props.isPending ? `Withdraw your request to join ${props.partyName}?` : `Leave ${props.partyName}?`}</h2>
+        {!props.isPending && <p>You won't be in the draw.{props.isOwner && " You'll stop being a host, too."}</p>}
+        <p class="muted">To come back later, you'll need a host to add you again.</p>
+        <form method="post" action={url}>
+          <button class="primary" type="submit">
+            {props.isPending ? 'Withdraw my request' : 'Leave the party'}
+          </button>
+        </form>
+        <button type="button" popovertarget="leave-dialog" popovertargetaction="hide">
+          {props.isPending ? 'Keep my request' : 'Stay in the party'}
+        </button>
+      </dialog>
+    </>
   )
 }
 

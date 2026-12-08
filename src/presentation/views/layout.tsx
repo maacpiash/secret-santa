@@ -24,6 +24,7 @@ const css = `
   h1 { font-size: 1.5rem; margin: 0 0 1rem; }
   form { display: grid; gap: .75rem; margin: 1rem 0; }
   label { display: grid; gap: .25rem; font-weight: 500; }
+  textarea, select { font: inherit; padding: .6rem .75rem; border-radius: .5rem; border: 1px solid #8886; }
   input, button { font: inherit; padding: .6rem .75rem; border-radius: .5rem; border: 1px solid #8886; }
   button { cursor: pointer; font-weight: 500; }
   button.primary { background: #b3261e; color: white; border-color: transparent; }
@@ -42,6 +43,17 @@ const css = `
   .actions { display: flex; flex-wrap: wrap; gap: .25rem; }
   form.inline { display: inline; margin: 0; }
   form.inline button { padding: .3rem .6rem; font-size: .85rem; }
+  button.link { background: none; border: none; padding: 0; color: LinkText; text-decoration: underline; font: inherit; cursor: pointer; }
+  dialog[popover] { max-width: min(24rem, calc(100vw - 2rem)); padding: 1.25rem; border-radius: .75rem; border: 1px solid #8886; }
+  dialog[popover] h2 { margin-top: 0; }
+  dialog[popover] > button { width: 100%; }
+  dialog[popover]::backdrop { background: #0006; }
+  /* Popover where supported; otherwise the link to the confirmation page. No JS either way. */
+  .with-popover { display: none; }
+  @supports selector(:popover-open) {
+    .with-popover { display: inline; }
+    .without-popover { display: none; }
+  }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
   dt { font-weight: 500; }
   dd { margin: 0; }

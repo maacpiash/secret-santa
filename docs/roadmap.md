@@ -10,25 +10,21 @@ Tables, `CHECK`s, guarded-statement patterns and database triggers. See [data-mo
 
 ### 2. Auth foundation and login ✅
 
-Per-request services middleware, cookies, layout; one email box; codes tied to the browser for new accounts; magic links (via the scanner-safe continue page) for existing ones; Google; logout; the sign-up gate in Better Auth's hook; platform owner rule. See [auth.md](auth.md). 
+Per-request services middleware, cookies, layout; one email box; codes tied to the browser for new accounts; magic links (via the scanner-safe continue page) for existing ones; Google; logout; the sign-up gate in Better Auth's hook; platform owner rule. See [auth.md](auth.md).
+
 ### 3. Parties ✅
 
 `features/parties/`: create (admins and organisers; creator becomes owner in one batch), my parties as the home page, party page with an owners' management view, edit details (until drawn), share link create/replace/turn off (raw token shown once, hash stored). Shared `requirePartyRole` in `src/application/`.
 
 ### 4. Membership ✅
 
-`features/membership/`: share-link landing `GET /p/:token` (sets the join cookie; logged out → log in and come back), `POST /p/:token` (guarded insert as pending), and owner actions on the party page: approve, decline/remove, make host / make guest (any status; `last_owner` mapped), in/out of the draw. Magic links now return to the page you logged in from (`next`).
+`features/membership/`: share-link landing `GET /p/:token` (sets the join cookie; logged out → log in and come back), `POST /p/:token` (guarded insert as pending), and owner actions on the party page: approve, decline/remove, make host / make guest (any status; `last_owner` mapped), in/out of the draw; members leave (or withdraw a pending request) themselves while the party is open. Magic links now return to the page you logged in from (`next`).
+
+### 5. Invites ✅
+
+`features/invites/`: owners invite by email (one per line, up to 50; as guest or co-host) from `/parties/:id/invites`, and resend (new link, new 14-day expiry) or cancel. `GET /i/:token` sets the join cookie and checks the address; `POST /i/:token` accepts in one batch (guarded upsert + mark accepted). Accepting reactivates the row of someone who left or was removed, approves a pending member, and promotes (never demotes) existing members. Logout can return to an invite (`next`).
 
 ## Next
-
-### 5. Invites (`features/invites/`)
-
-- `send-invites`: owners enter emails (one per line); creates invites (expiry e.g. 14 days) and emails each a `/i/:token` link.
-- `GET /i/:token`: sets the join cookie (`kind: 'invite'`); logged out → `/login?next=/i/:token`.
-- `POST /i/:token` (`accept-invite`): logged-in user's email must equal the invite's; inserts an approved member with the invite's role (guarded on open); marks the invite accepted, in one batch.
-- `revoke-invite`, `resend-invite`.
-
-**Done when:** an owner can invite an email address and that person can join without needing approval.
 
 ### 6. Lock, draw and reveal (`features/draw/`)
 
@@ -61,7 +57,8 @@ Custom Domain, secrets, remote migrations, Google redirect URI, `pia.sh/santa`. 
 ## Later
 
 - **Multi-tenancy polish:** more organisers, per-party admin views. The data model already supports it.
-- **Durable Object per party:** only if live dashboards or heavier concurrency appear. See [ARCHITECTURE.md](../ARCHITECTURE.md#where-durable-objects-might-fit-later).
+- **Durable Object per party:** only if live dashboards or heavier concurrency appear. See
+  [ARCHITECTURE.md](../ARCHITECTURE.md#where-durable-objects-might-fit-later).
 - **Exclusions** (e.g. couples don't draw each other): reshuffle until no rule is broken.
 - **Wishlists / anonymous questions to your recipient.**
 
@@ -71,6 +68,4 @@ Decide these before building the step that needs them, then record the answer in
 
 - **Minimum participants for a draw:** proposed 3.
 - **Draw email content:** proposed a link only, recipient name not in the email.
-- **Invite expiry:** proposed 14 days.
-- **Can a member leave a party themselves** (before lock), or only be removed by an owner?
 - **What happens if a participant must drop out after the draw?** Currently: manual fix by the platform owner.

@@ -16,18 +16,29 @@ export type ServiceFactories = {
 export const services = (factories: ServiceFactories) =>
   createMiddleware<AppEnv>(async (c, next) => {
     const db = getDb(c.env.DB)
+    const mailer = factories.mailer(c.env)
     const auth = createAuth(c.env, {
       ctx: c.executionCtx,
-      mailer: factories.mailer(c.env),
+      mailer,
       canSignUp: factories.signUpPolicy(c.env, db),
     })
     c.set('db', db)
     c.set('auth', auth)
+    c.set('mailer', sendAfterResponse(mailer, c.executionCtx))
 
     const session = await auth.api.getSession({ headers: c.req.raw.headers })
     c.set('user', session?.user ?? null)
     await next()
   })
+
+/** Wraps a mailer so `send` returns at once and the email goes out after the response. */
+function sendAfterResponse(mailer: Mailer, ctx: Pick<ExecutionContext, 'waitUntil'>): Mailer {
+  return {
+    async send(email) {
+      ctx.waitUntil(mailer.send(email).catch((err) => console.error('Email failed', email.subject, err)))
+    },
+  }
+}
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   if (!c.var.user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)

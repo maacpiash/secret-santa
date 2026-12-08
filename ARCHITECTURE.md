@@ -23,7 +23,7 @@ src/
     email/index.ts               Mailer interface, consoleMailer, email templates
     security/tokens.ts           randomToken(), sha256Hex()
   presentation/
-    app-env.ts                   Hono env type: Bindings + Variables (db, auth, user)
+    app-env.ts                   Hono env type: Bindings + Variables (db, auth, email, user)
     middleware.ts                services (per-request db/auth + session), requireUser, requirePlatformRole, currentActor
     cookies.ts                   our signed cookies: code-to-browser binding, join context
     http.ts                      safeNext, forwardCookies, form helpers
@@ -33,7 +33,8 @@ src/
     auth/                        routes.tsx, views.tsx, start-login.ts, sign-up-eligibility.ts, sign-up-policy.ts
     parties/                     create/list/get/update party, rotate/disable share link, party-details.ts
     membership/                  share-link landing + join, approve/remove, co-host, in/out of the draw
-    invites/ draw/ platform/     (planned; see docs/roadmap.md)
+    invites/                     invite by email, resend/cancel, invite landing + accept (also how people rejoin)
+    draw/ platform/              (planned; see docs/roadmap.md)
 tests/                           Vitest setup (migrations) and seed fixtures
 scripts/auth-cli.ts              config used only by Better Auth's CLI
 migrations/                      Drizzle-generated + custom SQL migrations (applied by Wrangler)

@@ -4,6 +4,7 @@ import { csrf } from 'hono/csrf'
 import { secureHeaders } from 'hono/secure-headers'
 import { authRoutes } from './features/auth/routes'
 import { signUpPolicy } from './features/auth/sign-up-policy'
+import { inviteRoutes } from './features/invites/routes'
 import { membershipRoutes } from './features/membership/routes'
 import { partyRoutes } from './features/parties/routes'
 import { consoleMailer } from './infrastructure/email'
@@ -27,5 +28,6 @@ app.on(['GET', 'POST'], '/api/auth/*', (c) => c.var.auth.handler(c.req.raw))
 app.route('/', authRoutes)
 app.route('/', partyRoutes)
 app.route('/', membershipRoutes)
+app.route('/', inviteRoutes)
 
 export default app

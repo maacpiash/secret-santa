@@ -8,6 +8,8 @@ import { getDb, type Db } from '../src/infrastructure/data/client'
 import { parties, partyMembers } from '../src/infrastructure/data/schema'
 import { createParty } from '../src/features/parties/create-party'
 import { rotateShareLink } from '../src/features/parties/rotate-share-link'
+import { sendInvites } from '../src/features/invites/send-invites'
+import type { Email, Mailer } from '../src/infrastructure/email'
 
 export const testDb = (): Db => getDb(env.DB)
 
@@ -64,4 +66,23 @@ export async function getMember(db: Db, partyId: PartyId, userId: UserId) {
     .from(partyMembers)
     .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, userId)))
     .get()
+}
+
+/** A mailer that keeps what it was asked to send. */
+export function captureMailer() {
+  const sent: Email[] = []
+  return { sent, mailer: { send: async (email: Email) => void sent.push(email) } satisfies Mailer }
+}
+
+/** The email address fixtures give a user (see createUser). */
+export const emailOf = (actor: Actor) => `${actor.id}@example.test`
+
+/** Invites `email` to the party through the real use case; returns the raw token from the email. */
+export async function inviteByEmail(db: Db, owner: Actor, partyId: PartyId, email: string, role: MemberRole = 'guest') {
+  const { sent, mailer } = captureMailer()
+  const result = await sendInvites({ db, mailer, baseUrl: 'http://localhost:8787' }, owner, { partyId, emails: [email], role })
+  if (!result.ok || result.value.invited.length !== 1) throw new Error(`inviteByEmail failed: ${JSON.stringify(result)}`)
+  const token = /\/i\/([A-Za-z0-9_-]+)/.exec(sent[0].text)?.[1]
+  if (!token) throw new Error('no invite link in the email')
+  return token
 }

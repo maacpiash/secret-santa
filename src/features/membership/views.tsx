@@ -31,3 +31,38 @@ export function JoinPage(props: { partyName: string; token: string; userName: st
     </Layout>
   )
 }
+
+export function LeavePage(props: { partyId: string; name: string; isOwner: boolean; isPending: boolean }) {
+  const back = `/parties/${props.partyId}`
+  if (props.isPending) {
+    return (
+      <Layout title={`Withdraw from ${props.name}`}>
+        <h1>Withdraw your request to join {props.name}?</h1>
+        <p class="muted">To ask again later, you'll need a host to add you.</p>
+        <form method="post" action={`${back}/leave`}>
+          <button class="primary" type="submit">
+            Withdraw my request
+          </button>
+        </form>
+        <p>
+          <a href={back}>Keep my request</a>
+        </p>
+      </Layout>
+    )
+  }
+  return (
+    <Layout title={`Leave ${props.name}`}>
+      <h1>Leave {props.name}?</h1>
+      <p>You won't be in the draw.{props.isOwner && " You'll stop being a host, too."}</p>
+      <p class="muted">To come back later, you'll need a host to add you again.</p>
+      <form method="post" action={`${back}/leave`}>
+        <button class="primary" type="submit">
+          Leave the party
+        </button>
+      </form>
+      <p>
+        <a href={back}>Stay in the party</a>
+      </p>
+    </Layout>
+  )
+}
