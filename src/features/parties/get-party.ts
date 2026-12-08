@@ -26,6 +26,7 @@ async function loadPartyPage(db: Db, actor: Actor, partyId: PartyId) {
       budgetCents: parties.budgetCents,
       currency: parties.currency,
       swapDate: parties.swapDate,
+      emailName: parties.emailName,
       shareLinkEnabled: isNotNull(parties.joinTokenHash),
       role: partyMembers.role,
       memberStatus: partyMembers.status,

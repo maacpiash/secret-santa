@@ -7,7 +7,7 @@ import { updateParty } from './update-party'
 
 describe('updateParty', () => {
   const db = testDb()
-  const details = { name: 'Renamed', budgetCents: 2500, swapDate: '2026-12-20' as IsoDate }
+  const details = { name: 'Renamed', budgetCents: 2500, swapDate: '2026-12-20' as IsoDate, emailName: 'renamed' }
   const nameOf = async (id: string) => (await db.select().from(parties).where(eq(parties.id, id as never)).get())?.name
 
   it('lets owners (including co-hosts) edit an open or locked party', async () => {

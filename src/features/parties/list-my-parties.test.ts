@@ -13,6 +13,7 @@ describe('listMyParties', () => {
       name: 'Second',
       budgetCents: null,
       swapDate: null,
+      emailName: 'second',
     })
     if (!second.ok) throw new Error()
 

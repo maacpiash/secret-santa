@@ -57,5 +57,7 @@ const css = `
   dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
   dt { font-weight: 500; }
   dd { margin: 0; }
+  .email-name { display: flex; align-items: center; gap: .25rem; font-weight: 400; }
+  .email-name input { flex: 1; min-width: 0; }
   input.share-link { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: .85rem; }
 `

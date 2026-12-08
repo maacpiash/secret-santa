@@ -7,7 +7,7 @@ import { signUpPolicy } from './features/auth/sign-up-policy'
 import { inviteRoutes } from './features/invites/routes'
 import { membershipRoutes } from './features/membership/routes'
 import { partyRoutes } from './features/parties/routes'
-import { consoleMailer } from './infrastructure/email'
+import { createMailer } from './infrastructure/email'
 import type { AppEnv } from './presentation/app-env'
 import { services } from './presentation/middleware'
 
@@ -17,7 +17,7 @@ app.use(secureHeaders())
 app.use(csrf()) // form POSTs must come from our own origin
 app.use(
   services({
-    mailer: () => consoleMailer, // TODO: real provider in production
+    mailer: createMailer, // Cloudflare Email Sending; the console locally (EMAIL_TRANSPORT)
     signUpPolicy,
   }),
 )

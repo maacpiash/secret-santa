@@ -10,11 +10,18 @@
 			"database_id": "73dbcfdf-32d7-4ee0-a3cf-9be58b93e8ef"
 		}
 	],
+	// Cloudflare Email Sending; santa.ahadchowdhury.com is onboarded (its records live under that
+	// subdomain, so the root domain's own mail is untouched). Locally this is simulated, and
+	// EMAIL_TRANSPORT=console in .env prints emails to the terminal instead.
+	"send_email": [{ "name": "EMAIL" }],
 	"secrets": {
 		"required": ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "COOKIE_SECRET"]
 	},
 	"vars": {
 		"BETTER_AUTH_URL": "https://santa.ahadchowdhury.com",
-		"PLATFORM_OWNER_EMAIL": "santa@ahadchowdhury.com"
+		"PLATFORM_OWNER_EMAIL": "santa@ahadchowdhury.com",
+		"EMAIL_TRANSPORT": "cloudflare",
+		"EMAIL_FROM": "noreply@santa.ahadchowdhury.com",
+		"EMAIL_FROM_NAME": "Secret Santa"
 	}
 }

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { addMember, captureMailer, createTestParty, emailOf, setPartyStatus, testDb } from '../../../tests/fixtures'
-import { invites } from '../../infrastructure/data/schema'
+import { invites, parties } from '../../infrastructure/data/schema'
 import { sha256Hex } from '../../infrastructure/security/tokens'
 import { inviteExpiresAt } from './invite-expiry'
 import { listInvites } from './list-invites'
@@ -38,6 +38,17 @@ describe('sendInvites', () => {
     expect(sent[0].subject).toContain('Family Christmas')
     expect(sent[0].text).toContain(`${baseUrl}/i/tok-${partyId}-0`)
     expect(sent[0].text).toContain('co-host')
+    // From the party's own address, named after the party; the mailer adds the domain.
+    expect(sent[0].from).toEqual({ localPart: 'family-christmas', name: 'Family Christmas' })
+    expect(sent[0].html).toContain(`href="${baseUrl}/i/tok-${partyId}-0"`)
+  })
+
+  it('falls back to the default sender for parties without an email name', async () => {
+    const { owner, partyId } = await createTestParty(db)
+    await db.update(parties).set({ emailName: null }).where(eq(parties.id, partyId))
+    const { sent, mailer } = captureMailer()
+    await sendInvites({ db, mailer, baseUrl }, owner, { partyId, emails: ['ann@example.com'], role: 'guest' })
+    expect(sent[0].from).toBeUndefined()
   })
 
   it('skips current members and live invites, but re-invites people who left', async () => {

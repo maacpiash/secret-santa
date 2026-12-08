@@ -93,6 +93,13 @@ Everyone else sees the normal "enter your code" screen but never receives a code
 - All assignments and the status change to `drawn` are written in one `db.batch()` (a single transaction).
 - After the draw, every participant gets an email saying the draw is done, with a link to the party page. The **recipient's name isn't in the email** (proposed; see open questions).
 
+## Party emails
+
+- Invites (and, later, draw emails) come from the party: `"<party name>" <email_name@santa.ahadchowdhury.com>`. Owners pick `email_name` when they create or edit the party; left blank, it's made from the party name ("Family Christmas 2026!" → `family-christmas-2026`).
+- `email_name`: lowercase letters, digits and single hyphens, up to 40 characters. Mailbox names like `postmaster`, `admin` or `noreply`, and the app's own sender name, are refused.
+- Two parties may use the same `email_name`; the display name tells them apart.
+- Login codes and magic links always come from the app's own sender.
+
 ## Privacy rules
 
 These are hard rules; see [AGENTS.md](../AGENTS.md#hard-rules-ask-before-breaking-any).

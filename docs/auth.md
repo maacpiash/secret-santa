@@ -113,4 +113,4 @@ Don't remove entries: each one would let a client skip the browser binding or th
 
 ## Email
 
-`Mailer` interface in `src/infrastructure/email/index.ts`. `consoleMailer` prints to the `bun run dev` terminal. Emails are sent with `ctx.waitUntil` **after** the response, so response time doesn't reveal whether anything was sent. The production provider isn't chosen yet (Cloudflare Email Service needs Workers Paid; Resend is the alternative). See [deployment.md](deployment.md#email).
+`Mailer` interface in `src/infrastructure/email/index.ts`. `consoleMailer` prints to the `bun run dev` terminal. Emails are sent with `ctx.waitUntil` **after** the response, so response time doesn't reveal whether anything was sent. Production sends through Cloudflare Email Sending (`createMailer`); see [deployment.md](deployment.md#email).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBudget, parseIsoDate, parsePartyDetails, toPartyDetailsForm } from './party-details'
+import { parseBudget, parseIsoDate, parsePartyDetails, toEmailName, toPartyDetailsForm } from './party-details'
 
 describe('parseBudget', () => {
   it.each([
@@ -30,18 +30,18 @@ describe('parseIsoDate', () => {
 
 describe('parsePartyDetails', () => {
   it('trims and collapses the name', () => {
-    const r = parsePartyDetails({ name: '  Office   party ', budget: '', swapDate: '' })
-    expect(r).toEqual({ ok: true, value: { name: 'Office party', budgetCents: null, swapDate: null } })
+    const r = parsePartyDetails({ name: '  Office   party ', budget: '', swapDate: '', emailName: '' })
+    expect(r).toEqual({ ok: true, value: { name: 'Office party', budgetCents: null, swapDate: null, emailName: 'office-party' } })
   })
 
   it('reports every invalid field at once', () => {
-    const r = parsePartyDetails({ name: ' ', budget: 'lots', swapDate: '2026-13-01' })
+    const r = parsePartyDetails({ name: ' ', budget: 'lots', swapDate: '2026-13-01', emailName: 'not valid!' })
     expect(r.ok).toBe(false)
-    if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(['budget', 'name', 'swapDate'])
+    if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(['budget', 'emailName', 'name', 'swapDate'])
   })
 
   it('rejects overlong names and absurd budgets', () => {
-    const r = parsePartyDetails({ name: 'x'.repeat(81), budget: '100000.01', swapDate: '' })
+    const r = parsePartyDetails({ name: 'x'.repeat(81), budget: '100000.01', swapDate: '', emailName: '' })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(['budget', 'name'])
   })
@@ -50,8 +50,40 @@ describe('parsePartyDetails', () => {
 describe('toPartyDetailsForm', () => {
   it('round-trips through parsePartyDetails', () => {
     for (const budgetCents of [null, 0, 5000, 4995, 4950, 5]) {
-      const details = { name: 'Party', budgetCents, swapDate: null }
+      const details = { name: 'Party', budgetCents, swapDate: null, emailName: 'party' }
       expect(parsePartyDetails(toPartyDetailsForm(details))).toEqual({ ok: true, value: details })
     }
+  })
+})
+
+describe('email name', () => {
+  const parse = (emailName: string, name = 'Family Christmas', reserved: string[] = []) =>
+    parsePartyDetails({ name, budget: '', swapDate: '', emailName }, reserved)
+
+  it('accepts what the owner typed, lowercased', () => {
+    expect(parse(' SydGang ')).toMatchObject({ ok: true, value: { emailName: 'sydgang' } })
+    expect(parse('family-xmas-2026')).toMatchObject({ ok: true, value: { emailName: 'family-xmas-2026' } })
+  })
+
+  it.each(['has space', 'dots.not.allowed', '-leading', 'trailing-', 'double--hyphen', 'x'.repeat(41), 'ümlaut'])('rejects %j', (bad) => {
+    expect(parse(bad)).toMatchObject({ ok: false, errors: { emailName: expect.stringContaining('lowercase letters') } })
+  })
+
+  it('refuses reserved names, including the app’s own sender', () => {
+    expect(parse('postmaster')).toMatchObject({ ok: false, errors: { emailName: expect.stringContaining('reserved') } })
+    expect(parse('santa', 'Party', ['santa'])).toMatchObject({ ok: false, errors: { emailName: expect.stringContaining('reserved') } })
+  })
+
+  it('is made from the party name when left blank', () => {
+    expect(parse('', 'Noël at Mum’s! 2026')).toMatchObject({ ok: true, value: { emailName: 'noel-at-mum-s-2026' } })
+    expect(parse('', 'Santa', ['santa'])).toMatchObject({ ok: true, value: { emailName: 'santa-party' } })
+  })
+})
+
+describe('toEmailName', () => {
+  it('never produces an empty or overlong name', () => {
+    expect(toEmailName('🎄🎁')).toBe('party')
+    expect(toEmailName('a'.repeat(100))).toHaveLength(40)
+    expect(toEmailName('Admin')).toBe('admin-party')
   })
 })

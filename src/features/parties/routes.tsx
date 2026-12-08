@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import type { PartyAccessError } from '../../application/require-party-role'
 import { canCreateParties, type PartyId } from '../../domain/types'
 import type { AppEnv } from '../../presentation/app-env'
+import { defaultLocalPart, sendingDomain } from '../../infrastructure/email'
 import { formString } from '../../presentation/http'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { MessagePage } from '../../presentation/views/message-page'
@@ -27,8 +28,17 @@ const partyIdParam = (c: Ctx) => c.req.param('id') as PartyId
 
 const readDetailsForm = async (c: Ctx): Promise<PartyDetailsForm> => {
   const form = await c.req.parseBody()
-  return { name: formString(form.name), budget: formString(form.budget), swapDate: formString(form.swapDate) }
+  return {
+    name: formString(form.name),
+    budget: formString(form.budget),
+    swapDate: formString(form.swapDate),
+    emailName: formString(form.emailName),
+  }
 }
+
+// The address parties send from is `<emailName>@<sending domain>`; the app's own sender name is off limits.
+const emailDomain = (c: Ctx) => sendingDomain(c.env)
+const parseDetails = (c: Ctx, values: PartyDetailsForm) => parsePartyDetails(values, [defaultLocalPart(c.env)])
 
 const notFound = (c: Ctx) =>
   c.html(<MessagePage title="Party not found" message="That party doesn't exist, or you're not in it." />, 404)
@@ -59,13 +69,13 @@ partyRoutes.get('/', async (c) => {
 
 partyRoutes.get('/parties/new', (c) => {
   if (!canCreateParties(currentActor(c).role)) return notFound(c) // like admin pages: don't advertise it
-  return c.html(<NewPartyPage values={EMPTY_PARTY_FORM} />)
+  return c.html(<NewPartyPage values={EMPTY_PARTY_FORM} emailDomain={emailDomain(c)} />)
 })
 
 partyRoutes.post('/parties', async (c) => {
   const values = await readDetailsForm(c)
-  const parsed = parsePartyDetails(values)
-  if (!parsed.ok) return c.html(<NewPartyPage values={values} errors={parsed.errors} />, 400)
+  const parsed = parseDetails(c, values)
+  if (!parsed.ok) return c.html(<NewPartyPage values={values} errors={parsed.errors} emailDomain={emailDomain(c)} />, 400)
 
   const result = await createParty({ db: c.var.db }, currentActor(c), parsed.value)
   if (!result.ok) return notFound(c)
@@ -87,14 +97,14 @@ partyRoutes.get('/parties/:id/edit', async (c) => {
   // Only for showing the form; updateParty checks again on submit.
   if (!result.value.management) return accessError(c, 'forbidden', partyId)
   if (result.value.party.status === 'drawn') return accessError(c, 'party_drawn', partyId)
-  return c.html(<EditPartyPage partyId={partyId} values={toPartyDetailsForm(result.value.party)} />)
+  return c.html(<EditPartyPage partyId={partyId} values={toPartyDetailsForm(result.value.party)} emailDomain={emailDomain(c)} />)
 })
 
 partyRoutes.post('/parties/:id', async (c) => {
   const partyId = partyIdParam(c)
   const values = await readDetailsForm(c)
-  const parsed = parsePartyDetails(values)
-  if (!parsed.ok) return c.html(<EditPartyPage partyId={partyId} values={values} errors={parsed.errors} />, 400)
+  const parsed = parseDetails(c, values)
+  if (!parsed.ok) return c.html(<EditPartyPage partyId={partyId} values={values} errors={parsed.errors} emailDomain={emailDomain(c)} />, 400)
 
   const result = await updateParty({ db: c.var.db }, currentActor(c), { partyId, details: parsed.value })
   if (!result.ok) return accessError(c, result.error, partyId)

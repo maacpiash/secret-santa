@@ -20,7 +20,8 @@ src/
       schema.ts                  our tables (parties, invites, party_members, assignments)
       client.ts                  getDb(env.DB) → Drizzle client with both schemas
       errors.ts                  hasDbErrorCode(): match trigger RAISE codes through Drizzle's wrapping
-    email/index.ts               Mailer interface, consoleMailer, email templates
+    email/index.ts               Mailer interface, createMailer (Cloudflare or console), email templates
+    email/cloudflare.ts          Mailer over the `send_email` binding (Cloudflare Email Sending)
     security/tokens.ts           randomToken(), sha256Hex()
   presentation/
     app-env.ts                   Hono env type: Bindings + Variables (db, auth, email, user)

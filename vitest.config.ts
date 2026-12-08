@@ -22,6 +22,7 @@ export default defineConfig(async () => {
             GOOGLE_CLIENT_ID: 'test-google-client-id',
             GOOGLE_CLIENT_SECRET: 'test-google-client-secret',
             PLATFORM_OWNER_EMAIL: 'owner@example.test',
+            EMAIL_TRANSPORT: 'console', // never send real email from tests
           },
         },
       }),

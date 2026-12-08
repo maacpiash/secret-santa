@@ -44,6 +44,13 @@ export const parties = sqliteTable(
     budgetCents: integer('budget_cents'),
     currency: text('currency').notNull().default('AUD'),
     swapDate: text('swap_date').$type<IsoDate>(),
+    /**
+     * Local part of the address party emails come from: `<email_name>@<sending domain>`.
+     * Set when the party is created; NULL (older parties) = the app's default sender.
+     * Validated in the app (party-details.ts), not with a CHECK: adding a table-level CHECK
+     * makes SQLite rebuild the table, and dropping `parties` would cascade to every member row.
+     */
+    emailName: text('email_name'),
     /** Hash of the shareable join link's token. NULL = share link disabled. Rotating it kills the old link. */
     joinTokenHash: text('join_token_hash'),
     /** Audit only — ownership lives in party_members.role. */

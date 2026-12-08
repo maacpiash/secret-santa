@@ -32,7 +32,10 @@ Non-secret values are `vars` in `wrangler.jsonc` (committed). Secrets are listed
 | `COOKIE_SECRET` | secret | `openssl rand -base64 32` | Signs our own cookies |
 | `GOOGLE_CLIENT_ID` | secret | from Google Cloud | Google sign-in |
 | `GOOGLE_CLIENT_SECRET` | secret | from Google Cloud | Google sign-in |
+| `EMAIL_TRANSPORT` | var | `console` | `console` prints emails (codes, links) to the terminal; production: `cloudflare` |
+| `EMAIL_FROM`, `EMAIL_FROM_NAME` | var | (from `wrangler.jsonc`) | Sender of account emails; its domain is also where party addresses live, and its local part is reserved |
 | `DB` | D1 binding | local SQLite in `.wrangler/` | Database |
+| `EMAIL` | `send_email` binding | simulated | Cloudflare Email Sending |
 
 We use `.env`, not `.dev.vars`. Wrangler reads one or the other, never both. If a `.dev.vars` file exists, `.env` is ignored.
 

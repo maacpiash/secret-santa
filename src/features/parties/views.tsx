@@ -2,7 +2,7 @@ import type { MemberRole, MemberStatus, PartyStatus } from '../../domain/types'
 import { Layout } from '../../presentation/views/layout'
 import type { MyParty } from './list-my-parties'
 import type { PartyPage as PartyPageData } from './get-party'
-import { MAX_NAME_LENGTH, type PartyDetailsErrors, type PartyDetailsForm } from './party-details'
+import { MAX_EMAIL_NAME_LENGTH, MAX_NAME_LENGTH, type PartyDetailsErrors, type PartyDetailsForm } from './party-details'
 
 // ─── Formatting ─────────────────────────────────────────────────────────────
 
@@ -65,7 +65,7 @@ export function HomePage(props: { userName: string; parties: MyParty[]; canCreat
 
 // ─── Create / edit ──────────────────────────────────────────────────────────
 
-function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDetailsErrors }) {
+function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDetailsErrors; emailDomain: string }) {
   const { values, errors } = props
   return (
     <>
@@ -84,13 +84,25 @@ function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDeta
         <input type="date" name="swapDate" value={values.swapDate} />
         {errors.swapDate && <span class="error">{errors.swapDate}</span>}
       </label>
+      <label>
+        Party emails come from (optional)
+        <span class="email-name">
+          <input name="emailName" value={values.emailName} maxlength={MAX_EMAIL_NAME_LENGTH} placeholder="family-christmas" autocapitalize="none" spellcheck={false} />
+          <span class="muted">@{props.emailDomain}</span>
+        </span>
+        {errors.emailName ? (
+          <span class="error">{errors.emailName}</span>
+        ) : (
+          <span class="muted">Invites and draw emails use this address. Leave it blank to make one from the party name.</span>
+        )}
+      </label>
     </>
   )
 }
 
-export const EMPTY_PARTY_FORM: PartyDetailsForm = { name: '', budget: '', swapDate: '' }
+export const EMPTY_PARTY_FORM: PartyDetailsForm = { name: '', budget: '', swapDate: '', emailName: '' }
 
-export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDetailsErrors }) {
+export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDetailsErrors; emailDomain: string }) {
   return (
     <Layout title="New party">
       <p>
@@ -98,7 +110,7 @@ export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDe
       </p>
       <h1>New party</h1>
       <form method="post" action="/parties">
-        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} />
+        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} emailDomain={props.emailDomain} />
         <button class="primary" type="submit">
           Create party
         </button>
@@ -107,7 +119,7 @@ export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDe
   )
 }
 
-export function EditPartyPage(props: { partyId: string; values: PartyDetailsForm; errors?: PartyDetailsErrors }) {
+export function EditPartyPage(props: { partyId: string; values: PartyDetailsForm; errors?: PartyDetailsErrors; emailDomain: string }) {
   return (
     <Layout title="Edit party">
       <p>
@@ -115,7 +127,7 @@ export function EditPartyPage(props: { partyId: string; values: PartyDetailsForm
       </p>
       <h1>Edit party</h1>
       <form method="post" action={`/parties/${props.partyId}`}>
-        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} />
+        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} emailDomain={props.emailDomain} />
         <button class="primary" type="submit">
           Save
         </button>

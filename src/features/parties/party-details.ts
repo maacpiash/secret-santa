@@ -1,20 +1,39 @@
-// The editable details of a party (name, budget, swap date): validating what an owner typed,
-// and turning stored values back into form values. Pure, so it's shared by create and edit.
+// The editable details of a party (name, budget, swap date, email name): validating what an owner
+// typed, and turning stored values back into form values. Pure, so it's shared by create and edit.
 import type { IsoDate } from '../../domain/types'
 
 export const MAX_NAME_LENGTH = 80
 const MAX_BUDGET_CENTS = 100_000_00 // $100,000: catches typos, keeps us well inside integer range
 
-export type PartyDetails = { name: string; budgetCents: number | null; swapDate: IsoDate | null }
+export const MAX_EMAIL_NAME_LENGTH = 40
+
+/**
+ * Local parts a party can't take: mailbox names with a meaning of their own, plus whatever the
+ * app's own sender uses (passed in), so a party can't pose as the login emails.
+ */
+export const RESERVED_EMAIL_NAMES = [
+  'abuse', 'admin', 'administrator', 'hostmaster', 'mailer-daemon', 'no-reply', 'noreply',
+  'postmaster', 'root', 'security', 'support', 'webmaster',
+]
+
+export type PartyDetails = {
+  name: string
+  budgetCents: number | null
+  swapDate: IsoDate | null
+  /** Party emails come from `<emailName>@<sending domain>`. */
+  emailName: string
+}
 
 /** Raw form values, as typed. */
-export type PartyDetailsForm = { name: string; budget: string; swapDate: string }
+export type PartyDetailsForm = { name: string; budget: string; swapDate: string; emailName: string }
 export type PartyDetailsErrors = Partial<Record<keyof PartyDetailsForm, string>>
 
 export type ParsedPartyDetails = { ok: true; value: PartyDetails } | { ok: false; errors: PartyDetailsErrors }
 
-export function parsePartyDetails(form: PartyDetailsForm): ParsedPartyDetails {
+/** `reserved`: extra names to refuse, e.g. the local part of the app's default sender. */
+export function parsePartyDetails(form: PartyDetailsForm, reserved: readonly string[] = []): ParsedPartyDetails {
   const errors: PartyDetailsErrors = {}
+  const taken = new Set([...RESERVED_EMAIL_NAMES, ...reserved.map((r) => r.toLowerCase())])
 
   const name = form.name.trim().replace(/\s+/g, ' ')
   if (!name) errors.name = 'Give the party a name.'
@@ -27,8 +46,34 @@ export function parsePartyDetails(form: PartyDetailsForm): ParsedPartyDetails {
   const swapDate = parseIsoDate(form.swapDate)
   if (swapDate === undefined) errors.swapDate = 'Enter a real date.'
 
+  // Blank: derived from the party name, so most owners never think about it.
+  const typed = form.emailName.trim().toLowerCase()
+  const emailName = typed ? typed : toEmailName(name, taken)
+  if (typed && !isValidEmailName(typed)) {
+    errors.emailName = `Use lowercase letters, numbers and hyphens, up to ${MAX_EMAIL_NAME_LENGTH} characters (like family-christmas).`
+  } else if (typed && taken.has(typed)) {
+    errors.emailName = 'That address is reserved. Pick another.'
+  }
+
   if (Object.keys(errors).length > 0) return { ok: false, errors }
-  return { ok: true, value: { name, budgetCents: budgetCents!, swapDate: swapDate! } }
+  return { ok: true, value: { name, budgetCents: budgetCents!, swapDate: swapDate!, emailName } }
+}
+
+/** Letters, digits and single hyphens; starts and ends with a letter or digit. Safe in any mail header. */
+export const isValidEmailName = (value: string) =>
+  value.length <= MAX_EMAIL_NAME_LENGTH && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+
+/** "Family Christmas 2026!" → "family-christmas-2026". Never empty, never reserved. */
+export function toEmailName(partyName: string, reserved: ReadonlySet<string> = new Set(RESERVED_EMAIL_NAMES)): string {
+  const slug = partyName
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '') // "Noël" → "Noel"
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, MAX_EMAIL_NAME_LENGTH)
+    .replace(/^-+|-+$/g, '')
+  if (!slug) return 'party'
+  return reserved.has(slug) ? `${slug.slice(0, MAX_EMAIL_NAME_LENGTH - 6)}-party` : slug
 }
 
 /** '' → null (no budget); '50', '$49.95', '1,000' → cents; anything else → undefined (invalid). */
@@ -51,9 +96,9 @@ export function parseIsoDate(raw: string): IsoDate | null | undefined {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value ? (value as IsoDate) : undefined
 }
 
-/** Stored values → what the edit form shows. */
-export function toPartyDetailsForm(details: PartyDetails): PartyDetailsForm {
+/** Stored values → what the edit form shows. (`emailName` is null for parties made before it existed.) */
+export function toPartyDetailsForm(details: Omit<PartyDetails, 'emailName'> & { emailName: string | null }): PartyDetailsForm {
   const c = details.budgetCents
   const budget = c === null ? '' : c % 100 === 0 ? String(c / 100) : `${Math.floor(c / 100)}.${String(c % 100).padStart(2, '0')}`
-  return { name: details.name, budget, swapDate: details.swapDate ?? '' }
+  return { name: details.name, budget, swapDate: details.swapDate ?? '', emailName: details.emailName ?? '' }
 }

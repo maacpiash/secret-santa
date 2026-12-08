@@ -7,6 +7,7 @@ import { user } from '../src/infrastructure/data/auth-schema'
 import { getDb, type Db } from '../src/infrastructure/data/client'
 import { parties, partyMembers } from '../src/infrastructure/data/schema'
 import { createParty } from '../src/features/parties/create-party'
+import { toEmailName } from '../src/features/parties/party-details'
 import { rotateShareLink } from '../src/features/parties/rotate-share-link'
 import { sendInvites } from '../src/features/invites/send-invites'
 import type { Email, Mailer } from '../src/infrastructure/email'
@@ -22,7 +23,7 @@ export async function createUser(db: Db, role: PlatformRole = 'user', name = 'Te
 /** A party created through the real use case, owned by a fresh organiser. */
 export async function createTestParty(db: Db, name = 'Office party') {
   const owner = await createUser(db, 'organiser', 'Olive Owner')
-  const result = await createParty({ db }, owner, { name, budgetCents: 5000, swapDate: null })
+  const result = await createParty({ db }, owner, { name, budgetCents: 5000, swapDate: null, emailName: toEmailName(name) })
   if (!result.ok) throw new Error(`createParty failed: ${result.error}`)
   return { owner, partyId: result.value.partyId }
 }

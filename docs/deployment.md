@@ -32,7 +32,7 @@ Production runs at **https://santa.ahadchowdhury.com** as a Cloudflare Worker wi
    ```
 
 5. **Google OAuth client:** redirect URI `https://santa.ahadchowdhury.com/api/auth/callback/google` (plus the localhost one for dev). Authorised JavaScript origins aren't needed (server-side redirect flow).
-6. **Email provider:** see below. `consoleMailer` must not be used in production.
+6. **Email:** Workers Paid plan active (see below), and `EMAIL_TRANSPORT` left as `cloudflare` (never `console`) in production.
 7. **Short link:** add `pia.sh/santa` → `https://santa.ahadchowdhury.com` in the pia.sh shortener's KV.
 
 ## Each deploy
@@ -43,23 +43,19 @@ bun run db:migrate:remote        # only if there are new migrations
 bun run deploy
 ```
 
-Apply migrations **before** deploying code that depends on them. Migrations should be backwards compatible with the currently deployed code (add before you use; remove after you've stopped using).
+Apply migrations **before** deploying code that depends on them (for example, `0002_party-email-name` must be applied remotely before the code that reads `parties.email_name`). Migrations should be backwards compatible with the currently deployed code (add before you use; remove after you've stopped using).
 
 ## Email
 
-Not chosen yet. Options:
+**Cloudflare Email Sending**, through the `send_email` binding `EMAIL` (no API key). `createMailer` in `src/infrastructure/email/` picks it unless `EMAIL_TRANSPORT=console` (local dev, tests).
 
-| Option | Notes |
-|---|---|
-| Cloudflare Email Service | Native Workers binding (`env.EMAIL.send`). Sending to arbitrary recipients requires the **Workers Paid** plan; was in public beta at the time of writing. |
-| Resend | HTTP API; free tier is plenty for a friends' party. |
-
-Either way:
-
-- Implement the `Mailer` interface in `src/infrastructure/email/` and select it in `src/index.tsx` (`services({ mailer: … })`), e.g. by an env var, keeping `consoleMailer` for local dev.
-- Send from e.g. `santa@ahadchowdhury.com`, with **SPF, DKIM and DMARC** set up for that domain in Cloudflare DNS.
-- Send each email individually; never put several guests in To/CC.
+- **Sending domain:** `santa.ahadchowdhury.com`, onboarded with `wrangler email sending enable santa.ahadchowdhury.com`. Cloudflare's records all live under the subdomain: MX and SPF on `cf-bounce.santa…`, DKIM on `cf-bounce._domainkey.santa…`, DMARC (`p=reject`) on `_dmarc.santa…`. The root domain's own mail (MX, `v=spf1 mx -all`, DMARC) is untouched. Check with `wrangler email sending dns get santa.ahadchowdhury.com`.
+- **Sender:** account emails (codes, magic links) come from `EMAIL_FROM` / `EMAIL_FROM_NAME` (`noreply@santa.ahadchowdhury.com`, "Secret Santa"). Party emails come from `"<party name>" <email_name@santa.ahadchowdhury.com>`, where `email_name` is set per party (the domain is taken from `EMAIL_FROM`). Any address on the sending domain can send, so nothing needs provisioning per party. Parties without an `email_name` fall back to `EMAIL_FROM`.
+- **No inbox:** nothing receives mail at these addresses, so replies bounce. Emails say what to do instead (open the link).
+- **Plan:** sending to arbitrary recipients needs **Workers Paid**. On Workers Free, sends to unverified addresses fail with `E_RECIPIENT_PLAN_RESTRICTED` (seen 2026-12-08).
+- Send each email individually; never put several guests in To/CC. Every email has a text part and an HTML part (built by `toHtml`, inline styles, everything escaped).
+- Failures are logged (with the Email Sending error code) by the mailer's `waitUntil` wrapper; the request itself never fails because of email.
 
 ## Before the first real party
 
-Work through the "Hardening" section of [roadmap.md](roadmap.md): Turnstile and rate limiting on `/login`, a real mailer, layer rules in CI.
+Work through the "Hardening" section of [roadmap.md](roadmap.md): Turnstile and rate limiting on `/login`, layer rules in CI.

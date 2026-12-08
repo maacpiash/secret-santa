@@ -1,0 +1,1 @@
+ALTER TABLE `parties` ADD `email_name` text;

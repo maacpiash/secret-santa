@@ -1,7 +1,9 @@
-// Email sending behind a tiny interface, so the provider (Cloudflare Email Service, Resend, …)
-// is one file to swap, and local dev can just log to the console.
+// Email sending behind a tiny interface: Cloudflare Email Sending in production (./cloudflare.ts),
+// the console in local dev, and a capturing mailer in tests.
+import { cloudflareMailer } from './cloudflare'
 
-export type Email = { to: string; subject: string; text: string; html?: string }
+/** `from` is optional: without it, the app's default sender (EMAIL_FROM). The domain is always ours. */
+export type Email = { to: string; subject: string; text: string; html?: string; from?: { localPart: string; name: string } }
 
 export interface Mailer {
   send(email: Email): Promise<void>
@@ -10,8 +12,51 @@ export interface Mailer {
 /** Local dev: prints emails (including codes and links) to the `wrangler dev` console. */
 export const consoleMailer: Mailer = {
   async send(email) {
-    console.log(`\n✉️  To: ${email.to}\n   Subject: ${email.subject}\n\n${email.text}\n`)
+    const from = email.from ? `${email.from.name} <${email.from.localPart}@…>` : 'default sender'
+    console.log(`\n✉️  To: ${email.to}\n   From: ${from}\n   Subject: ${email.subject}\n\n${email.text}\n`)
   },
+}
+
+/** What choosing a mailer needs from the Worker's env. CloudflareBindings satisfies this. */
+export type MailerEnv = { EMAIL: SendEmail; EMAIL_TRANSPORT: string; EMAIL_FROM: string; EMAIL_FROM_NAME: string }
+
+/**
+ * Production sends through Cloudflare; local dev sets EMAIL_TRANSPORT=console (in .env) so codes
+ * and links show up in the terminal. Anything but 'console' means Cloudflare, so a missing or
+ * mistyped value fails towards really sending rather than silently printing.
+ */
+/** The domain we send from (onboarded to Email Sending): the part of EMAIL_FROM after the @. */
+export const sendingDomain = (env: Pick<MailerEnv, 'EMAIL_FROM'>) => env.EMAIL_FROM.slice(env.EMAIL_FROM.lastIndexOf('@') + 1)
+
+/** The local part of the default sender, e.g. 'santa': parties can't use it. */
+export const defaultLocalPart = (env: Pick<MailerEnv, 'EMAIL_FROM'>) => env.EMAIL_FROM.slice(0, env.EMAIL_FROM.lastIndexOf('@'))
+
+export function createMailer(env: MailerEnv): Mailer {
+  if (env.EMAIL_TRANSPORT === 'console') return consoleMailer
+  return cloudflareMailer(env.EMAIL, { email: env.EMAIL_FROM, name: env.EMAIL_FROM_NAME }, sendingDomain(env))
+}
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!)
+
+type Block = string | { strong: string } | { link: string; label: string }
+
+/**
+ * The HTML part, built from the same content as the text part. Everything is escaped: party and
+ * host names are typed by users. Inline styles only (email clients ignore <style>), no images.
+ */
+function toHtml(blocks: Block[]): string {
+  const body = blocks
+    .map((b) =>
+      typeof b === 'string'
+        ? `<p style="margin:0 0 16px">${escapeHtml(b)}</p>`
+        : 'strong' in b
+          ? `<p style="margin:0 0 16px;font-size:28px;font-weight:700;letter-spacing:4px">${escapeHtml(b.strong)}</p>`
+          : `<p style="margin:0 0 16px"><a href="${escapeHtml(b.link)}" style="display:inline-block;padding:12px 20px;background:#b3261e;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${escapeHtml(b.label)}</a></p>` +
+            `<p style="margin:0 0 16px;font-size:13px;color:#555555">Or paste this link into your browser: ${escapeHtml(b.link)}</p>`,
+    )
+    .join('')
+  return `<!DOCTYPE html><html><body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1f1f1f"><div style="max-width:480px;margin:0 auto">${body}</div></body></html>`
 }
 
 export const emails = {
@@ -20,20 +65,32 @@ export const emails = {
     to,
     subject: `${otp} is your Secret Santa code`,
     text: `Your Secret Santa code is ${otp}\n\nIt expires in 5 minutes. If you didn't ask for it, you can ignore this email.`,
+    html: toHtml(['Your Secret Santa code is', { strong: otp }, "It expires in 5 minutes. If you didn't ask for it, you can ignore this email."]),
   }),
 
-  partyInvite: (to: string, p: { inviterName: string; partyName: string; url: string; expires: string; coHost: boolean }): Email => ({
-    to,
-    subject: `${p.inviterName} invited you to ${p.partyName} on Secret Santa`,
-    text:
-      `${p.inviterName} has invited you to join "${p.partyName}"${p.coHost ? ' as a co-host' : ''} on Secret Santa.\n\n` +
-      `Open this link to accept:\n\n${p.url}\n\n` +
-      `The link is just for ${to} and works until ${p.expires}. If you weren't expecting it, you can ignore this email.`,
-  }),
+  /** `from`: the party's own sender, if it has one. */
+  partyInvite: (
+    to: string,
+    p: { inviterName: string; partyName: string; url: string; expires: string; coHost: boolean; from?: Email['from'] },
+  ): Email => {
+    const intro = `${p.inviterName} has invited you to join "${p.partyName}"${p.coHost ? ' as a co-host' : ''} on Secret Santa.`
+    const outro = `The link is just for ${to} and works until ${p.expires}. If you weren't expecting it, you can ignore this email.`
+    return {
+      to,
+      from: p.from,
+      subject: `${p.inviterName} invited you to ${p.partyName} on Secret Santa`,
+      text: `${intro}\n\nOpen this link to accept:\n\n${p.url}\n\n${outro}`,
+      html: toHtml([intro, { link: p.url, label: 'Accept the invite' }, outro]),
+    }
+  },
 
   magicLink: (to: string, url: string): Email => ({
     to,
     subject: 'Your Secret Santa login link',
     text: `Open this link to log in to Secret Santa:\n\n${url}\n\nIt expires in 15 minutes and works once. If you didn't ask for it, you can ignore this email.`,
+    html: toHtml([
+      { link: url, label: 'Log in to Secret Santa' },
+      "It expires in 15 minutes and works once. If you didn't ask for it, you can ignore this email.",
+    ]),
   }),
 }

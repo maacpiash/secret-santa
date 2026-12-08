@@ -33,7 +33,7 @@ D1 (SQLite) through Drizzle ORM. Schema source files:
 
 ### Ours
 
-**`parties`**: `id`, `name`, `status` (`open`/`locked`/`drawn`), `budget_cents`, `currency`, `swap_date`, `join_token_hash` (share link; `NULL` = off; unique), `created_by` (audit only; ownership is in `party_members`), `created_at`, `locked_at`, `drawn_at`, `drawn_by`.
+**`parties`**: `id`, `name`, `status` (`open`/`locked`/`drawn`), `budget_cents`, `currency`, `swap_date`, `email_name` (local part of the party's sender address; validated in the app, not by a `CHECK`, see [decisions.md](decisions.md) #35; `NULL` for parties made before it existed), `join_token_hash` (share link; `NULL` = off; unique), `created_by` (audit only; ownership is in `party_members`), `created_at`, `locked_at`, `drawn_at`, `drawn_by`.
 
 **`invites`**: one table for both kinds.
 

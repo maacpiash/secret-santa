@@ -42,7 +42,7 @@ Per-request services middleware, cookies, layout; one email box; codes tied to t
 
 ### 8. Hardening (before the first real party)
 
-- **Real mailer** (see [deployment.md](deployment.md#email)).
+- **Real mailer** ✅ Cloudflare Email Sending on `santa.ahadchowdhury.com` (Workers Paid active), per-party sender addresses, HTML parts. See [deployment.md](deployment.md#email).
 - **Turnstile** on the login form.
 - **Workers Rate Limiting binding** on `POST /login` (per email and per IP) and on invite sending.
 - **`dependency-cruiser`** rules for the layers in [ARCHITECTURE.md](../ARCHITECTURE.md), run in CI.

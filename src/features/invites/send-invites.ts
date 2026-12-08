@@ -31,7 +31,7 @@ export async function sendInvites(
 
   const [names, members, open] = await Promise.all([
     db
-      .select({ partyName: parties.name, inviterName: user.name })
+      .select({ partyName: parties.name, emailName: parties.emailName, inviterName: user.name })
       .from(parties)
       .innerJoin(user, eq(user.id, actor.id))
       .where(eq(parties.id, partyId))
@@ -91,7 +91,7 @@ export async function sendInvites(
     }
 
     await mailer.send(
-      inviteEmail(email, { baseUrl, token, inviterName: names!.inviterName, partyName: names!.partyName, role, expiresAt }),
+      inviteEmail(email, { baseUrl, token, ...names!, role, expiresAt }),
     )
     outcome.invited.push(email)
   }

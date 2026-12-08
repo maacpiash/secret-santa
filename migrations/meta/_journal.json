@@ -15,6 +15,13 @@
       "when": 1796648322963,
       "tag": "0001_database-invariants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796723470559,
+      "tag": "0002_party-email-name",
+      "breakpoints": true
     }
   ]
 }

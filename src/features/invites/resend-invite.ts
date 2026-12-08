@@ -29,7 +29,7 @@ export async function resendInvite(
   if (!updated) return { ok: false, error: 'invite_not_found' }
 
   const names = await db
-    .select({ partyName: parties.name, inviterName: user.name })
+    .select({ partyName: parties.name, emailName: parties.emailName, inviterName: user.name })
     .from(parties)
     .innerJoin(user, eq(user.id, actor.id))
     .where(eq(parties.id, partyId))
@@ -38,8 +38,7 @@ export async function resendInvite(
     inviteEmail(updated.email, {
       baseUrl,
       token,
-      inviterName: names!.inviterName,
-      partyName: names!.partyName,
+      ...names!,
       role: updated.role ?? 'guest',
       expiresAt,
     }),
