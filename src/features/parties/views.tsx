@@ -56,6 +56,10 @@ export function HomePage(props: { userName: string; parties: MyParty[]; canCreat
           </a>
         </p>
       )}
+      <p>
+        {/* The auth feature's page. */}
+        <a href="/account">Your account</a>
+      </p>
       <form method="post" action="/logout">
         <button type="submit">Log out</button>
       </form>

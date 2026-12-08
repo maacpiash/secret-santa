@@ -13,7 +13,8 @@ Better Auth 1.7 with the **email OTP** and **magic link** plugins, plus **Google
 | `src/features/auth/start-login.ts` | Email → magic link or code |
 | `src/features/auth/sign-up-eligibility.ts` | Who may create an account |
 | `src/features/auth/sign-up-policy.ts` | Reads the join cookie and calls the eligibility check; plugged in by `src/index.tsx` |
-| `src/features/auth/routes.tsx`, `views.tsx` | Login routes and pages |
+| `src/features/auth/google-account.ts` | The user's linked Google account (for the account page) |
+| `src/features/auth/routes.tsx`, `views.tsx` | Login routes and pages; the account page (`/account`) |
 
 ## Flows
 
@@ -50,7 +51,19 @@ Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed.
 
 - `POST /auth/google` → `auth.api.signInSocial` → `303` to Google (`prompt=select_account`). Better Auth handles the callback at `/api/auth/callback/google`.
 - Account linking is on, with Google trusted: a Google account whose verified email matches an existing user is linked to that user.
-- On a refused sign-up, Better Auth redirects to `/login?error=google`, which shows an explanation.
+- On a refused sign-up, Better Auth redirects to `/login?error=google`, which shows an explanation (including how to link Google from an existing account).
+
+### Linking Google with a different address
+
+For someone whose account uses one address (say a work email) who also wants to log in with a Google account on another (a Gmail):
+
+1. Log in with the email, open **Your account** (`/account`, linked from the home page), press **Link a Google account**.
+2. `POST /account/google` → `auth.api.linkSocialAccount` → Google. On the way back, Better Auth checks the session that started the link is still live, and refuses a Google account already linked to another user (`?error=account_already_linked_to_different_user`).
+3. From then on, **Continue with Google** opens the same account: Better Auth looks the Google account up by its id (`account.account_id`, Google's `sub`) **before** comparing emails.
+
+The account's email doesn't change; linking never creates a user, so the sign-up gate isn't involved. Settings in `options.ts`: `allowDifferentEmails: true` (needed for step 3) and `allowUnlinkingAll: true` (email logins have no `account` row, so Google is often the only one; the email still works after unlinking). **Unlink Google** (`POST /account/google/unlink`) needs a session from the last day (Better Auth's `freshAge`); otherwise the page asks the user to log in again.
+
+Not covered: someone who signed up **with Google** and wants to log in with a different email box address. Their account's email is the Gmail; that needs a change-email flow.
 - Redirect URIs registered with Google: `http://localhost:8787/api/auth/callback/google` and `https://santa.ahadchowdhury.com/api/auth/callback/google`.
 
 ### Logout

@@ -3,10 +3,28 @@ import { normalizeEmail } from '../../infrastructure/auth/create-auth'
 import type { AppEnv } from '../../presentation/app-env'
 import { bindCodeToBrowser, clearCodeBinding, getCodeBinding, getJoinContext } from '../../presentation/cookies'
 import { formString, forwardCookies, looksLikeEmail, safeNext } from '../../presentation/http'
+import { currentActor, requireUser } from '../../presentation/middleware'
+import { findGoogleAccount } from './google-account'
 import { startLogin } from './start-login'
-import { CheckEmailPage, CodePage, ContinuePage, LinkExpiredPage, LoginPage } from './views'
+import { AccountPage, CheckEmailPage, CodePage, ContinuePage, LinkExpiredPage, LoginPage } from './views'
 
-const GOOGLE_ERROR = "That Google account can't sign up here. Open your invite or party link first, then try again."
+const GOOGLE_ERROR =
+  "That Google account isn't linked to an account here, and can't sign up without an invite. " +
+  'If you already have an account with a different email, log in with that email, then link Google from "Your account".'
+
+// Shown on the account page after `?google=…` (ours) or `?error=…` (ours, or Better Auth's OAuth error codes).
+const ACCOUNT_NOTICES: Record<string, string> = {
+  linked: 'Google is linked. You can log in with either your email or Google.',
+  unlinked: 'Google is unlinked. You can still log in with your email.',
+}
+const ACCOUNT_ERRORS: Record<string, string> = {
+  account_already_linked_to_different_user:
+    'That Google account already logs in to a different account here. Log in with Google, unlink it on that ' +
+    'account\'s page, then log back in here and link it again.',
+  not_fresh: 'For safety, unlinking needs a recent login. Log out, log back in, then try again.',
+  unlink_failed: "Google couldn't be unlinked. Please try again.",
+}
+const LINK_FAILED = "Google wasn't linked. Please try again."
 
 export const authRoutes = new Hono<AppEnv>()
 
@@ -89,6 +107,51 @@ authRoutes.post('/auth/google', async (c) => {
   const { url } = await res.json<{ url: string }>()
   forwardCookies(res, c) // OAuth state cookie
   return c.redirect(url, 303)
+})
+
+// ─── Your account: ways to log in ─────────────────────────────────────────────
+
+authRoutes.get('/account', requireUser, async (c) => {
+  const user = c.var.user!
+  const google = await findGoogleAccount(c.var.db, currentActor(c).id)
+  const error = c.req.query('error')
+  return c.html(
+    <AccountPage
+      name={user.name}
+      email={user.email}
+      google={google}
+      notice={ACCOUNT_NOTICES[c.req.query('google') ?? '']}
+      error={error ? (ACCOUNT_ERRORS[error] ?? LINK_FAILED) : undefined}
+    />,
+  )
+})
+
+// Links a Google account (any address) to the logged-in user. Better Auth checks on the way back
+// that the same session is still live, and refuses a Google account that belongs to someone else.
+authRoutes.post('/account/google', requireUser, async (c) => {
+  const res = await c.var.auth.api
+    .linkSocialAccount({
+      body: { provider: 'google', callbackURL: '/account?google=linked', errorCallbackURL: '/account' },
+      headers: c.req.raw.headers,
+      asResponse: true,
+    })
+    .catch(() => null)
+  if (!res?.ok) return c.redirect('/account?error=link_failed', 303)
+  const { url } = await res.json<{ url: string }>()
+  forwardCookies(res, c) // OAuth state cookie
+  return c.redirect(url, 303)
+})
+
+authRoutes.post('/account/google/unlink', requireUser, async (c) => {
+  const google = await findGoogleAccount(c.var.db, currentActor(c).id)
+  if (!google) return c.redirect('/account', 303)
+  const res = await c.var.auth.api
+    .unlinkAccount({ body: { accountId: google.rowId }, headers: c.req.raw.headers, asResponse: true })
+    .catch(() => null)
+  if (res?.ok) return c.redirect('/account?google=unlinked', 303)
+  // Better Auth wants a session from the last day for this (`freshAge`).
+  const code = res ? ((await res.json<{ code?: string }>().catch(() => null))?.code ?? '') : ''
+  return c.redirect(`/account?error=${code === 'SESSION_NOT_FRESH' ? 'not_fresh' : 'unlink_failed'}`, 303)
 })
 
 authRoutes.post('/logout', async (c) => {

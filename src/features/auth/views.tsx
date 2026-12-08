@@ -87,3 +87,52 @@ export function LinkExpiredPage() {
     </Layout>
   )
 }
+
+export function AccountPage(props: {
+  name: string
+  email: string
+  google: { email: string | null } | null
+  notice?: string
+  error?: string
+}) {
+  return (
+    <Layout title="Your account">
+      <p>
+        <a href="/">← My parties</a>
+      </p>
+      <h1>Your account</h1>
+      {props.notice && (
+        <p>
+          <strong>{props.notice}</strong>
+        </p>
+      )}
+      {props.error && <p class="error">{props.error}</p>}
+      <dl>
+        <dt>Name</dt>
+        <dd>{props.name}</dd>
+      </dl>
+
+      <h2>Ways to log in</h2>
+      <dl>
+        <dt>Email</dt>
+        <dd>
+          {props.email} <span class="muted">· we email you a link</span>
+        </dd>
+        <dt>Google</dt>
+        <dd>{props.google ? (props.google.email ? `Linked: ${props.google.email}` : 'Linked') : 'Not linked'}</dd>
+      </dl>
+      {props.google ? (
+        <form method="post" action="/account/google/unlink">
+          <button type="submit">Unlink Google</button>
+        </form>
+      ) : (
+        <>
+          <p class="muted">Link a Google account to log in here with it too. Its address doesn't have to match {props.email}.</p>
+          <form method="post" action="/account/google">
+            <button type="submit">Link a Google account</button>
+          </form>
+        </>
+      )}
+    </Layout>
+  )
+}

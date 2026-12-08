@@ -1,0 +1,202 @@
+// The account page and linking Google, over HTTP with real Better Auth sessions.
+// Google itself is faked at the fetch level (token endpoint + signing keys), so the whole
+// link-then-sign-in round trip runs through Better Auth's real callback.
+import { exports } from 'cloudflare:workers'
+import { and, eq } from 'drizzle-orm'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createUser, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
+import { account, session } from '../../infrastructure/data/auth-schema'
+import { emailFromIdToken } from './google-account'
+
+const BASE = 'http://localhost:8787'
+const CLIENT_ID = 'test-google-client-id' // vitest.config.ts
+
+function request(path: string, opts: { method?: string; cookie?: string } = {}) {
+  const headers = new Headers({ origin: BASE })
+  if (opts.cookie) headers.set('cookie', opts.cookie)
+  return exports.default.fetch(new Request(`${BASE}${path}`, { method: opts.method ?? 'GET', headers, redirect: 'manual' }))
+}
+
+const cookiesFrom = (res: Response) => res.headers.getSetCookie().map((c) => c.split(';')[0])
+const joinCookies = (...parts: (string | string[])[]) => parts.flat().filter(Boolean).join('; ')
+
+// ─── A fake Google ──────────────────────────────────────────────────────────
+
+const b64url = (bytes: Uint8Array | string) =>
+  btoa(typeof bytes === 'string' ? bytes : String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+
+async function fakeGoogle(profile: { sub: string; email: string }) {
+  const keys = (await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true,
+    ['sign', 'verify'],
+  )) as CryptoKeyPair
+  const jwk = { ...((await crypto.subtle.exportKey('jwk', keys.publicKey)) as JsonWebKey), kid: 'test-key', alg: 'RS256', use: 'sig' }
+  let nonce: string | undefined
+
+  const idToken = async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const header = b64url(JSON.stringify({ alg: 'RS256', kid: 'test-key', typ: 'JWT' }))
+    const claims = { iss: 'https://accounts.google.com', aud: CLIENT_ID, iat: now, exp: now + 3600, email_verified: true, name: 'Google Name', nonce, ...profile }
+    const body = `${header}.${b64url(JSON.stringify(claims))}`
+    const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', keys.privateKey, new TextEncoder().encode(body))
+    return `${body}.${b64url(new Uint8Array(sig))}`
+  }
+
+  const realFetch = globalThis.fetch
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url.startsWith('https://oauth2.googleapis.com/token')) {
+      return Response.json({ access_token: 'access', token_type: 'Bearer', expires_in: 3600, scope: 'openid email profile', id_token: await idToken() })
+    }
+    if (url.startsWith('https://www.googleapis.com/oauth2/v3/certs')) return Response.json({ keys: [jwk] })
+    return realFetch(input, init)
+  })
+
+  /** Follows a redirect to Google and "comes back" to our callback, the way a browser would. */
+  return async function returnFromGoogle(toGoogle: Response, cookie: string) {
+    const url = new URL(toGoogle.headers.get('location')!)
+    expect(url.origin).toBe('https://accounts.google.com')
+    nonce = url.searchParams.get('nonce') ?? undefined
+    const callback = `/api/auth/callback/google?code=fake-code&state=${encodeURIComponent(url.searchParams.get('state')!)}`
+    return request(callback, { cookie: joinCookies(cookie, cookiesFrom(toGoogle)) })
+  }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+// ─── Tests ──────────────────────────────────────────────────────────────────
+
+describe('GET /account', () => {
+  const db = testDb()
+
+  it('needs a login', async () => {
+    const res = await request('/account')
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/login?next=%2Faccount')
+  })
+
+  it("shows the account's email and offers to link Google", async () => {
+    const me = await createUser(db)
+    const html = await (await request('/account', { cookie: await sessionCookie(emailOf(me)) })).text()
+    expect(html).toContain(emailOf(me))
+    expect(html).toContain('Not linked')
+    expect(html).toContain('action="/account/google"')
+  })
+
+  it('shows a linked Google account and offers to unlink it', async () => {
+    const me = await createUser(db)
+    const cookie = await sessionCookie(emailOf(me))
+    await db.insert(account).values({
+      id: crypto.randomUUID(),
+      accountId: `google-${me.id}`,
+      providerId: 'google',
+      userId: me.id,
+      idToken: `x.${b64url(JSON.stringify({ email: 'me@gmail.com' }))}.y`,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    const html = await (await request('/account', { cookie })).text()
+    expect(html).toContain('Linked: me@gmail.com')
+    expect(html).toContain('action="/account/google/unlink"')
+  })
+})
+
+describe('linking Google with a different address', () => {
+  const db = testDb()
+
+  it('links it, and signing in with Google afterwards opens the same account', async () => {
+    const me = await createUser(db)
+    const cookie = await sessionCookie(emailOf(me))
+    const returnFromGoogle = await fakeGoogle({ sub: `sub-${me.id}`, email: `${me.id}@gmail.example` })
+
+    // Link, while logged in with the email address.
+    const toGoogle = await request('/account/google', { method: 'POST', cookie })
+    expect(toGoogle.status).toBe(303)
+    expect(new URL(toGoogle.headers.get('location')!).searchParams.get('prompt')).toBe('select_account')
+    const linked = await returnFromGoogle(toGoogle, cookie)
+    expect(linked.headers.get('location')).toBe('/account?google=linked')
+    const row = await db.select().from(account).where(and(eq(account.userId, me.id), eq(account.providerId, 'google'))).get()
+    expect(row?.accountId).toBe(`sub-${me.id}`)
+
+    // Later, logged out: "Continue with Google" lands in that same account.
+    const signIn = await request('/auth/google', { method: 'POST' })
+    const back = await returnFromGoogle(signIn, '')
+    const googleSession = joinCookies(cookiesFrom(back).filter((c) => c.includes('session_token=')))
+    expect(googleSession).not.toBe('')
+    const html = await (await request('/account', { cookie: googleSession })).text()
+    expect(html).toContain(emailOf(me)) // the account's own email, not the Gmail one
+    expect(html).toContain(`Linked: ${me.id}@gmail.example`)
+  })
+
+  it("refuses a Google account that already logs in to someone else's account", async () => {
+    const other = await createUser(db)
+    await db.insert(account).values({
+      id: crypto.randomUUID(),
+      accountId: `sub-taken-${other.id}`,
+      providerId: 'google',
+      userId: other.id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    const me = await createUser(db)
+    const cookie = await sessionCookie(emailOf(me))
+    const returnFromGoogle = await fakeGoogle({ sub: `sub-taken-${other.id}`, email: 'shared@gmail.example' })
+
+    const res = await returnFromGoogle(await request('/account/google', { method: 'POST', cookie }), cookie)
+    expect(res.headers.get('location')).toBe('/account?error=account_already_linked_to_different_user')
+    expect(await db.select().from(account).where(eq(account.userId, me.id)).all()).toEqual([])
+    const html = await (await request('/account?error=account_already_linked_to_different_user', { cookie })).text()
+    expect(html).toContain('already logs in to a different account')
+  })
+})
+
+describe('POST /account/google/unlink', () => {
+  const db = testDb()
+
+  async function withGoogle() {
+    const me = await createUser(db)
+    const cookie = await sessionCookie(emailOf(me))
+    await db.insert(account).values({
+      id: crypto.randomUUID(),
+      accountId: `google-${me.id}`,
+      providerId: 'google',
+      userId: me.id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    return { me, cookie }
+  }
+
+  it('unlinks Google, even though it was the only account row (email login still works)', async () => {
+    const { me, cookie } = await withGoogle()
+    const res = await request('/account/google/unlink', { method: 'POST', cookie })
+    expect(res.headers.get('location')).toBe('/account?google=unlinked')
+    expect(await db.select().from(account).where(eq(account.userId, me.id)).all()).toEqual([])
+  })
+
+  it('asks for a recent login when the session is over a day old', async () => {
+    const { me, cookie } = await withGoogle()
+    await db.update(session).set({ createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) }).where(eq(session.userId, me.id))
+    const res = await request('/account/google/unlink', { method: 'POST', cookie })
+    expect(res.headers.get('location')).toBe('/account?error=not_fresh')
+    expect(await db.select().from(account).where(eq(account.userId, me.id)).all()).toHaveLength(1)
+  })
+})
+
+describe('emailFromIdToken', () => {
+  it('reads the email claim, including non-ASCII payloads', () => {
+    const payload = b64url(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ name: 'Zoë', email: 'zoe@gmail.com' }))))
+    expect(emailFromIdToken(`h.${payload}.s`)).toBe('zoe@gmail.com')
+  })
+
+  it('returns null for missing or broken tokens', () => {
+    expect(emailFromIdToken(null)).toBeNull()
+    expect(emailFromIdToken('not-a-jwt')).toBeNull()
+    expect(emailFromIdToken('h.!!!.s')).toBeNull()
+    expect(emailFromIdToken(`h.${b64url('{"sub":"1"}')}.s`)).toBeNull()
+  })
+})

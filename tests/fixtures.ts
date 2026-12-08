@@ -11,6 +11,7 @@ import { toEmailName } from '../src/features/parties/party-details'
 import { rotateShareLink } from '../src/features/parties/rotate-share-link'
 import { sendInvites } from '../src/features/invites/send-invites'
 import type { Email, Mailer } from '../src/infrastructure/email'
+import { createAuth } from '../src/infrastructure/auth/create-auth'
 
 export const testDb = (): Db => getDb(env.DB)
 
@@ -86,4 +87,20 @@ export async function inviteByEmail(db: Db, owner: Actor, partyId: PartyId, emai
   const token = /\/i\/([A-Za-z0-9_-]+)/.exec(sent[0].text)?.[1]
   if (!token) throw new Error('no invite link in the email')
   return token
+}
+
+/**
+ * Logs `email` in through Better Auth's real code flow (signing up if new; the sign-up gate is
+ * opened for this) and returns the session as a `Cookie` header value.
+ */
+export async function sessionCookie(email: string, name = 'Test User'): Promise<string> {
+  const { sent, mailer } = captureMailer()
+  const auth = createAuth(env, { ctx: { waitUntil: () => {} }, mailer, canSignUp: async () => true })
+  await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } })
+  const otp = /\b(\d{6})\b/.exec(sent.at(-1)?.text ?? '')?.[1]
+  if (!otp) throw new Error('no code in the email')
+  const res = await auth.api.signInEmailOTP({ body: { email, otp, name }, asResponse: true })
+  const cookies = res.headers.getSetCookie().map((c) => c.split(';')[0])
+  if (!cookies.some((c) => c.includes('session_token='))) throw new Error(`login failed: ${res.status}`)
+  return cookies.join('; ')
 }

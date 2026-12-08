@@ -42,7 +42,18 @@ export function createAuthOptions(senders: AuthSenders) {
     },
 
     account: {
-      accountLinking: { enabled: true, trustedProviders: ['google'] },
+      accountLinking: {
+        enabled: true,
+        // A Google sign-in whose verified email matches an existing account joins that account.
+        trustedProviders: ['google'],
+        // A logged-in user can also link a Google account with a *different* address from the
+        // account page (e.g. their work email plus a Gmail). Google sign-ins find the account by
+        // Google's account id before looking at emails, so both ways land in the same account.
+        allowDifferentEmails: true,
+        // Email accounts have no `account` row (codes and magic links don't need one), so a
+        // linked Google account is often the only row. The email still works after unlinking.
+        allowUnlinkingAll: true,
+      },
     },
 
     session: {
