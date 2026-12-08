@@ -25,7 +25,7 @@ authRoutes.post('/login', async (c) => {
 
   const result = await startLogin(
     { db: c.var.db, auth: c.var.auth, platformOwnerEmail: c.env.PLATFORM_OWNER_EMAIL, headers: c.req.raw.headers },
-    { email, join: await getJoinContext(c) },
+    { email, join: await getJoinContext(c), next },
   )
   if (result.method === 'magic-link') return c.html(<CheckEmailPage email={result.email} />)
 
@@ -63,11 +63,12 @@ authRoutes.post('/login/verify', async (c) => {
 // Magic link landing page: GET only shows a button, so scanners opening the link don't use it up.
 authRoutes.get('/auth/continue', (c) => {
   const token = c.req.query('token')
-  return token ? c.html(<ContinuePage token={token} />) : c.redirect('/login')
+  return token ? c.html(<ContinuePage token={token} next={safeNext(c.req.query('next'))} />) : c.redirect('/login')
 })
 
 authRoutes.post('/auth/continue', async (c) => {
-  const token = formString((await c.req.parseBody()).token)
+  const form = await c.req.parseBody()
+  const token = formString(form.token)
   const res = token
     ? await c.var.auth.api.magicLinkVerify({ query: { token }, headers: c.req.raw.headers, asResponse: true }).catch(() => null)
     : null
@@ -75,7 +76,7 @@ authRoutes.post('/auth/continue', async (c) => {
   if (!res || !signedIn) return c.html(<LinkExpiredPage />, 400)
 
   forwardCookies(res, c)
-  return c.redirect('/', 303)
+  return c.redirect(safeNext(form.next), 303)
 })
 
 authRoutes.post('/auth/google', async (c) => {

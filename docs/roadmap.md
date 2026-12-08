@@ -10,30 +10,16 @@ Tables, `CHECK`s, guarded-statement patterns and database triggers. See [data-mo
 
 ### 2. Auth foundation and login ✅
 
-Per-request services middleware, cookies, layout; one email box; codes tied to the browser for new accounts; magic links (via the scanner-safe continue page) for existing ones; Google; logout; the sign-up gate in Better Auth's hook; platform owner rule. See [auth.md](auth.md). The home page (`GET /`) is a placeholder.
+Per-request services middleware, cookies, layout; one email box; codes tied to the browser for new accounts; magic links (via the scanner-safe continue page) for existing ones; Google; logout; the sign-up gate in Better Auth's hook; platform owner rule. See [auth.md](auth.md). 
+### 3. Parties ✅
+
+`features/parties/`: create (admins and organisers; creator becomes owner in one batch), my parties as the home page, party page with an owners' management view, edit details (until drawn), share link create/replace/turn off (raw token shown once, hash stored). Shared `requirePartyRole` in `src/application/`.
+
+### 4. Membership ✅
+
+`features/membership/`: share-link landing `GET /p/:token` (sets the join cookie; logged out → log in and come back), `POST /p/:token` (guarded insert as pending), and owner actions on the party page: approve, decline/remove, make host / make guest (any status; `last_owner` mapped), in/out of the draw. Magic links now return to the page you logged in from (`next`).
 
 ## Next
-
-### 3. Parties (`features/parties/`)
-
-- `create-party`: platform role `admin` or `organiser`; inserts the party and the creator as `owner` (`approved`, `source: 'creator'`) in one batch.
-- `list-my-parties`: becomes the home page (`/`); parties the user is a non-removed member of, with their role and the party status.
-- `get-party`: party page for members; owners see the management view.
-- `update-party`: name, budget, swap date (owners; party not drawn).
-- `rotate-share-link` / `disable-share-link`: owners; returns the raw token **once** to display; stores the hash.
-- `requirePartyRole(db, partyId, userId, 'owner')` as a shared application-level check (top-level, since several features need it).
-
-**Done when:** an organiser can create a party, see it on the home page, edit it, and generate a share link.
-
-### 4. Membership (`features/membership/`)
-
-- `GET /p/:token`: share-link landing. Shows the party name if the link is valid and the party is open. Sets the join cookie (`setJoinContext`). Logged out → "Log in or sign up to join", which goes to `/login?next=/p/:token`.
-- `POST /p/:token`: logged in → guarded insert as `pending` (`source: 'link'`). Already a member → just redirect.
-- `approve-member`, `remove-member`: owners; party open.
-- `set-co-host` (promote/demote): owners; the `last_owner` trigger is the backstop.
-- `set-participates`: owners; party open.
-
-**Done when:** a friend can open the share link, sign up, request to join, and an owner can approve them.
 
 ### 5. Invites (`features/invites/`)
 

@@ -1,0 +1,66 @@
+// The party page. Any non-removed member sees the party's details; owners also get the
+// management view (who's joined, share link state). No pairings here, ever.
+import { and, asc, desc, eq, isNotNull, ne } from 'drizzle-orm'
+import type { Actor, MemberRole, MemberStatus, PartyId, Result, UserId } from '../../domain/types'
+import { user } from '../../infrastructure/data/auth-schema'
+import type { Db } from '../../infrastructure/data/client'
+import { parties, partyMembers } from '../../infrastructure/data/schema'
+
+export type PartyPage = NonNullable<Awaited<ReturnType<typeof loadPartyPage>>>
+
+export async function getParty(
+  { db }: { db: Db },
+  actor: Actor,
+  partyId: PartyId,
+): Promise<Result<PartyPage, 'party_not_found'>> {
+  const page = await loadPartyPage(db, actor, partyId)
+  return page ? { ok: true, value: page } : { ok: false, error: 'party_not_found' }
+}
+
+async function loadPartyPage(db: Db, actor: Actor, partyId: PartyId) {
+  const row = await db
+    .select({
+      id: parties.id,
+      name: parties.name,
+      status: parties.status,
+      budgetCents: parties.budgetCents,
+      currency: parties.currency,
+      swapDate: parties.swapDate,
+      shareLinkEnabled: isNotNull(parties.joinTokenHash),
+      role: partyMembers.role,
+      memberStatus: partyMembers.status,
+    })
+    .from(partyMembers)
+    .innerJoin(parties, eq(parties.id, partyMembers.partyId))
+    .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, actor.id), ne(partyMembers.status, 'removed')))
+    .get()
+  if (!row) return null
+
+  const { shareLinkEnabled, role, memberStatus, ...party } = row
+  const viewer: { userId: UserId; role: MemberRole; status: MemberStatus } = { userId: actor.id, role, status: memberStatus }
+  const isOwner = role === 'owner' && memberStatus === 'approved'
+
+  return {
+    party,
+    viewer,
+    // Names only, never emails: see the privacy rules.
+    management: isOwner ? { shareLinkEnabled: Boolean(shareLinkEnabled), members: await listMembers(db, partyId) } : null,
+  }
+}
+
+function listMembers(db: Db, partyId: PartyId) {
+  return db
+    .select({
+      userId: partyMembers.userId,
+      name: user.name,
+      role: partyMembers.role,
+      status: partyMembers.status,
+      participates: partyMembers.participates,
+    })
+    .from(partyMembers)
+    .innerJoin(user, eq(user.id, partyMembers.userId))
+    .where(and(eq(partyMembers.partyId, partyId), ne(partyMembers.status, 'removed')))
+    // 'owner' > 'guest' alphabetically, so desc puts hosts first; then in the order they joined.
+    .orderBy(desc(partyMembers.role), asc(partyMembers.joinedAt))
+    .all()
+}

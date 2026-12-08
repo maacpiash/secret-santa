@@ -45,3 +45,11 @@ export type JoinContext = { kind: 'link' | 'invite'; token: string }
 /** 'party' invites add a member (guest or co-host); 'organiser' invites grant the organiser role. */
 export const INVITE_KINDS = ['party', 'organiser'] as const
 export type InviteKind = (typeof INVITE_KINDS)[number]
+
+/** The logged-in user, as use cases see them. Built from the session at the HTTP boundary. */
+export type Actor = { id: UserId; role: PlatformRole }
+
+export const isPlatformRole = (value: unknown): value is PlatformRole => PLATFORM_ROLES.includes(value as PlatformRole)
+
+/** What use cases return: expected failures are values, not exceptions. */
+export type Result<T, E extends string> = { ok: true; value: T } | { ok: false; error: E }

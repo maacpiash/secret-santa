@@ -52,8 +52,12 @@ export function createAuthWithDb(
 
   const options = createAuthOptions({
     sendCode: async ({ email, otp }) => sendLater(emails.code(email, otp)),
-    sendMagicLink: async ({ email, token }) =>
-      sendLater(emails.magicLink(email, `${baseURL}/auth/continue?token=${encodeURIComponent(token)}`)),
+    sendMagicLink: async ({ email, token, next }) => {
+      const url = new URL('/auth/continue', baseURL)
+      url.searchParams.set('token', token)
+      if (next !== '/') url.searchParams.set('next', next) // validated again with safeNext() on arrival
+      sendLater(emails.magicLink(email, url.toString()))
+    },
   })
 
   return betterAuth({

@@ -80,6 +80,7 @@ Everyone else sees the normal "enter your code" screen but never receives a code
 
 - **`participates`** (default on): an approved member can be left out of the draw, e.g. a host who's organising but not playing.
 - Owners are always `approved`. To remove an owner, demote them to guest first. The last owner can't be demoted.
+- **A removed member can't rejoin through the share link**: removing (or declining) someone isn't undone by them clicking the link again. A host who changes their mind can invite them (step 5).
 
 ## The draw
 

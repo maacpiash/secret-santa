@@ -5,8 +5,11 @@ import { emailOTP, magicLink } from 'better-auth/plugins'
 
 export type AuthSenders = {
   sendCode: (args: { email: string; otp: string }) => Promise<void>
-  /** Gets the raw token, not Better Auth's GET URL — we email our own "Continue" page instead. */
-  sendMagicLink: (args: { email: string; token: string }) => Promise<void>
+  /**
+   * Gets the raw token, not Better Auth's GET URL — we email our own "Continue" page instead.
+   * `next` is where to go after logging in (the callbackURL our login route passed), unvalidated.
+   */
+  sendMagicLink: (args: { email: string; token: string; next: string }) => Promise<void>
 }
 
 export const noopSenders: AuthSenders = {
@@ -56,7 +59,8 @@ export function createAuthOptions(senders: AuthSenders) {
         storeOTP: 'hashed',
       }),
       magicLink({
-        sendMagicLink: ({ email, token }) => senders.sendMagicLink({ email, token }),
+        sendMagicLink: ({ email, token, url }) =>
+          senders.sendMagicLink({ email, token, next: new URL(url).searchParams.get('callbackURL') ?? '/' }),
         disableSignUp: true, // only the code flow creates accounts
         expiresIn: 900,
         storeToken: 'hashed',

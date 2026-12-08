@@ -1,4 +1,4 @@
-import { Layout } from '../../../presentation/views/layout'
+import { Layout } from '../../presentation/views/layout'
 
 export function LoginPage(props: { next: string; email?: string; error?: string }) {
   return (
@@ -63,12 +63,13 @@ export function CheckEmailPage(props: { email: string }) {
 }
 
 /** The magic link lands here. Only the button's POST uses the token, so email scanners can't. */
-export function ContinuePage(props: { token: string }) {
+export function ContinuePage(props: { token: string; next: string }) {
   return (
     <Layout title="Log in">
       <h1>Log in to Secret Santa</h1>
       <form method="post" action="/auth/continue">
         <input type="hidden" name="token" value={props.token} />
+        <input type="hidden" name="next" value={props.next} />
         <button class="primary" type="submit">Continue</button>
       </form>
     </Layout>

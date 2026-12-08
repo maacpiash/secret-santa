@@ -1,0 +1,276 @@
+import type { MemberRole, MemberStatus, PartyStatus } from '../../domain/types'
+import { Layout } from '../../presentation/views/layout'
+import type { MyParty } from './list-my-parties'
+import type { PartyPage as PartyPageData } from './get-party'
+import { MAX_NAME_LENGTH, type PartyDetailsErrors, type PartyDetailsForm } from './party-details'
+
+// ─── Formatting ─────────────────────────────────────────────────────────────
+
+const STATUS_LABELS: Record<PartyStatus, string> = { open: 'Open', locked: 'Locked', drawn: 'Drawn' }
+const ROLE_LABELS: Record<MemberRole, string> = { owner: 'Host', guest: 'Guest' }
+
+const formatBudget = (cents: number, currency: string) =>
+  new Intl.NumberFormat('en-AU', { style: 'currency', currency, minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(
+    cents / 100,
+  )
+
+// UTC on both sides, so a calendar date never shifts a day with the server's time zone.
+const formatDate = (isoDate: string) =>
+  new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(`${isoDate}T00:00:00Z`),
+  )
+
+function roleText(role: MemberRole, status: MemberStatus) {
+  return status === 'pending' ? 'Waiting for approval' : ROLE_LABELS[role]
+}
+
+// ─── Home ───────────────────────────────────────────────────────────────────
+
+export function HomePage(props: { userName: string; parties: MyParty[]; canCreate: boolean }) {
+  return (
+    <Layout title="My parties">
+      <h1>Hi {props.userName} 👋</h1>
+      {props.parties.length === 0 ? (
+        <p class="muted">
+          {props.canCreate ? "You're not in any parties yet. Create one to get started." : "You're not in any parties yet. Open an invite or party link to join one."}
+        </p>
+      ) : (
+        <ul class="cards">
+          {props.parties.map((p) => (
+            <li>
+              <a href={`/parties/${p.id}`}>
+                <strong>{p.name}</strong>
+                <span class="muted">
+                  {roleText(p.role, p.memberStatus)} · {STATUS_LABELS[p.status]}
+                  {p.swapDate && ` · ${formatDate(p.swapDate)}`}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {props.canCreate && (
+        <p>
+          <a class="button primary" href="/parties/new">
+            Create a party
+          </a>
+        </p>
+      )}
+      <form method="post" action="/logout">
+        <button type="submit">Log out</button>
+      </form>
+    </Layout>
+  )
+}
+
+// ─── Create / edit ──────────────────────────────────────────────────────────
+
+function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDetailsErrors }) {
+  const { values, errors } = props
+  return (
+    <>
+      <label>
+        Party name
+        <input name="name" value={values.name} maxlength={MAX_NAME_LENGTH} required autofocus />
+        {errors.name && <span class="error">{errors.name}</span>}
+      </label>
+      <label>
+        Budget per gift (AUD, optional)
+        <input name="budget" value={values.budget} inputmode="decimal" placeholder="50" />
+        {errors.budget && <span class="error">{errors.budget}</span>}
+      </label>
+      <label>
+        Swap date (optional)
+        <input type="date" name="swapDate" value={values.swapDate} />
+        {errors.swapDate && <span class="error">{errors.swapDate}</span>}
+      </label>
+    </>
+  )
+}
+
+export const EMPTY_PARTY_FORM: PartyDetailsForm = { name: '', budget: '', swapDate: '' }
+
+export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDetailsErrors }) {
+  return (
+    <Layout title="New party">
+      <p>
+        <a href="/">← My parties</a>
+      </p>
+      <h1>New party</h1>
+      <form method="post" action="/parties">
+        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} />
+        <button class="primary" type="submit">
+          Create party
+        </button>
+      </form>
+    </Layout>
+  )
+}
+
+export function EditPartyPage(props: { partyId: string; values: PartyDetailsForm; errors?: PartyDetailsErrors }) {
+  return (
+    <Layout title="Edit party">
+      <p>
+        <a href={`/parties/${props.partyId}`}>← Back to the party</a>
+      </p>
+      <h1>Edit party</h1>
+      <form method="post" action={`/parties/${props.partyId}`}>
+        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} />
+        <button class="primary" type="submit">
+          Save
+        </button>
+      </form>
+    </Layout>
+  )
+}
+
+// ─── Party page ─────────────────────────────────────────────────────────────
+
+/** `newShareLink` is set only on the response to generating one: it can't be shown again. */
+export function PartyPage(props: { page: PartyPageData; newShareLink?: string }) {
+  const { party, viewer, management } = props.page
+  return (
+    <Layout title={party.name}>
+      <p>
+        <a href="/">← My parties</a>
+      </p>
+      <h1>{party.name}</h1>
+      <dl>
+        <dt>Status</dt>
+        <dd>{STATUS_LABELS[party.status]}</dd>
+        <dt>Budget</dt>
+        <dd>{party.budgetCents === null ? 'Not set' : formatBudget(party.budgetCents, party.currency)}</dd>
+        <dt>Swap date</dt>
+        <dd>{party.swapDate ? formatDate(party.swapDate) : 'Not set'}</dd>
+        <dt>You're</dt>
+        <dd>{roleText(viewer.role, viewer.status)}</dd>
+      </dl>
+      {viewer.status === 'pending' && <p class="muted">A host needs to approve you before you're in the draw.</p>}
+
+      {management && (
+        <>
+          {party.status !== 'drawn' && (
+            <p>
+              <a class="button" href={`/parties/${party.id}/edit`}>
+                Edit details
+              </a>
+            </p>
+          )}
+          <ShareLinkSection
+            partyId={party.id}
+            open={party.status === 'open'}
+            enabled={management.shareLinkEnabled}
+            newLink={props.newShareLink}
+          />
+          <PeopleSection partyId={party.id} open={party.status === 'open'} viewerId={viewer.userId} members={management.members} />
+        </>
+      )}
+    </Layout>
+  )
+}
+
+type Member = NonNullable<PartyPageData['management']>['members'][number]
+
+/**
+ * Owners' list of who's joined, with the actions for each person. The forms post to the
+ * membership feature's routes. Approving, removing and the draw toggle need an open party;
+ * co-host changes are allowed at any time.
+ */
+function PeopleSection(props: { partyId: string; open: boolean; viewerId: string; members: Member[] }) {
+  const pending = props.members.filter((m) => m.status === 'pending')
+  const approved = props.members.filter((m) => m.status === 'approved')
+  const inDraw = approved.filter((m) => m.participates).length
+  const base = (m: Member) => `/parties/${props.partyId}/members/${m.userId}`
+
+  const action = (m: Member, path: string, label: string, field?: [string, string]) => (
+    <form method="post" action={`${base(m)}/${path}`} class="inline">
+      {field && <input type="hidden" name={field[0]} value={field[1]} />}
+      <button type="submit">{label}</button>
+    </form>
+  )
+
+  return (
+    <section>
+      {pending.length > 0 && (
+        <>
+          <h2>Waiting for approval ({pending.length})</h2>
+          <ul class="people">
+            {pending.map((m) => (
+              <li>
+                <span>{m.name}</span>
+                {props.open && (
+                  <span class="actions">
+                    {action(m, 'approve', 'Approve')}
+                    {action(m, 'remove', 'Decline')}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h2>
+        People ({approved.length}) <span class="muted">· {inDraw} in the draw</span>
+      </h2>
+      <ul class="people">
+        {approved.map((m) => (
+          <li>
+            <span>
+              {m.name}
+              {m.userId === props.viewerId && ' (you)'}{' '}
+              <span class="muted">
+                · {ROLE_LABELS[m.role]}
+                {!m.participates && ' · not in the draw'}
+              </span>
+            </span>
+            <span class="actions">
+              {m.role === 'guest' ? action(m, 'co-host', 'Make host', ['coHost', '1']) : action(m, 'co-host', 'Make guest', ['coHost', '0'])}
+              {props.open &&
+                (m.participates
+                  ? action(m, 'participates', 'Leave out of draw', ['participates', '0'])
+                  : action(m, 'participates', 'Put in draw', ['participates', '1']))}
+              {props.open && m.role === 'guest' && action(m, 'remove', 'Remove')}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!props.open && <p class="muted">The party is locked, so who's in it and who's in the draw can't change.</p>}
+    </section>
+  )
+}
+
+function ShareLinkSection(props: { partyId: string; open: boolean; enabled: boolean; newLink?: string }) {
+  const action = `/parties/${props.partyId}/share-link`
+  return (
+    <section>
+      <h2>Share link</h2>
+      {props.newLink ? (
+        <>
+          <p>Post this link in your group chat. Anyone who opens it can ask to join, and you approve them.</p>
+          <input class="share-link" value={props.newLink} readonly aria-label="Share link" />
+          <p class="muted">
+            <strong>Copy it now:</strong> for security we only keep a fingerprint of it, so it can't be shown again. If you lose
+            it, make a new one.
+          </p>
+        </>
+      ) : props.enabled ? (
+        <p class="muted">The share link is on. For security it can't be shown again; make a new one if you need it.</p>
+      ) : (
+        <p class="muted">The share link is off.</p>
+      )}
+
+      {props.open ? (
+        <form method="post" action={action}>
+          <button type="submit">{props.enabled || props.newLink ? 'Make a new link (turns off the old one)' : 'Create a share link'}</button>
+        </form>
+      ) : (
+        <p class="muted">The party is locked, so nobody new can join.</p>
+      )}
+      {(props.enabled || props.newLink) && (
+        <form method="post" action={`${action}/disable`}>
+          <button type="submit">Turn off the share link</button>
+        </form>
+      )}
+    </section>
+  )
+}

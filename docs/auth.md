@@ -40,9 +40,9 @@ Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed.
 
 ### Existing account: magic link
 
-1. Email contains `${BETTER_AUTH_URL}/auth/continue?token=…` (not Better Auth's own verify URL).
+1. Email contains `${BETTER_AUTH_URL}/auth/continue?token=…&next=…` (not Better Auth's own verify URL). `next` is the login form's `next`, passed to Better Auth as `callbackURL` and read back in `sendMagicLink`, so someone who opened a share link returns to it.
 2. `GET /auth/continue` only shows a **Continue** button.
-3. `POST /auth/continue` calls `auth.api.magicLinkVerify` server-side and forwards the session cookie.
+3. `POST /auth/continue` calls `auth.api.magicLinkVerify` server-side, forwards the session cookie, and redirects to `safeNext(next)`.
 
 **Why:** email security scanners (e.g. Outlook Safe Links) open links to check them. If a GET used up the token, the scanner would log in and the real user would get an error. Links: 15 minutes, single use, hashed, and **can't create accounts** (`disableSignUp: true`).
 

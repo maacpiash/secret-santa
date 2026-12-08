@@ -5,8 +5,12 @@
 - **Runner:** Vitest **4.x** with `@cloudflare/vitest-pool-workers`, so tests run **inside workerd** with a real local D1, the same runtime as production.
 - **Run:** `bun run test` (Bun only launches the script; Vitest runs under Node and the tests under workerd).
 - **Location:** next to the file under test: `features/draw/shuffle.test.ts`, `features/draw/lock-party.test.ts`.
-- **Database:** each test file gets migrations applied in setup (`readD1Migrations` / `applyD1Migrations` from `cloudflare:test`). Follow the current `@cloudflare/vitest-pool-workers` docs for the config shape; it has changed between versions.
+- **Database:** `vitest.config.ts` reads `migrations/` (`readD1Migrations`) into a `TEST_MIGRATIONS` binding; `tests/apply-migrations.ts` applies them before each test file (`applyD1Migrations` from `cloudflare:test`).
+- **Fixtures:** `tests/fixtures.ts` seeds users, parties and members with fresh ids, so tests never depend on each other.
+- **Bindings:** fixed test values in `vitest.config.ts` override `.env`, so tests don't depend on a developer's secrets.
+- **Compatibility date:** `@cloudflare/vitest-pool-workers` is deprecated (renamed `@cloudflare/vitest-plugin`) and its workerd supports dates only up to 2026-08-22, so `vitest.config.ts` pins that for tests. Drop the pin when migrating to the new package.
 - **Email:** inject a capturing `Mailer` instead of `consoleMailer` and read codes and links from it.
+- **HTTP:** `exports.default.fetch(new Request(...))` from `cloudflare:workers` (see `features/membership/routes.test.ts`). Use `http://localhost:8787` URLs so cookies get their plain local names.
 
 ## What to test, by layer
 
@@ -55,5 +59,5 @@ These were verified while building (with throwaway scripts outside the repo) and
 D1 serialises writes, but our guarded statements are what make the rules hold. Fire two requests at once and assert exactly one wins:
 
 - Two owners lock at the same time.
-- Join through the share link while an owner locks.
+- Join through the share link while an owner locks. ✅ (`join-via-link.test.ts`, with the raw lock statement until `lockParty` exists)
 - Two owners run the draw at the same time.

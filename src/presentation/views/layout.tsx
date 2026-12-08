@@ -30,4 +30,20 @@ const css = `
   .error { color: #b3261e; }
   .muted { opacity: .75; font-size: .9rem; }
   .divider { text-align: center; opacity: .6; margin: .5rem 0; }
+  h2 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
+  a.button { display: inline-block; text-decoration: none; color: inherit; font-weight: 500;
+    padding: .6rem .75rem; border-radius: .5rem; border: 1px solid #8886; }
+  a.button.primary { background: #b3261e; color: white; border-color: transparent; }
+  ul.cards { list-style: none; padding: 0; display: grid; gap: .5rem; }
+  ul.cards a { display: grid; padding: .75rem; border: 1px solid #8886; border-radius: .5rem;
+    text-decoration: none; color: inherit; }
+  ul.people { list-style: none; padding: 0; display: grid; gap: .5rem; }
+  ul.people li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .25rem; }
+  form.inline { display: inline; margin: 0; }
+  form.inline button { padding: .3rem .6rem; font-size: .85rem; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+  dt { font-weight: 500; }
+  dd { margin: 0; }
+  input.share-link { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: .85rem; }
 `

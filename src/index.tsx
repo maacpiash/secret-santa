@@ -4,10 +4,11 @@ import { csrf } from 'hono/csrf'
 import { secureHeaders } from 'hono/secure-headers'
 import { authRoutes } from './features/auth/routes'
 import { signUpPolicy } from './features/auth/sign-up-policy'
+import { membershipRoutes } from './features/membership/routes'
+import { partyRoutes } from './features/parties/routes'
 import { consoleMailer } from './infrastructure/email'
 import type { AppEnv } from './presentation/app-env'
-import { requireUser, services } from './presentation/middleware'
-import { Layout } from './presentation/views/layout'
+import { services } from './presentation/middleware'
 
 const app = new Hono<AppEnv>()
 
@@ -24,17 +25,7 @@ app.use(
 app.on(['GET', 'POST'], '/api/auth/*', (c) => c.var.auth.handler(c.req.raw))
 
 app.route('/', authRoutes)
-
-// Placeholder home until the parties feature exists.
-app.get('/', requireUser, (c) =>
-  c.html(
-    <Layout>
-      <h1>Hi {c.var.user!.name} 👋</h1>
-      <form method="post" action="/logout">
-        <button type="submit">Log out</button>
-      </form>
-    </Layout>,
-  ),
-)
+app.route('/', partyRoutes)
+app.route('/', membershipRoutes)
 
 export default app
