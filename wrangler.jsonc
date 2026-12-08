@@ -14,6 +14,10 @@
 	// subdomain, so the root domain's own mail is untouched). Locally this is simulated, and
 	// EMAIL_TRANSPORT=console in .env prints emails to the terminal instead.
 	"send_email": [{ "name": "EMAIL" }],
+	"routes": [{
+		"pattern": "santa.ahadchowdhury.com",
+		"custom_domain": true
+	}],
 	"secrets": {
 		"required": ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "COOKIE_SECRET"]
 	},
