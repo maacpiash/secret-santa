@@ -24,7 +24,7 @@ Per-request services middleware, cookies, layout; one email box; codes tied to t
 
 `features/invites/`: owners invite by email (one per line, up to 50; as guest or co-host) from `/parties/:id/invites`, and resend (new link, new 14-day expiry) or cancel. `GET /i/:token` sets the join cookie and checks the address; `POST /i/:token` accepts in one batch (guarded upsert + mark accepted). Accepting reactivates the row of someone who left or was removed, approves a pending member, and promotes (never demotes) existing members. Logout can return to an invite (`next`).
 
-Also: **Your account** (`/account`) to link or unlink a Google account, including one with a different address, so both logins open the same account (refused when the Google address has its own account). See [auth.md](auth.md#linking-google-with-a-different-address).
+Also: **Your account** (`/account`) to link or unlink a Google account, including one with a different address, so both logins open the same account (refused when the Google address has its own account); and to **delete your account**. See [auth.md](auth.md#linking-google-with-a-different-address) and [product-rules.md](product-rules.md#deleting-an-account).
 
 ## Next
 
@@ -70,4 +70,4 @@ Decide these before building the step that needs them, then record the answer in
 
 - **Minimum participants for a draw:** proposed 3.
 - **Draw email content:** proposed a link only, recipient name not in the email.
-- **What happens if a participant must drop out after the draw?** Currently: manual fix by the platform owner.
+- **What happens if a participant must drop out after the draw** (including deleting their account)? Currently: manual fix by the platform owner. Their Santa could take over their recipient, but `assignments_only_valid_pairs` only allows inserts while the party is locked.

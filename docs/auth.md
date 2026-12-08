@@ -14,6 +14,7 @@ Better Auth 1.7 with the **email OTP** and **magic link** plugins, plus **Google
 | `src/features/auth/sign-up-eligibility.ts` | Who may create an account |
 | `src/features/auth/sign-up-policy.ts` | Reads the join cookie and calls the eligibility check; plugged in by `src/index.tsx` |
 | `src/features/auth/google-account.ts` | The user's linked Google account (for the account page) |
+| `src/features/auth/delete-account.ts` | Deleting your own account, and the preview the confirmation shows |
 | `src/features/auth/routes.tsx`, `views.tsx` | Login routes and pages; the account page (`/account`) |
 
 ## Flows
@@ -60,7 +61,7 @@ For someone whose account uses one address (say a work email) who also wants to 
 1. Log in with the email, open **Your account** (`/account`, linked from the home page), press **Link a Google account**.
 2. `POST /account/google` → `auth.api.linkSocialAccount` → Google. On the way back, Better Auth checks the session that started the link is still live, and refuses:
    - a Google account already linked to another user (`?error=account_already_linked_to_different_user`);
-   - a Google account whose address is **another user's email** (`?error=google_email_has_account`; our `user.validateUserInfo` in `create-auth.ts`). Otherwise that address would open one account through Google and another through the email box.
+   - a Google account whose address is **another user's email** (`?error=google_email_has_account`; our `user.validateUserInfo` in `create-auth.ts`). Otherwise that address would open one account through Google and another through the email box. The fix is to delete the other account first.
 3. From then on, **Continue with Google** opens the same account: Better Auth looks the Google account up by its id (`account.account_id`, Google's `sub`) **before** comparing emails.
 
 The account's email doesn't change; linking never creates a user, so the sign-up gate isn't involved. Settings in `options.ts`: `allowDifferentEmails: true` (needed for step 3) and `allowUnlinkingAll: true` (email logins have no `account` row, so Google is often the only one; the email still works after unlinking). **Unlink Google** (`POST /account/google/unlink`) needs a session from the last day (Better Auth's `freshAge`); otherwise the page asks the user to log in again.
@@ -102,6 +103,10 @@ The **join cookie** is set by the share-link and invite pages (`setJoinContext`)
 | OAuth state | Better Auth | Google flow state | Short |
 
 Our cookies are **signed** with `COOKIE_SECRET` (separate from `BETTER_AUTH_SECRET`), `HttpOnly`, `SameSite=Lax`. On https they use the `__Host-` prefix (Secure, `Path=/`, no `Domain`), so only `santa.ahadchowdhury.com` itself can set or read them; on `http://localhost` they use plain names.
+
+## Deleting your account
+
+`/account` has **Delete my account**, confirmed in a popover (or `/account/delete` without the Popover API) by typing `DELETE`. `POST /account/delete` needs a login from the last day (like unlinking) and refuses the platform owner. `deleteAccount` runs one `db.batch()`; what it removes is in [product-rules.md](product-rules.md#deleting-an-account). Then `signOut` clears the cookie and `/login?deleted=1` says it's done.
 
 ## Disabled Better Auth endpoints
 

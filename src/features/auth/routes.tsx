@@ -1,12 +1,14 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { GOOGLE_EMAIL_HAS_ACCOUNT, normalizeEmail } from '../../infrastructure/auth/create-auth'
 import type { AppEnv } from '../../presentation/app-env'
 import { bindCodeToBrowser, clearCodeBinding, getCodeBinding, getJoinContext } from '../../presentation/cookies'
 import { formString, forwardCookies, looksLikeEmail, safeNext } from '../../presentation/http'
 import { currentActor, requireUser } from '../../presentation/middleware'
+import { MessagePage } from '../../presentation/views/message-page'
+import { deleteAccount, previewDeleteAccount } from './delete-account'
 import { findGoogleAccount } from './google-account'
 import { startLogin } from './start-login'
-import { AccountPage, CheckEmailPage, CodePage, ContinuePage, LinkExpiredPage, LoginPage } from './views'
+import { AccountPage, CheckEmailPage, DeleteAccountPage, CodePage, ContinuePage, LinkExpiredPage, LoginPage } from './views'
 
 const GOOGLE_ERROR =
   "That Google account isn't linked to an account here, and can't sign up without an invite. " +
@@ -19,11 +21,11 @@ const ACCOUNT_NOTICES: Record<string, string> = {
 }
 const ACCOUNT_ERRORS: Record<string, string> = {
   account_already_linked_to_different_user:
-    'That Google account already logs in to a different account here. Log in with Google, unlink it on that ' +
-    'account\'s page, then log back in here and link it again.',
+    'That Google account already logs in to a different account here. Log in to that account with Google, ' +
+    'unlink Google (or delete the account) on its "Your account" page, then log back in here and link it.',
   [GOOGLE_EMAIL_HAS_ACCOUNT]:
-    "That Google account's address already has its own account here, so it can't be linked to this one. " +
-    'To log in with that Google account, use the other account.',
+    "That Google account's address already has its own account here. To use Google with this account, log in " +
+    'to the other one with that address, delete it on its "Your account" page, then log back in here and link Google.',
   not_fresh: 'For safety, unlinking needs a recent login. Log out, log back in, then try again.',
   unlink_failed: "Google couldn't be unlinked. Please try again.",
 }
@@ -34,7 +36,8 @@ export const authRoutes = new Hono<AppEnv>()
 authRoutes.get('/login', (c) => {
   const next = safeNext(c.req.query('next'))
   if (c.var.user) return c.redirect(next)
-  return c.html(<LoginPage next={next} error={c.req.query('error') ? GOOGLE_ERROR : undefined} />)
+  const notice = c.req.query('deleted') ? 'Your account has been deleted.' : undefined
+  return c.html(<LoginPage next={next} notice={notice} error={c.req.query('error') ? GOOGLE_ERROR : undefined} />)
 })
 
 // Step 1: email → magic link (existing account) or code (new account, if allowed).
@@ -116,13 +119,16 @@ authRoutes.post('/auth/google', async (c) => {
 
 authRoutes.get('/account', requireUser, async (c) => {
   const user = c.var.user!
-  const google = await findGoogleAccount(c.var.db, currentActor(c).id)
+  const actor = currentActor(c)
+  const google = await findGoogleAccount(c.var.db, actor.id)
+  const deletion = actor.role === 'admin' ? null : await previewDeleteAccount({ db: c.var.db }, actor)
   const error = c.req.query('error')
   return c.html(
     <AccountPage
       name={user.name}
       email={user.email}
       google={google}
+      deletion={deletion}
       notice={ACCOUNT_NOTICES[c.req.query('google') ?? '']}
       error={error ? (ACCOUNT_ERRORS[error] ?? LINK_FAILED) : undefined}
     />,
@@ -155,6 +161,43 @@ authRoutes.post('/account/google/unlink', requireUser, async (c) => {
   // Better Auth wants a session from the last day for this (`freshAge`).
   const code = res ? ((await res.json<{ code?: string }>().catch(() => null))?.code ?? '') : ''
   return c.redirect(`/account?error=${code === 'SESSION_NOT_FRESH' ? 'not_fresh' : 'unlink_failed'}`, 303)
+})
+
+// ─── Deleting your account ──────────────────────────────────────────────────
+
+// Better Auth's default `session.freshAge`: what it asks of its own sensitive actions, like unlinking.
+const FRESH_SESSION_MS = 24 * 60 * 60 * 1000
+async function hasRecentLogin(c: Context<AppEnv>) {
+  const current = await c.var.auth.api.getSession({ headers: c.req.raw.headers })
+  return !!current && Date.now() - new Date(current.session.createdAt).getTime() < FRESH_SESSION_MS
+}
+
+const PLATFORM_OWNER_KEPT = (c: Context<AppEnv>) =>
+  c.html(<MessagePage title="Can't delete this account" message="The platform owner's account can't be deleted." backTo="/account" />, 403)
+
+// The confirmation as a page: for browsers without popovers, and to show errors.
+authRoutes.get('/account/delete', requireUser, async (c) => {
+  const actor = currentActor(c)
+  if (actor.role === 'admin') return PLATFORM_OWNER_KEPT(c)
+  return c.html(<DeleteAccountPage preview={await previewDeleteAccount({ db: c.var.db }, actor)} />)
+})
+
+authRoutes.post('/account/delete', requireUser, async (c) => {
+  const actor = currentActor(c)
+  if (actor.role === 'admin') return PLATFORM_OWNER_KEPT(c)
+  const again = async (error: string, status: 400 | 403) =>
+    c.html(<DeleteAccountPage preview={await previewDeleteAccount({ db: c.var.db }, actor)} error={error} />, status)
+
+  if (formString((await c.req.parseBody()).confirm) !== 'DELETE') return again('Type DELETE, in capitals, to confirm.', 400)
+  if (!(await hasRecentLogin(c))) return again('For safety, this needs a recent login. Log out, log back in, then try again.', 403)
+
+  const result = await deleteAccount({ db: c.var.db }, actor)
+  if (!result.ok) return PLATFORM_OWNER_KEPT(c)
+
+  // The session row went with the user; this clears the cookie.
+  const res = await c.var.auth.api.signOut({ headers: c.req.raw.headers, asResponse: true }).catch(() => null)
+  if (res) forwardCookies(res, c)
+  return c.redirect('/login?deleted=1', 303)
 })
 
 authRoutes.post('/logout', async (c) => {

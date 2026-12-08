@@ -1,9 +1,15 @@
 import { Layout } from '../../presentation/views/layout'
+import type { DeleteAccountPreview } from './delete-account'
 
-export function LoginPage(props: { next: string; email?: string; error?: string }) {
+export function LoginPage(props: { next: string; email?: string; error?: string; notice?: string }) {
   return (
     <Layout title="Log in">
       <h1>Secret Santa 🎅</h1>
+      {props.notice && (
+        <p>
+          <strong>{props.notice}</strong>
+        </p>
+      )}
       {props.error && <p class="error">{props.error}</p>}
       <form method="post" action="/login">
         <input type="hidden" name="next" value={props.next} />
@@ -92,6 +98,8 @@ export function AccountPage(props: {
   name: string
   email: string
   google: { email: string | null } | null
+  /** What deleting would do; null when the account can't be deleted (the platform owner). */
+  deletion: DeleteAccountPreview | null
   notice?: string
   error?: string
 }) {
@@ -133,6 +141,109 @@ export function AccountPage(props: {
           </form>
         </>
       )}
+
+      <h2>Delete account</h2>
+      {props.deletion ? (
+        <DeleteAccountControl preview={props.deletion} />
+      ) : (
+        <p class="muted">The platform owner's account can't be deleted.</p>
+      )}
+    </Layout>
+  )
+}
+
+/**
+ * "Delete my account", confirmed in a popover (no JavaScript, like leaving a party). Browsers
+ * without the Popover API get a link to the confirmation page instead. Both post to the same route.
+ */
+function DeleteAccountControl(props: { preview: DeleteAccountPreview }) {
+  return (
+    <>
+      <p>
+        <a class="without-popover" href="/account/delete">
+          Delete my account
+        </a>
+        <button type="button" class="link with-popover" popovertarget="delete-dialog">
+          Delete my account
+        </button>
+      </p>
+      <dialog id="delete-dialog" popover="auto" aria-labelledby="delete-dialog-title">
+        <h2 id="delete-dialog-title">Are you sure?</h2>
+        <DeleteAccountDetails preview={props.preview} />
+        <DeleteAccountForm />
+        <button type="button" popovertarget="delete-dialog" popovertargetaction="hide">
+          Keep my account
+        </button>
+      </dialog>
+    </>
+  )
+}
+
+const STATUS_NOTES = {
+  open: '',
+  locked: ' (locked: you\'ll be left out of the draw)',
+  drawn: ' (already drawn: your Secret Santa will have nobody to give to)',
+} as const
+
+function DeleteAccountDetails(props: { preview: DeleteAccountPreview }) {
+  const { partiesDeleted, partiesLeft } = props.preview
+  return (
+    <>
+      <p>This deletes your account and can't be undone.</p>
+      {partiesDeleted.length > 0 && (
+        <>
+          <p>These parties will be deleted, for everyone in them:</p>
+          <ul>
+            {partiesDeleted.map((p) => (
+              <li>{p.name}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {partiesLeft.length > 0 && (
+        <>
+          <p>You'll be removed from:</p>
+          <ul>
+            {partiesLeft.map((p) => (
+              <li>
+                {p.name}
+                {STATUS_NOTES[p.status]}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  )
+}
+
+function DeleteAccountForm(props: { error?: string }) {
+  return (
+    <form method="post" action="/account/delete">
+      <label>
+        Type DELETE to confirm
+        <input name="confirm" required pattern="DELETE" autocomplete="off" autocapitalize="characters" spellcheck={false} />
+        {props.error && <span class="error">{props.error}</span>}
+      </label>
+      <button class="primary" type="submit">
+        Delete my account
+      </button>
+    </form>
+  )
+}
+
+export function DeleteAccountPage(props: { preview: DeleteAccountPreview; error?: string }) {
+  return (
+    <Layout title="Delete your account">
+      <p>
+        <a href="/account">← Your account</a>
+      </p>
+      <h1>Are you sure?</h1>
+      <DeleteAccountDetails preview={props.preview} />
+      <DeleteAccountForm error={props.error} />
+      <p>
+        <a href="/account">Keep my account</a>
+      </p>
     </Layout>
   )
 }

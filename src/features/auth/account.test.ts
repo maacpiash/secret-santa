@@ -4,17 +4,21 @@
 import { exports } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createUser, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
-import { account, session } from '../../infrastructure/data/auth-schema'
+import { addMember, createTestParty, createUser, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
+import { account, session, user } from '../../infrastructure/data/auth-schema'
+import { parties, partyMembers } from '../../infrastructure/data/schema'
 import { emailFromIdToken } from './google-account'
 
 const BASE = 'http://localhost:8787'
 const CLIENT_ID = 'test-google-client-id' // vitest.config.ts
 
-function request(path: string, opts: { method?: string; cookie?: string } = {}) {
+function request(path: string, opts: { method?: string; cookie?: string; form?: Record<string, string> } = {}) {
   const headers = new Headers({ origin: BASE })
   if (opts.cookie) headers.set('cookie', opts.cookie)
-  return exports.default.fetch(new Request(`${BASE}${path}`, { method: opts.method ?? 'GET', headers, redirect: 'manual' }))
+  const body = opts.form ? new URLSearchParams(opts.form) : undefined
+  if (body) headers.set('content-type', 'application/x-www-form-urlencoded')
+  const method = opts.method ?? (body ? 'POST' : 'GET')
+  return exports.default.fetch(new Request(`${BASE}${path}`, { method, headers, body, redirect: 'manual' }))
 }
 
 const cookiesFrom = (res: Response) => res.headers.getSetCookie().map((c) => c.split(';')[0])
@@ -223,5 +227,61 @@ describe('emailFromIdToken', () => {
     expect(emailFromIdToken('not-a-jwt')).toBeNull()
     expect(emailFromIdToken('h.!!!.s')).toBeNull()
     expect(emailFromIdToken(`h.${b64url('{"sub":"1"}')}.s`)).toBeNull()
+  })
+})
+
+describe('deleting an account', () => {
+  const db = testDb()
+
+  it('lists what will go in the confirmation', async () => {
+    const mine = await createTestParty(db, 'Party I made')
+    const theirs = await createTestParty(db, 'Party I joined')
+    const cookie = await sessionCookie(emailOf(mine.owner))
+    await addMember(db, theirs.partyId)
+    await db.insert(partyMembers).values({
+      partyId: theirs.partyId, userId: mine.owner.id, role: 'guest', status: 'approved', source: 'link', joinedAt: new Date(),
+    })
+
+    for (const path of ['/account', '/account/delete']) {
+      const html = await (await request(path, { cookie })).text()
+      expect(html).toContain('Are you sure?')
+      expect(html).toMatch(/deleted, for everyone in them:.*Party I made/s)
+      expect(html).toMatch(/removed from:.*Party I joined/s)
+      expect(html).toContain('pattern="DELETE"')
+    }
+  })
+
+  it('needs DELETE typed exactly', async () => {
+    const me = await createUser(db)
+    const cookie = await sessionCookie(emailOf(me))
+    const res = await request('/account/delete', { cookie, form: { confirm: 'delete' } })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('Type DELETE, in capitals')
+    expect(await db.select().from(user).where(eq(user.id, me.id)).get()).toBeDefined()
+  })
+
+  it('needs a login from the last day', async () => {
+    const me = await createUser(db)
+    const cookie = await sessionCookie(emailOf(me))
+    await db.update(session).set({ createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) }).where(eq(session.userId, me.id))
+    const res = await request('/account/delete', { cookie, form: { confirm: 'DELETE' } })
+    expect(res.status).toBe(403)
+    expect(await res.text()).toContain('needs a recent login')
+    expect(await db.select().from(user).where(eq(user.id, me.id)).get()).toBeDefined()
+  })
+
+  it('deletes the account and its parties, logs out, and says so', async () => {
+    const { owner, partyId } = await createTestParty(db)
+    const cookie = await sessionCookie(emailOf(owner))
+    const res = await request('/account/delete', { cookie, form: { confirm: 'DELETE' } })
+
+    expect(res.status).toBe(303)
+    expect(res.headers.get('location')).toBe('/login?deleted=1')
+    expect(res.headers.getSetCookie().some((c) => c.includes('session_token=;') && /max-age=0/i.test(c))).toBe(true)
+    expect(await db.select().from(user).where(eq(user.id, owner.id)).get()).toBeUndefined()
+    expect(await db.select().from(parties).where(eq(parties.id, partyId)).get()).toBeUndefined()
+
+    expect((await request('/account', { cookie })).headers.get('location')).toBe('/login?next=%2Faccount')
+    expect(await (await request('/login?deleted=1')).text()).toContain('Your account has been deleted.')
   })
 })

@@ -100,6 +100,17 @@ Everyone else sees the normal "enter your code" screen but never receives a code
 - Two parties may use the same `email_name`; the display name tells them apart.
 - Login codes and magic links always come from the app's own sender.
 
+## Deleting an account
+
+Anyone but the platform owner can delete their own account from **Your account**, after typing `DELETE` and with a login from the last day. The confirmation lists what will happen:
+
+- **Parties they created are deleted, for everyone in them**, and so are parties where they're the only host (nobody would be left to run them).
+- They're **removed from every other party**. In a locked party they drop out of the draw; in a drawn one, the assignments to and from them go too, leaving the person who drew them without a recipient. That needs a manual fix (see open questions in the roadmap).
+- Invites they sent in parties that carry on pass to another host, so the links still work. "Approved by" and "drawn by" references to them are cleared.
+- Their sessions, linked Google account and the invites they accepted are deleted.
+
+There's no undo and no merging. To combine two accounts, delete one and keep using the other.
+
 ## Privacy rules
 
 These are hard rules; see [AGENTS.md](../AGENTS.md#hard-rules-ask-before-breaking-any).
