@@ -100,6 +100,8 @@ export function createAuthWithDb(
 
     advanced: {
       useSecureCookies: baseURL.startsWith('https://'),
+      // Cloudflare sets this; X-Forwarded-For (the default) is whatever the client sends.
+      ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
     },
 
     databaseHooks: {
@@ -107,6 +109,10 @@ export function createAuthWithDb(
         create: {
           // Runs for every new account: email code or Google.
           before: async (user, hookCtx) => {
+            // Codes verify the address before the account exists. A Google account whose address
+            // Google hasn't verified could belong to anyone, e.g. someone using a share link to
+            // sign up as a friend's address before the friend does.
+            if (user.emailVerified !== true) return false
             const email = normalizeEmail(user.email)
             // Only a confirmed inbox can become platform owner. The unique index in the
             // invariants migration stops a second one regardless.

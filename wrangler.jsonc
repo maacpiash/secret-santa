@@ -14,6 +14,20 @@
 	// subdomain, so the root domain's own mail is untouched). Locally this is simulated, and
 	// EMAIL_TRANSPORT=console in .env prints emails to the terminal instead.
 	"send_email": [{ "name": "EMAIL" }],
+	// Cloudflare's rate limiting bindings (src/presentation/rate-limit.tsx). Counts are per
+	// Cloudflare location and approximate; `period` can only be 10 or 60 seconds. `namespace_id`
+	// must be unique among the rate limiters on this Cloudflare account.
+	"ratelimits": [
+		// Every login form (email, code, magic link's Continue, Google), per IP.
+		{ "name": "AUTH_IP_LIMITER", "namespace_id": "5201", "simple": { "limit": 10, "period": 60 } },
+		// Login emails (magic links and codes), per address.
+		{ "name": "LOGIN_EMAIL_LIMITER", "namespace_id": "5202", "simple": { "limit": 3, "period": 60 } },
+		// Sending and resending invites, per host. One send can hold up to 50 addresses.
+		{ "name": "INVITE_LIMITER", "namespace_id": "5203", "simple": { "limit": 5, "period": 60 } }
+	],
+	// Only the custom domain serves this Worker: workers.dev is already off because of the route,
+	// and preview URLs would be a second way in.
+	"preview_urls": false,
 	"routes": [{
 		"pattern": "santa.ahadchowdhury.com",
 		"custom_domain": true

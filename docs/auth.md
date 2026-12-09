@@ -51,7 +51,8 @@ Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed.
 ### Google
 
 - `POST /auth/google` → `auth.api.signInSocial` → `303` to Google (`prompt=select_account`). Better Auth handles the callback at `/api/auth/callback/google`.
-- Account linking is on, with Google trusted: a Google account whose verified email matches an existing user is linked to that user.
+- Account linking is on, without `trustedProviders`: a Google sign-in whose email matches an existing user is linked to that user only when Google says the address is verified (`email_verified`) and the user's own email is verified (Better Auth's `requireLocalEmailVerified`, on by default). Listing Google as trusted would skip the first check.
+- The `user.create` hook refuses any new account whose email isn't verified, so an unverified Google address can't sign up, not even with a share link.
 - On a refused sign-up, Better Auth redirects to `/login?error=google`, which shows an explanation (including how to link Google from an existing account).
 
 ### Linking Google with a different address
@@ -108,15 +109,19 @@ Our cookies are **signed** with `COOKIE_SECRET` (separate from `BETTER_AUTH_SECR
 
 `/account` has **Delete my account**, confirmed in a popover (or `/account/delete` without the Popover API) by typing `DELETE`. `POST /account/delete` needs a login from the last day (like unlinking) and refuses the platform owner. `deleteAccount` runs one `db.batch()`; what it removes is in [product-rules.md](product-rules.md#deleting-an-account). Then `signOut` clears the cookie and `/login?deleted=1` says it's done.
 
-## Disabled Better Auth endpoints
+## Better Auth's HTTP endpoints
 
-In `options.ts` → `disabledPaths`. These return **404** over HTTP, but `auth.api.*` calls on the server still work:
+`src/index.tsx` routes only **`/api/auth/callback/google`** to Better Auth's handler (Google sign-in and linking come back there). Every other `/api/auth/*` path is a 404: our routes call `auth.api.*` on the server, so nothing else needs to be reachable, and endpoints that a Better Auth update adds or renames stay closed. (1.7 had added `/email-otp/request-password-reset`, which emailed a code to any account, and `/update-user` set a name of any length or content.) OAuth errors without an error URL of their own go to `onAPIError.errorURL`, `/login?error=google`, because Better Auth's `/api/auth/error` isn't routed.
+
+As a second layer, `options.ts` → `disabledPaths` lists the endpoints that would hurt most if they were ever routed again. These return **404** over HTTP, but `auth.api.*` calls on the server still work:
 
 ```
 /email-otp/send-verification-otp   /email-otp/check-verification-otp
 /email-otp/verify-email            /sign-in/email-otp
 /forget-password/email-otp         /email-otp/reset-password
 /magic-link/verify                 /link-social
+/email-otp/request-password-reset  /update-user
+/sign-in/magic-link
 ```
 
 Don't remove entries: each one would let a client skip the browser binding, the scanner-safe continue page, or (`/link-social`) the check that a linked Google address isn't another account's email.
@@ -128,10 +133,17 @@ Don't remove entries: each one would let a client skip the browser binding, the 
 - Removing an address from `PLATFORM_OWNER_EMAIL` doesn't demote the account; change the role in D1 if ever needed.
 - Promoting organisers happens through organiser invites (planned).
 
-## Rate limiting and bots (not done yet)
+## Rate limiting and bots
 
-- Better Auth's built-in rate limiter keeps counts **in memory**, which on Workers means per isolate. Don't rely on it.
-- Planned: the **Workers Rate Limiting binding** on `POST /login` (per email and per IP) and **Turnstile** on the login form. See [roadmap.md](roadmap.md).
+- **Workers Rate Limiting bindings** (`ratelimits` in `wrangler.jsonc`, used in `presentation/rate-limit.tsx`):
+  - `AUTH_IP_LIMITER`: 10 POSTs a minute per IP (`cf-connecting-ip`) across `/login`, `/login/verify`, `/auth/continue` and `/auth/google`.
+  - `LOGIN_EMAIL_LIMITER`: 3 login emails a minute per address, whoever asks, so nobody can flood a friend's inbox.
+  - `INVITE_LIMITER`: 5 invite sends or resends a minute per host.
+  - Over the limit → `429` with `Retry-After: 60`. If a limiter errors, the request is refused (fails closed).
+  - Cloudflare counts per location and roughly: these stop floods, not every extra request. The exact defence against guessing a code is Better Auth's 3 tries per code. There's no per-hour cap per address yet (the binding's longest period is a minute).
+- Better Auth's built-in rate limiter is **off**: it only turns on when `NODE_ENV` is `production`, which nothing sets in the Worker, and it never applies to `auth.api.*` calls. Better Auth reads the client IP from `cf-connecting-ip` (`advanced.ipAddress`), not the default `X-Forwarded-For`.
+- Tests run with very high limits (`vitest.config.ts`), because every test request comes from the same "IP"; `rate-limit.test.ts` checks the limits with stand-in limiters.
+- **Turnstile** isn't used: it would be the app's first JavaScript. Revisit if the rate limits aren't enough.
 
 ## Email
 

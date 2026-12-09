@@ -24,6 +24,13 @@ export default defineConfig(async () => {
             PLATFORM_OWNER_EMAIL: 'owner@example.test',
             EMAIL_TRANSPORT: 'console', // never send real email from tests
           },
+          // Every test request comes from the same "IP", so wrangler.jsonc's limits would trip across
+          // tests. rate-limit.test.ts checks the limits themselves with stand-in limiters.
+          ratelimits: {
+            AUTH_IP_LIMITER: { namespace_id: '5201', simple: { limit: 100_000, period: 60 } },
+            LOGIN_EMAIL_LIMITER: { namespace_id: '5202', simple: { limit: 100_000, period: 60 } },
+            INVITE_LIMITER: { namespace_id: '5203', simple: { limit: 100_000, period: 60 } },
+          },
         },
       }),
     ],

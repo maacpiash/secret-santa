@@ -22,8 +22,11 @@ app.use(
   }),
 )
 
-// Better Auth's own endpoints (Google callback, session, sign-out, …). Disabled paths return 404.
-app.on(['GET', 'POST'], '/api/auth/*', (c) => c.var.auth.handler(c.req.raw))
+// Of Better Auth's own HTTP endpoints, only Google's callback (for signing in and for linking) is
+// reachable. Every other flow runs through our routes, which call auth.api.* on the server, so
+// endpoints Better Auth adds or renames in an update can't open a way around them. The rest of
+// /api/auth/* falls through to a 404.
+app.on(['GET', 'POST'], '/api/auth/callback/google', (c) => c.var.auth.handler(c.req.raw))
 
 app.route('/', authRoutes)
 app.route('/', partyRoutes)

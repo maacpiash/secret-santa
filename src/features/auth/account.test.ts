@@ -4,7 +4,7 @@
 import { exports } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addMember, createTestParty, createUser, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
+import { addMember, createPartyWithShareLink, createTestParty, createUser, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
 import { account, session, user } from '../../infrastructure/data/auth-schema'
 import { parties, partyMembers } from '../../infrastructure/data/schema'
 import { emailFromIdToken } from './google-account'
@@ -32,7 +32,7 @@ const b64url = (bytes: Uint8Array | string) =>
     .replace(/\//g, '_')
     .replace(/=+$/, '')
 
-async function fakeGoogle(profile: { sub: string; email: string }) {
+async function fakeGoogle(profile: { sub: string; email: string; email_verified?: boolean }) {
   const keys = (await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true,
@@ -179,6 +179,68 @@ describe("linking a Google account whose address has its own account", () => {
   it("can't be done through Better Auth's own endpoint (which skips that check)", async () => {
     const me = await createUser(db)
     const res = await request('/api/auth/link-social', { method: 'POST', cookie: await sessionCookie(emailOf(me)) })
+    expect(res.status).toBe(404)
+  })
+})
+
+describe('signing in with Google: verified addresses only', () => {
+  const db = testDb()
+  const googleAccounts = (userId: string) => db.select().from(account).where(eq(account.userId, userId)).all()
+  const usersWith = (email: string) => db.select().from(user).where(eq(user.email, email)).all()
+
+  it("joins an existing account with the same address when Google has verified it", async () => {
+    const me = await createUser(db)
+    const returnFromGoogle = await fakeGoogle({ sub: `sub-ok-${me.id}`, email: emailOf(me) })
+    const back = await returnFromGoogle(await request('/auth/google', { method: 'POST' }), '')
+    expect(cookiesFrom(back).some((c) => c.includes('session_token='))).toBe(true)
+    expect(await googleAccounts(me.id)).toHaveLength(1)
+  })
+
+  it("doesn't join that account when Google hasn't verified the address", async () => {
+    const me = await createUser(db)
+    const returnFromGoogle = await fakeGoogle({ sub: `sub-unverified-${me.id}`, email: emailOf(me), email_verified: false })
+    const back = await returnFromGoogle(await request('/auth/google', { method: 'POST' }), '')
+    const location = new URL(back.headers.get('location')!, BASE)
+    expect(location.pathname).toBe('/login')
+    expect(location.searchParams.get('error')).toBe('google')
+    expect(cookiesFrom(back).some((c) => c.includes('session_token='))).toBe(false)
+    expect(await googleAccounts(me.id)).toEqual([])
+  })
+
+  it("doesn't create an account for an address Google hasn't verified, even with a share link", async () => {
+    const { token } = await createPartyWithShareLink(db)
+    const joinCookie = joinCookies(cookiesFrom(await request(`/p/${token}`)))
+    const tryGoogle = async (email: string, email_verified: boolean) => {
+      const returnFromGoogle = await fakeGoogle({ sub: `sub-${email}`, email, email_verified })
+      await returnFromGoogle(await request('/auth/google', { method: 'POST', cookie: joinCookie }), joinCookie)
+      vi.restoreAllMocks()
+    }
+
+    const unverified = `unverified-${crypto.randomUUID()}@example.test`
+    await tryGoogle(unverified, false)
+    expect(await usersWith(unverified)).toEqual([])
+
+    // The same share link lets a verified Google address sign up, so the refusal above is the
+    // missing verification, not the link.
+    const verified = `verified-${crypto.randomUUID()}@example.test`
+    await tryGoogle(verified, true)
+    expect(await usersWith(verified)).toHaveLength(1)
+  })
+})
+
+describe("Better Auth's own HTTP endpoints", () => {
+  const db = testDb()
+
+  // Only Google's callback is routed to Better Auth (src/index.tsx); these were reachable before.
+  it.each([
+    ['POST', '/api/auth/email-otp/request-password-reset'],
+    ['POST', '/api/auth/update-user'],
+    ['POST', '/api/auth/sign-in/magic-link'],
+    ['POST', '/api/auth/sign-in/social'],
+    ['GET', '/api/auth/get-session'],
+  ])('%s %s is a 404', async (method, path) => {
+    const me = await createUser(db)
+    const res = await request(path, { method, cookie: await sessionCookie(emailOf(me)) })
     expect(res.status).toBe(404)
   })
 })

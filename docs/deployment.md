@@ -34,6 +34,7 @@ Production runs at **https://santa.ahadchowdhury.com** as a Cloudflare Worker wi
 5. **Google OAuth client:** redirect URI `https://santa.ahadchowdhury.com/api/auth/callback/google` (plus the localhost one for dev). Authorised JavaScript origins aren't needed (server-side redirect flow).
 6. **Email:** Workers Paid plan active (see below), and `EMAIL_TRANSPORT` left as `cloudflare` (never `console`) in production.
 7. **Short link:** add `pia.sh/santa` → `https://santa.ahadchowdhury.com` in the pia.sh shortener's KV.
+8. **Rate limits:** the `ratelimits` in `wrangler.jsonc` use `namespace_id`s 5201–5203. A namespace is shared by every Worker on the account that names it, so no other Worker (pia.sh included) should use those numbers.
 
 ## Each deploy
 

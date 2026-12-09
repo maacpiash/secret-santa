@@ -28,6 +28,7 @@ src/
     middleware.ts                services (per-request db/auth + session), requireUser, requirePlatformRole, currentActor
     cookies.ts                   our signed cookies: code-to-browser binding, join context
     http.ts                      safeNext, forwardCookies, form helpers
+    rate-limit.tsx               Workers Rate Limiting bindings: per-IP login, per-address email, per-host invite limits
     views/layout.tsx             page shell
     views/message-page.tsx       full-page messages (errors, dead links)
   features/
@@ -66,7 +67,7 @@ These rules aren't enforced by tooling yet; `dependency-cruiser` rules are on th
 
 1. `secureHeaders()` and `csrf()` run first. `csrf()` rejects form POSTs from other origins; Better Auth's JSON endpoints are unaffected.
 2. `services(...)` builds a Drizzle client and a Better Auth instance **for this request**, then loads the session into `c.var.user` (or `null`).
-3. `/api/auth/*` goes straight to Better Auth's handler (Google callback, session, sign-out). Paths we've disabled return 404.
+3. `/api/auth/callback/google` goes straight to Better Auth's handler (Google sign-in and linking). Every other `/api/auth/*` path is a 404: our routes call `auth.api.*` on the server instead.
 4. Everything else goes to feature routes: validate input → call the use case → render a view or `303` redirect.
 
 ## How the auth feature plugs in without breaking the rules

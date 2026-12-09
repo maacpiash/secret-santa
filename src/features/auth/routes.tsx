@@ -4,6 +4,7 @@ import type { AppEnv } from '../../presentation/app-env'
 import { bindCodeToBrowser, clearCodeBinding, getCodeBinding, getJoinContext } from '../../presentation/cookies'
 import { formString, forwardCookies, looksLikeEmail, safeNext } from '../../presentation/http'
 import { currentActor, requireUser } from '../../presentation/middleware'
+import { limitLoginsByIp, underLimit } from '../../presentation/rate-limit'
 import { MessagePage } from '../../presentation/views/message-page'
 import { deleteAccount, previewDeleteAccount } from './delete-account'
 import { findGoogleAccount } from './google-account'
@@ -33,6 +34,9 @@ const LINK_FAILED = "Google wasn't linked. Please try again."
 
 export const authRoutes = new Hono<AppEnv>()
 
+// Every login form counts towards one per-IP budget (rate-limit.tsx).
+for (const path of ['/login', '/login/verify', '/auth/continue', '/auth/google']) authRoutes.use(path, limitLoginsByIp)
+
 authRoutes.get('/login', (c) => {
   const next = safeNext(c.req.query('next'))
   if (c.var.user) return c.redirect(next)
@@ -46,6 +50,11 @@ authRoutes.post('/login', async (c) => {
   const next = safeNext(form.next)
   const email = formString(form.email)
   if (!looksLikeEmail(email)) return c.html(<LoginPage next={next} email={email} error="Enter a valid email address." />, 400)
+  // Each address gets a few login emails a minute, whoever asks, so nobody can flood a friend's inbox.
+  if (!(await underLimit(c, 'LOGIN_EMAIL_LIMITER', normalizeEmail(email)))) {
+    c.header('Retry-After', '60')
+    return c.html(<LoginPage next={next} email={email} error="Too many login emails for that address. Wait a minute, then try again." />, 429)
+  }
 
   const result = await startLogin(
     { db: c.var.db, auth: c.var.auth, platformOwnerEmail: c.env.PLATFORM_OWNER_EMAIL, headers: c.req.raw.headers },

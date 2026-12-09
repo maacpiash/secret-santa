@@ -5,6 +5,7 @@ import type { AppEnv } from '../../presentation/app-env'
 import { clearJoinContext, setJoinContext } from '../../presentation/cookies'
 import { formString } from '../../presentation/http'
 import { currentActor, requireUser } from '../../presentation/middleware'
+import { limitInviteSends } from '../../presentation/rate-limit'
 import { MessagePage } from '../../presentation/views/message-page'
 import { acceptInvite, type AcceptInviteError } from './accept-invite'
 import { MAX_INVITES_PER_SEND, parseEmailList } from './email-list'
@@ -26,6 +27,9 @@ const partyIdParam = (c: Ctx) => c.req.param('id') as PartyId
 
 inviteRoutes.use('/parties/:id/invites', requireUser)
 inviteRoutes.use('/parties/:id/invites/*', requireUser)
+// Sending and resending email someone, so both count towards the host's budget (rate-limit.tsx).
+inviteRoutes.use('/parties/:id/invites', limitInviteSends)
+inviteRoutes.use('/parties/:id/invites/:inviteId/resend', limitInviteSends)
 
 function ownerError(c: Ctx, error: PartyAccessError | 'party_not_open' | 'invite_not_found', partyId: PartyId) {
   const back = `/parties/${partyId}`

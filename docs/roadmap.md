@@ -46,7 +46,7 @@ Also: **Your account** (`/account`) to link or unlink a Google account, includin
 
 - **Real mailer** ✅ Cloudflare Email Sending on `santa.ahadchowdhury.com` (Workers Paid active), per-party sender addresses, HTML parts. See [deployment.md](deployment.md#email).
 - **Turnstile** on the login form.
-- **Workers Rate Limiting binding** on `POST /login` (per email and per IP) and on invite sending.
+- **Workers Rate Limiting binding** ✅ on every login form (per IP), on login emails (per address) and on invite sending (per host). See [auth.md](auth.md#rate-limiting-and-bots).
 - **`dependency-cruiser`** rules for the layers in [ARCHITECTURE.md](../ARCHITECTURE.md), run in CI.
 - **Vitest suite**: port the cases in [testing.md](testing.md).
 - **Content-Security-Policy** via `secureHeaders` (no inline scripts, or nonces).

@@ -35,7 +35,18 @@ export function createAuthOptions(senders: AuthSenders) {
       // Linking runs through our account page. Better Auth's ID-token variant of this endpoint
       // skips `validateUserInfo`, which refuses Google addresses that have their own account.
       '/link-social',
+      // Belt and braces: src/index.tsx only routes Google's callback to Better Auth, but these
+      // would be the worst to reopen. The first is 1.7's new name for /forget-password/email-otp
+      // (it emails a code to any existing account); the second sets a name of any length or
+      // content, skipping our sign-up form; the third would send magic links around our limits.
+      '/email-otp/request-password-reset',
+      '/update-user',
+      '/sign-in/magic-link',
     ],
+
+    // Where Better Auth sends OAuth errors that carry no error URL of their own (e.g. a stale
+    // state). Its default, /api/auth/error, isn't routed.
+    onAPIError: { errorURL: '/login?error=google' },
 
     user: {
       additionalFields: {
@@ -47,8 +58,9 @@ export function createAuthOptions(senders: AuthSenders) {
     account: {
       accountLinking: {
         enabled: true,
-        // A Google sign-in whose verified email matches an existing account joins that account.
-        trustedProviders: ['google'],
+        // A Google sign-in whose email matches an existing account joins that account, only when
+        // Google says the address is verified and the account's own email is verified too.
+        // No `trustedProviders`: listing Google there would skip Google's `email_verified` check.
         // A logged-in user can also link a Google account with a *different* address from the
         // account page (e.g. their work email plus a Gmail). Google sign-ins find the account by
         // Google's account id before looking at emails, so both ways land in the same account.
