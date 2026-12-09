@@ -49,7 +49,7 @@ Also: **Your account** (`/account`) to link or unlink a Google account, includin
 - **Workers Rate Limiting binding** ✅ on every login form (per IP), on login emails (per address) and on invite sending (per host). See [auth.md](auth.md#rate-limiting-and-bots).
 - **`dependency-cruiser`** rules for the layers in [ARCHITECTURE.md](../ARCHITECTURE.md), run in CI.
 - **Vitest suite**: port the cases in [testing.md](testing.md).
-- **Content-Security-Policy** via `secureHeaders` (no inline scripts, or nonces).
+- **Content-Security-Policy** ✅ via `secureHeaders`: no scripts, styles only from `public/styles.css`. Turnstile's page will add a nonce for its script.
 - Friendly error pages; map trigger error codes in `presentation/`.
 
 ### 9. Deploy

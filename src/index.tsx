@@ -1,7 +1,6 @@
 // Composition root: the only place that wires features into the app.
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
-import { secureHeaders } from 'hono/secure-headers'
 import { authRoutes } from './features/auth/routes'
 import { signUpPolicy } from './features/auth/sign-up-policy'
 import { inviteRoutes } from './features/invites/routes'
@@ -10,10 +9,11 @@ import { partyRoutes } from './features/parties/routes'
 import { createMailer } from './infrastructure/email'
 import type { AppEnv } from './presentation/app-env'
 import { services } from './presentation/middleware'
+import { securityHeaders } from './presentation/security-headers'
 
 const app = new Hono<AppEnv>()
 
-app.use(secureHeaders())
+app.use(securityHeaders) // strict CSP: no scripts, styles only from public/styles.css
 app.use(csrf()) // form POSTs must come from our own origin
 app.use(
   services({
