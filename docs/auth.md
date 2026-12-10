@@ -154,7 +154,7 @@ Don't remove entries: each one would let a client skip the browser binding, the 
   - Fails closed: no token, a refusal, an error, a non-JSON answer or a 10-second timeout all refuse the login. Refusals are logged with Turnstile's error codes, never the token.
   - Not on the code form (3 tries per code, and each code needs a `POST /login`), the magic-link Continue page (unguessable tokens), Google (Google checks bots), or anything behind a login.
   - Email login needs JavaScript; a `<noscript>` line says so.
-  - Every response that shows the form goes through `loginPage()` in `routes.tsx`, which sets `turnstileCsp(nonce)`: Turnstile's script by a fresh nonce plus `'strict-dynamic'`, and its iframe. Every other response gets the strict policy, with no scripts (`presentation/security-headers.ts`).
+  - Every response that shows the form goes through `loginPage()` in `routes.tsx`, which sets `turnstileCsp(nonce)`: Turnstile's script by a fresh nonce plus `'strict-dynamic'`, and its iframe. Apart from the new/edit party form (its own inline script, by nonce), every other response gets the strict policy, with no scripts (`presentation/security-headers.ts`).
   - One widget serves production and localhost; `TURNSTILE_SITE_KEY` is a var, `TURNSTILE_SECRET` a secret. Tests fake siteverify (`fakeSiteverify` in `tests/fixtures.ts`).
 
 ## Email

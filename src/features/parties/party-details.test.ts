@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBudget, parseIsoDate, parsePartyDetails, toEmailName, toPartyDetailsForm } from './party-details'
+import { emailNameFor, parseBudget, parseIsoDate, parsePartyDetails, reservedEmailNames, toEmailName, toPartyDetailsForm } from './party-details'
 
 describe('parseBudget', () => {
   it.each([
@@ -86,6 +86,22 @@ describe('email name', () => {
   it('is made from the party name when left blank', () => {
     expect(parse('', 'Noël at Mum’s! 2026')).toMatchObject({ ok: true, value: { emailName: 'noel-at-mum-s-2026' } })
     expect(parse('', 'Santa', ['santa'])).toMatchObject({ ok: true, value: { emailName: 'santa-party' } })
+  })
+})
+
+describe('emailNameFor (the address shown under the field)', () => {
+  const reserved = reservedEmailNames(['Santa'])
+
+  it('is what was typed, lowercased, even before it is validated', () => {
+    expect(emailNameFor({ name: 'Party', emailName: ' SydGang ' }, reserved)).toBe('sydgang')
+    expect(emailNameFor({ name: 'Party', emailName: 'has space' }, reserved)).toBe('has space')
+  })
+
+  it('is made from the party name when blank, as on submit', () => {
+    expect(emailNameFor({ name: 'Noël at Mum’s! 2026', emailName: '' }, reserved)).toBe('noel-at-mum-s-2026')
+    expect(emailNameFor({ name: 'Santa', emailName: '' }, reserved)).toBe('santa-party')
+    expect(emailNameFor({ name: 'a\u202Eb', emailName: '' }, reserved)).toBe('ab') // bidi controls dropped first
+    expect(emailNameFor({ name: '', emailName: '' }, reserved)).toBe('party')
   })
 })
 

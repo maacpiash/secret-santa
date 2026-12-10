@@ -1,10 +1,12 @@
 // The strict Content-Security-Policy on every kind of response, and the pages it has to allow:
-// they must have no scripts or inline styles, or the browser would block them. The login page,
-// which allows Turnstile's script, is tested in features/auth/login-turnstile.test.ts.
-import { exports } from 'cloudflare:workers'
+// they must have no scripts or inline styles, or the browser would block them. The new/edit party
+// form, which allows its own inline script by nonce, is tested here too; the login page, which
+// allows Turnstile's script, is tested in features/auth/login-turnstile.test.ts.
+import { env, exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { addMember, createPartyWithShareLink, emailOf, sessionCookie, testDb } from '../../tests/fixtures'
-import { STRICT_CSP } from './security-headers'
+import { addMember, createPartyWithShareLink, createUser, emailOf, sessionCookie, testDb } from '../../tests/fixtures'
+import { sendingDomain } from '../infrastructure/email'
+import { inlineScriptCsp, STRICT_CSP } from './security-headers'
 
 const BASE = 'http://localhost:8787'
 
@@ -60,7 +62,6 @@ describe('Content-Security-Policy', () => {
       [`/p/${token}`],
       ['/', ownerCookie],
       [`/parties/${partyId}`, ownerCookie],
-      [`/parties/${partyId}/edit`, ownerCookie],
       [`/parties/${partyId}/invites`, ownerCookie],
       [`/parties/${partyId}`, guestCookie],
       [`/parties/${partyId}/leave`, guestCookie],
@@ -76,5 +77,49 @@ describe('Content-Security-Policy', () => {
       expect(html, path).toContain('<link rel="stylesheet" href="/styles.css"/>')
       expect(html, path).not.toMatch(/<script|<style|\sstyle=|\son[a-z]+=/i)
     }
+  })
+
+  describe('on the new and edit party forms', () => {
+    const formPages = async () => {
+      const { owner, partyId } = await createPartyWithShareLink(db)
+      const ownerCookie = await sessionCookie(emailOf(owner))
+      return [
+        { path: '/parties/new', cookie: ownerCookie },
+        { path: `/parties/${partyId}/edit`, cookie: ownerCookie },
+        // A failed submit shows the form again, with the same policy.
+        { path: '/parties', cookie: ownerCookie, form: { name: '', budget: '', swapDate: '', emailName: '' } },
+        { path: `/parties/${partyId}`, cookie: ownerCookie, form: { name: '', budget: '', swapDate: '', emailName: '' } },
+      ]
+    }
+
+    it('allows only the page’s own inline script, by a nonce fresh for each response', async () => {
+      const nonces = new Set<string>()
+      for (const { path, cookie, form } of await formPages()) {
+        const res = await request(path, { cookie, form })
+        expect(res.status, path).toBe(form ? 400 : 200)
+        const html = await res.text()
+        const scripts = html.match(/<script[^>]*>/g) ?? []
+        expect(scripts, path).toHaveLength(1)
+        const nonce = scripts[0]?.match(/^<script nonce="([^"]+)">$/)?.[1]
+        expect(nonce, path).toMatch(/^[A-Za-z0-9+/]{22}==$/)
+        expect(res.headers.get('content-security-policy'), path).toBe(inlineScriptCsp(nonce!))
+        expect(res.headers.get('content-security-policy'), path).toContain(`script-src 'nonce-${nonce}'; `)
+        expect(html, path).not.toMatch(/<style|\sstyle=|\son[a-z]+=/i)
+        nonces.add(nonce!)
+      }
+      expect(nonces.size).toBe(4)
+    })
+
+    it('shows the address party emails will come from, under the field', async () => {
+      const owner = await createUser(db, 'organiser')
+      const cookie = await sessionCookie(emailOf(owner))
+      const domain = sendingDomain(env)
+      const shown = async (form: Record<string, string>) => {
+        const html = await (await request('/parties', { cookie, form: { name: '', budget: 'oops', swapDate: '', emailName: '', ...form } })).text()
+        return html.match(/<strong class="email-address">(.*?)<\/strong>/s)?.[1]?.replace(/<[^>]+>/g, '')
+      }
+      expect(await shown({ name: 'Noël at Mum’s' })).toBe(`noel-at-mum-s@${domain}`)
+      expect(await shown({ name: 'Anything', emailName: 'SydGang' })).toBe(`sydgang@${domain}`)
+    })
   })
 })

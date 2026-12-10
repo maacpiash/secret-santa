@@ -1,8 +1,9 @@
 // Security headers: the Content-Security-Policy, and (at the bottom) Hono's defaults plus a
-// Permissions-Policy. The app has no JavaScript of its own and no inline styles, so every
-// page allows no scripts at all and styles only from this site (public/styles.css). The one
-// exception is a page showing the Turnstile widget (the login form): it sets turnstileCsp itself,
-// which allows Turnstile's script by a nonce fresh for that response, and Turnstile's iframe.
+// Permissions-Policy. Pages have no inline styles, and almost none have scripts, so by default a
+// page allows no scripts at all and styles only from this site (public/styles.css). Two kinds of
+// page set their own policy, each allowing scripts only by a nonce fresh for that response: the
+// login form (turnstileCsp: Turnstile's script and iframe), and the new/edit party form
+// (inlineScriptCsp: its own small inline script).
 import type { MiddlewareHandler } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 
@@ -33,6 +34,9 @@ export const turnstileCsp = (nonce: string) =>
     'script-src': [`'nonce-${nonce}'`, "'strict-dynamic'"],
     'frame-src': ['https://challenges.cloudflare.com'],
   })
+
+/** For a page with a small inline script of our own: that script only, by its nonce. */
+export const inlineScriptCsp = (nonce: string) => serialize({ ...STRICT, 'script-src': [`'nonce-${nonce}'`] })
 
 /** A fresh, unguessable nonce for one response. */
 export function newNonce(): string {

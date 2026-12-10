@@ -36,7 +36,7 @@ src/
     http.ts                      safeNext, forwardCookies, form helpers
     audit.ts                     audit() / auditRefusal(): route events with the user id (and IP on refusals)
     rate-limit.tsx               Workers Rate Limiting bindings: per-IP login, per-address email, per-host invite limits
-    security-headers.ts          HSTS, nosniff, Permissions-Policy; the CSP: strict (no scripts), turnstileCsp(nonce) for the login form
+    security-headers.ts          HSTS, nosniff, Permissions-Policy; the CSP: strict (no scripts), turnstileCsp(nonce) for the login form, inlineScriptCsp(nonce) for the party form
     views/layout.tsx             page shell
     views/message-page.tsx       full-page messages (errors, dead links)
   features/

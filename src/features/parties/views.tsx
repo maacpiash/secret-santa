@@ -2,7 +2,7 @@ import { MIN_DRAW_PARTICIPANTS, type MemberRole, type MemberStatus, type PartySt
 import { Layout } from '../../presentation/views/layout'
 import type { MyParty } from './list-my-parties'
 import type { PartyPage as PartyPageData } from './get-party'
-import { MAX_EMAIL_NAME_LENGTH, MAX_NAME_LENGTH, type PartyDetailsErrors, type PartyDetailsForm } from './party-details'
+import { emailNameFor, MAX_EMAIL_NAME_LENGTH, MAX_NAME_LENGTH, type PartyDetailsErrors, type PartyDetailsForm } from './party-details'
 
 // ─── Formatting ─────────────────────────────────────────────────────────────
 
@@ -69,8 +69,35 @@ export function HomePage(props: { userName: string; parties: MyParty[]; canCreat
 
 // ─── Create / edit ──────────────────────────────────────────────────────────
 
-function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDetailsErrors; emailDomain: string }) {
-  const { values, errors } = props
+/**
+ * Shown under the email name field: the address party emails will come from. `reserved`: the
+ * names a party can't take (see reservedEmailNames). `nonce`: this response's CSP nonce
+ * (inlineScriptCsp), for the script that keeps the address up to date as the host types.
+ */
+export type EmailAddressHint = { domain: string; reserved: ReadonlySet<string>; nonce: string }
+
+// Keeps the address under the field in step with what's typed: the email name, or if that's
+// blank, one made from the party name. Mirrors emailNameFor and toEmailName in party-details.ts
+// (change them together). Without JavaScript the address is still right as of the page load.
+const EMAIL_ADDRESS_SCRIPT = `(() => {
+  const local = document.getElementById('email-local')
+  const form = local.closest('form')
+  const name = form.elements.namedItem('name')
+  const typed = form.elements.namedItem('emailName')
+  const reserved = new Set(JSON.parse(local.dataset.reserved))
+  const fromName = (value) => {
+    const slug = value.replace(/[\\u202A-\\u202E\\u2066-\\u2069]/g, '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, ${MAX_EMAIL_NAME_LENGTH}).replace(/^-+|-+$/g, '')
+    if (!slug) return 'party'
+    return reserved.has(slug) ? slug.slice(0, ${MAX_EMAIL_NAME_LENGTH - 6}) + '-party' : slug
+  }
+  form.addEventListener('input', () => {
+    local.textContent = typed.value.trim().toLowerCase() || fromName(name.value)
+  })
+})()`
+
+function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDetailsErrors; email: EmailAddressHint }) {
+  const { values, errors, email } = props
   return (
     <>
       <label>
@@ -89,24 +116,36 @@ function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDeta
         {errors.swapDate && <span class="error">{errors.swapDate}</span>}
       </label>
       <label>
-        Party emails come from (optional)
-        <span class="email-name">
-          <input name="emailName" value={values.emailName} maxlength={MAX_EMAIL_NAME_LENGTH} placeholder="family-christmas" autocapitalize="none" spellcheck={false} />
-          <span class="muted">@{props.emailDomain}</span>
+        Party email name (optional)
+        <input
+          name="emailName"
+          value={values.emailName}
+          maxlength={MAX_EMAIL_NAME_LENGTH}
+          placeholder="family-christmas"
+          autocapitalize="none"
+          spellcheck={false}
+          aria-describedby="email-address-hint"
+        />
+        {errors.emailName && <span class="error">{errors.emailName}</span>}
+        <span class="muted" id="email-address-hint">
+          Invites and draw emails come from{' '}
+          <strong class="email-address">
+            <span id="email-local" data-reserved={JSON.stringify([...email.reserved])}>
+              {emailNameFor(values, email.reserved)}
+            </span>
+            @{email.domain}
+          </strong>
+          . Leave it blank to make one from the party name.
         </span>
-        {errors.emailName ? (
-          <span class="error">{errors.emailName}</span>
-        ) : (
-          <span class="muted">Invites and draw emails use this address. Leave it blank to make one from the party name.</span>
-        )}
       </label>
+      <script nonce={email.nonce} dangerouslySetInnerHTML={{ __html: EMAIL_ADDRESS_SCRIPT }} />
     </>
   )
 }
 
 export const EMPTY_PARTY_FORM: PartyDetailsForm = { name: '', budget: '', swapDate: '', emailName: '' }
 
-export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDetailsErrors; emailDomain: string }) {
+export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDetailsErrors; email: EmailAddressHint }) {
   return (
     <Layout title="New party">
       <p>
@@ -114,7 +153,7 @@ export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDe
       </p>
       <h1>New party</h1>
       <form method="post" action="/parties">
-        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} emailDomain={props.emailDomain} />
+        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} email={props.email} />
         <button class="primary" type="submit">
           Create party
         </button>
@@ -123,7 +162,7 @@ export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDe
   )
 }
 
-export function EditPartyPage(props: { partyId: string; values: PartyDetailsForm; errors?: PartyDetailsErrors; emailDomain: string }) {
+export function EditPartyPage(props: { partyId: string; values: PartyDetailsForm; errors?: PartyDetailsErrors; email: EmailAddressHint }) {
   return (
     <Layout title="Edit party">
       <p>
@@ -131,7 +170,7 @@ export function EditPartyPage(props: { partyId: string; values: PartyDetailsForm
       </p>
       <h1>Edit party</h1>
       <form method="post" action={`/parties/${props.partyId}`}>
-        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} emailDomain={props.emailDomain} />
+        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} email={props.email} />
         <button class="primary" type="submit">
           Save
         </button>

@@ -34,7 +34,7 @@ export type ParsedPartyDetails = { ok: true; value: PartyDetails } | { ok: false
 /** `reserved`: extra names to refuse, e.g. the local part of the app's default sender. */
 export function parsePartyDetails(form: PartyDetailsForm, reserved: readonly string[] = []): ParsedPartyDetails {
   const errors: PartyDetailsErrors = {}
-  const taken = new Set([...RESERVED_EMAIL_NAMES, ...reserved.map((r) => r.toLowerCase())])
+  const taken = reservedEmailNames(reserved)
 
   const name = oneLine(form.name) // shown to every guest and in email subjects
   if (!name) errors.name = 'Give the party a name.'
@@ -47,9 +47,8 @@ export function parsePartyDetails(form: PartyDetailsForm, reserved: readonly str
   const swapDate = parseIsoDate(form.swapDate)
   if (swapDate === undefined) errors.swapDate = 'Enter a real date.'
 
-  // Blank: derived from the party name, so most owners never think about it.
   const typed = form.emailName.trim().toLowerCase()
-  const emailName = typed ? typed : toEmailName(name, taken)
+  const emailName = emailNameFor(form, taken)
   if (typed && !isValidEmailName(typed)) {
     errors.emailName = `Use lowercase letters, numbers and hyphens, up to ${MAX_EMAIL_NAME_LENGTH} characters (like family-christmas).`
   } else if (typed && taken.has(typed)) {
@@ -58,6 +57,18 @@ export function parsePartyDetails(form: PartyDetailsForm, reserved: readonly str
 
   if (Object.keys(errors).length > 0) return { ok: false, errors }
   return { ok: true, value: { name, budgetCents: budgetCents!, swapDate: swapDate!, emailName } }
+}
+
+/** The built-in reserved names plus `extra` (e.g. the local part of the app's default sender). */
+export const reservedEmailNames = (extra: readonly string[] = []): ReadonlySet<string> =>
+  new Set([...RESERVED_EMAIL_NAMES, ...extra.map((r) => r.toLowerCase())])
+
+/**
+ * The email name a form would get: what was typed, lowercased, or if blank one made from the party
+ * name, so most owners never think about it. (Not validated: see parsePartyDetails.)
+ */
+export function emailNameFor(form: Pick<PartyDetailsForm, 'name' | 'emailName'>, reserved: ReadonlySet<string>): string {
+  return form.emailName.trim().toLowerCase() || toEmailName(oneLine(form.name), reserved)
 }
 
 /** Letters, digits and single hyphens; starts and ends with a letter or digit. Safe in any mail header. */

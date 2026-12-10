@@ -6,15 +6,16 @@ import { defaultLocalPart, sendingDomain } from '../../infrastructure/email'
 import { formString } from '../../presentation/http'
 import { audit } from '../../presentation/audit'
 import { currentActor, requireUser } from '../../presentation/middleware'
+import { inlineScriptCsp, newNonce } from '../../presentation/security-headers'
 import { MessagePage } from '../../presentation/views/message-page'
 import { createParty } from './create-party'
 import { disableShareLink } from './disable-share-link'
 import { getParty } from './get-party'
 import { listMyParties } from './list-my-parties'
-import { parsePartyDetails, toPartyDetailsForm, type PartyDetailsForm } from './party-details'
+import { parsePartyDetails, reservedEmailNames, toPartyDetailsForm, type PartyDetailsForm } from './party-details'
 import { rotateShareLink } from './rotate-share-link'
 import { updateParty } from './update-party'
-import { EditPartyPage, EMPTY_PARTY_FORM, HomePage, NewPartyPage, PartyPage } from './views'
+import { EditPartyPage, EMPTY_PARTY_FORM, HomePage, NewPartyPage, PartyPage, type EmailAddressHint } from './views'
 
 type Ctx = Context<AppEnv>
 
@@ -38,8 +39,18 @@ const readDetailsForm = async (c: Ctx): Promise<PartyDetailsForm> => {
 }
 
 // The address parties send from is `<emailName>@<sending domain>`; the app's own sender name is off limits.
-const emailDomain = (c: Ctx) => sendingDomain(c.env)
 const parseDetails = (c: Ctx, values: PartyDetailsForm) => parsePartyDetails(values, [defaultLocalPart(c.env)])
+
+/**
+ * Every response showing the new/edit form goes through here: the form has a small inline script
+ * that shows the address party emails will come from as the host types, so the response gets
+ * the policy that allows that script, by a nonce fresh for this response.
+ */
+function detailsPage(c: Ctx, page: (email: EmailAddressHint) => Parameters<Ctx['html']>[0], status: 200 | 400 = 200) {
+  const nonce = newNonce()
+  c.header('Content-Security-Policy', inlineScriptCsp(nonce))
+  return c.html(page({ domain: sendingDomain(c.env), reserved: reservedEmailNames([defaultLocalPart(c.env)]), nonce }), status)
+}
 
 const notFound = (c: Ctx) =>
   c.html(<MessagePage title="Party not found" message="That party doesn't exist, or you're not in it." />, 404)
@@ -70,13 +81,13 @@ partyRoutes.get('/', async (c) => {
 
 partyRoutes.get('/parties/new', (c) => {
   if (!canCreateParties(currentActor(c).role)) return notFound(c) // like admin pages: don't advertise it
-  return c.html(<NewPartyPage values={EMPTY_PARTY_FORM} emailDomain={emailDomain(c)} />)
+  return detailsPage(c, (email) => <NewPartyPage values={EMPTY_PARTY_FORM} email={email} />)
 })
 
 partyRoutes.post('/parties', async (c) => {
   const values = await readDetailsForm(c)
   const parsed = parseDetails(c, values)
-  if (!parsed.ok) return c.html(<NewPartyPage values={values} errors={parsed.errors} emailDomain={emailDomain(c)} />, 400)
+  if (!parsed.ok) return detailsPage(c, (email) => <NewPartyPage values={values} errors={parsed.errors} email={email} />, 400)
 
   const result = await createParty({ db: c.var.db }, currentActor(c), parsed.value)
   if (!result.ok) return notFound(c)
@@ -99,14 +110,14 @@ partyRoutes.get('/parties/:id/edit', async (c) => {
   // Only for showing the form; updateParty checks again on submit.
   if (!result.value.management) return accessError(c, 'forbidden', partyId)
   if (result.value.party.status === 'drawn') return accessError(c, 'party_drawn', partyId)
-  return c.html(<EditPartyPage partyId={partyId} values={toPartyDetailsForm(result.value.party)} emailDomain={emailDomain(c)} />)
+  return detailsPage(c, (email) => <EditPartyPage partyId={partyId} values={toPartyDetailsForm(result.value.party)} email={email} />)
 })
 
 partyRoutes.post('/parties/:id', async (c) => {
   const partyId = partyIdParam(c)
   const values = await readDetailsForm(c)
   const parsed = parseDetails(c, values)
-  if (!parsed.ok) return c.html(<EditPartyPage partyId={partyId} values={values} errors={parsed.errors} emailDomain={emailDomain(c)} />, 400)
+  if (!parsed.ok) return detailsPage(c, (email) => <EditPartyPage partyId={partyId} values={values} errors={parsed.errors} email={email} />, 400)
 
   const result = await updateParty({ db: c.var.db }, currentActor(c), { partyId, details: parsed.value })
   if (!result.ok) return accessError(c, result.error, partyId)
