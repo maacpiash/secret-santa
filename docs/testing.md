@@ -62,3 +62,5 @@ D1 serialises writes, but our guarded statements are what make the rules hold. F
 - Join through the share link while an owner locks. ✅ (`join-via-link.test.ts`)
 - Two owners run the draw at the same time. ✅ (`run-draw.test.ts`, and an unlock racing the draw)
 - Two people dropping out of a drawn party at once, and a removal racing the guest leaving. ✅ (`membership/after-draw.test.ts`)
+
+The draw's database rules (0004, 0006) are tested in `infrastructure/data/draw-triggers.test.ts` and `features/draw/exclusions.test.ts`.

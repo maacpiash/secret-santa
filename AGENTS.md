@@ -24,7 +24,7 @@ Secret Santa app on Cloudflare Workers: Hono + server-rendered `hono/jsx`, D1 vi
 ## Hard rules (ask before breaking any)
 
 1. Features never import from each other; only `src/index.tsx` wires them in.
-2. Nobody sees all pairings: read only the assignment where `giver_id` is the current user.
+2. Nobody sees a pairing but their own: pages, emails and logs show only the assignment where `giver_id` is the current user. Only `application/drop-out.ts` reads other assignments, to repair the loop after someone leaves.
 3. Never edit an applied migration, or the generated `auth-schema.ts`.
 4. Create `auth`/`db` per request (the `services` middleware), never at module level.
 5. No secret values in `wrangler.jsonc`; never commit `.env`.

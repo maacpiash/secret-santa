@@ -34,6 +34,10 @@ Also: **Your account** (`/account`) to link or unlink a Google account, includin
 
 Leaving, removal by a host (confirmed on a page after the draw) and account deletion all go through `application/drop-out.ts`: whoever drew the leaver takes over their recipient, or, if only 2 would be left, the draw is cancelled and the party reopens. Migration 0004 changes two triggers so the database allows exactly that; stale plans fail and are retried. Emails `recipient-changed` and `draw-cancelled` (links only); audit events `draw.santa_took_over`, `draw.cancelled`.
 
+### 6c. Who can't draw whom ✅
+
+Hosts mark pairs who mustn't draw each other (both ways) on `/parties/:id/exclusions`, while open; guests never see them. The draw reshuffles around them, or refuses if impossible; a takeover that would break one is repaired by moving one more person, or the draw is cancelled. Migrations 0005 (table) and 0006 (triggers). See [product-rules.md](product-rules.md#who-cant-draw-whom), decisions #49–52.
+
 ## Next
 
 ### 7. Platform (`features/platform/`)
@@ -60,7 +64,6 @@ Custom Domain, secrets, remote migrations, Google redirect URI, `pia.sh/santa`. 
 - **Multi-tenancy polish:** more organisers, per-party admin views. The data model already supports it.
 - **Durable Object per party:** only if live dashboards or heavier concurrency appear. See
   [ARCHITECTURE.md](../ARCHITECTURE.md#where-durable-objects-might-fit-later).
-- **Exclusions** (e.g. couples don't draw each other): reshuffle until no rule is broken.
 - **Wishlists / anonymous questions to your recipient.**
 
 ## Open questions

@@ -49,6 +49,8 @@ Plus `email`, `token_hash` (unique), `invited_by`, `created_at`, `expires_at`, `
 
 **`login_email_requests`**: `address_hash` (SHA-256 of the normalised address, never the address), `requested_at`. One row per login-email request that passed the bot check, for the daily cap per address (`features/auth/login-email-cap.ts`). Rows older than a day are deleted as new ones come in; the only table that forgets on its own.
 
+**`exclusions`**: primary key `(party_id, user_a, user_b)`, `CHECK user_a < user_b` (one row per pair, both ways), `created_at`. Both ids are composite foreign keys to `party_members`, cascading (account deletion removes the pairs). Hosts-only; see [product-rules.md](product-rules.md#who-cant-draw-whom).
+
 **`assignments`**: primary key `(party_id, giver_id)`; unique `(party_id, recipient_id)`; `CHECK giver_id <> recipient_id`; both ids are composite foreign keys to `party_members`. **Never listed in any UI.**
 
 ## Database-enforced rules (triggers)
@@ -61,7 +63,8 @@ In the custom invariants migration. Services check these first to give friendly 
 | Nobody joins a party that isn't open | `BEFORE INSERT ON party_members` | `party_not_open` |
 | A party keeps at least one approved owner | `BEFORE UPDATE OF role, status ON party_members` | `last_owner` |
 | Who's in the draw is frozen once locked; after the draw, someone can be removed only once their assignments are gone | `BEFORE UPDATE OF status, participates` when party ≠ open (0004) | `party_not_open` |
-| Assignments only between approved participants: during the draw, or after it to fill a gap (giver has none, recipient has no giver, 3+ still in the draw) | `BEFORE INSERT ON assignments` (0004) | `invalid_assignment` |
+| Assignments only between approved participants who aren't an excluded pair: during the draw, or after it to fill a gap (giver has none, recipient has no giver, 3+ still in the draw) | `BEFORE INSERT ON assignments` (0004, 0006) | `invalid_assignment` |
+| Exclusions added only while the party is open (removing is guarded in the app: a `DELETE` trigger would block the cascades) | `BEFORE INSERT ON exclusions` (0006) | `party_not_open` |
 | Assignments can't be edited | `BEFORE UPDATE ON assignments` | `assignments_immutable` |
 
 There's intentionally **no `DELETE` trigger** for the last owner: triggers also fire on cascading deletes, so it would block deleting a party. The app never deletes member rows (it sets `status = 'removed'`).
@@ -94,7 +97,14 @@ DELETE FROM assignments WHERE party_id = ? AND (giver_id = :leaver OR recipient_
 UPDATE party_members SET status = 'removed', ... WHERE party_id = ? AND user_id = :leaver;  -- or DELETE (account deletion)
 INSERT INTO assignments (party_id, giver_id, recipient_id, created_at) VALUES (?, :santa, :their_recipient, ?);
 
--- Or, with only 2 left: cancel
+-- Or, if that pair is excluded: repair, moving :moved into the gap (exact pairs, so a stale plan fails)
+DELETE FROM assignments WHERE party_id = ? AND (giver_id = :leaver OR recipient_id = :leaver);
+DELETE FROM assignments WHERE party_id = ? AND giver_id = :moved_santa AND recipient_id = :moved;
+DELETE FROM assignments WHERE party_id = ? AND giver_id = :moved AND recipient_id = :moved_recipient;
+UPDATE party_members SET status = 'removed', ... WHERE party_id = ? AND user_id = :leaver;
+INSERT INTO assignments ... VALUES (?, :santa, :moved, ?), (?, :moved, :their_recipient, ?), (?, :moved_santa, :moved_recipient, ?);
+
+-- Or, with only 2 left (or no repair): cancel
 DELETE FROM assignments WHERE party_id = ?;
 UPDATE parties SET status = 'open', locked_at = NULL, drawn_at = NULL, drawn_by = NULL WHERE id = ? AND status = 'drawn';
 UPDATE party_members SET status = 'removed', ... WHERE party_id = ? AND user_id = :leaver;

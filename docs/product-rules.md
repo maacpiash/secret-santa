@@ -29,7 +29,7 @@ Creating a party makes you its first owner. A party must always keep at least on
 open ──lock──► locked ──draw──► drawn
   ▲ ▲            │                │
   │ └──unlock────┘                │   (allowed until the draw)
-  └──────draw cancelled───────────┘   (a drop-out would leave only 2)
+  └──────draw cancelled───────────┘   (a drop-out would leave only 2, or can't be repaired)
 ```
 
 | Status | Joining | Approving / removing members | Changing who's in the draw | Draw |
@@ -92,16 +92,26 @@ Everyone else sees the normal "enter your code" screen but never receives a code
 - **Hosts lock the party first** (nobody may be pending), then draw. They can unlock until the draw, never after.
 - **Minimum participants: 3** (`MIN_DRAW_PARTICIPANTS`): with 2, each would know who drew them.
 - The shuffle uses `crypto.getRandomValues` (Fisher–Yates), then each person gives to the next in the shuffled order and the last gives to the first. That guarantees one single loop and nobody drawing themselves.
+- **Nobody draws someone they're excluded from** (see [Who can't draw whom](#who-cant-draw-whom)). If the exclusions leave no way to draw everyone, the draw is refused and nothing changes.
 - All assignments and the status change to `drawn` are written in one `db.batch()` (a single transaction).
 - Drawing twice (a double-click, two co-hosts at once) draws once: the second sees the result.
 - After the draw, every participant gets an email from the party saying names are drawn, with a link to their reveal page. The **recipient's name isn't in the email**.
 - Each participant sees their recipient on **their own reveal page** (`/parties/:id/recipient`), linked from the party page, with the budget and swap date. Someone left out of the draw is told so.
+
+### Who can't draw whom
+
+- **Hosts** mark pairs of people who mustn't draw each other, like a couple, on the party's **Who can't draw whom** page. A pair works **both ways**.
+- Only while the party is **open**; locked or drawn, the list is read-only.
+- **Hosts only:** guests never see exclusions, theirs or anyone's. Knowing who someone can't draw narrows down who drew you.
+- Pairs with someone who has left stay stored but play no part; they apply again if that person comes back. Deleting an account removes its pairs.
 
 ### Dropping out after the draw
 
 Applies to leaving, removal of a guest by a host (confirmed on a page first) and deleting an account.
 
 - **The Santa takes over:** whoever drew the person who drops out gets that person's recipient instead, so the loop stays whole and nobody else's pairing changes. That Santa gets an email (a link only) saying they have a new recipient. They can work out one pairing (whom the leaver was buying for); nobody else learns anything.
+- **If that pair is excluded, the loop is repaired:** one more person is moved into the gap, so three people get a new recipient (the fewest that keeps one loop), each emailed a link. The person moved is picked at random among those who fit.
+- **If no such repair exists, the draw is cancelled**, as below. Everyone is emailed that it couldn't be fixed without starting over (not why: guests don't know about exclusions).
 - **If only 2 would be left, the draw is cancelled:** all assignments are deleted, the party goes back to **open**, and everyone still in it gets an email. With 2, each would know who has them. The hosts can add people, lock and draw again.
 - Someone who wasn't in the draw (left out by a host) just leaves; the draw doesn't change.
 - Two people dropping out at the same moment end the same way as one after the other: the database refuses a change based on a stale picture, and the app works it out again.
@@ -128,7 +138,7 @@ There's no undo and no merging. To combine two accounts, delete one and keep usi
 
 These are hard rules; see [AGENTS.md](../AGENTS.md#hard-rules-ask-before-breaking-any).
 
-- A participant sees **only their own recipient**, on their reveal page, after logging in. `get-my-recipient.ts` is the only code that reads `assignments`, and it reads the one row where `giver_id` is the current user.
+- A participant sees **only their own recipient**, on their reveal page, after logging in. `get-my-recipient.ts` is the only code that shows an assignment, and it reads the one row where `giver_id` is the current user. Only `application/drop-out.ts` reads others, to repair the loop after someone leaves, and never shows or logs them.
 - **No screen shows the full list of pairings**, not to owners, co-hosts or the platform owner. Owners see who's joined, who's approved, and whether the draw is done.
 - The platform owner's overview shows parties, owners and member counts, never pairings.
 - Reading pairings means querying D1 directly. That's deliberate, and as the operator you're trusted not to.

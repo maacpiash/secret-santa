@@ -46,4 +46,6 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 | `party.locked`, `party.unlocked` | `partyId` (only when the status changed) | draw routes |
 | `party.drawn` | `partyId`, `participants` (count; never who drew whom) | `POST /parties/:id/draw` |
 | `draw.santa_took_over` | `partyId` (never who took over, or for whom) | leaving, removal, account deletion after the draw |
-| `draw.cancelled` | `partyId`, `reason` (`too_few_left`) | leaving, removal, account deletion after the draw |
+| `draw.loop_repaired` | `partyId` (never who moved) | leaving, removal, account deletion after the draw |
+| `draw.cancelled` | `partyId`, `reason` (`too_few_left`, `no_repair`) | leaving, removal, account deletion after the draw |
+| `exclusion.added`, `exclusion.removed` | `partyId` (only when something changed) | `/parties/:id/exclusions` |
