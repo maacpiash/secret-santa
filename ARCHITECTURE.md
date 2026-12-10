@@ -9,6 +9,7 @@ src/
   index.tsx                      composition root: middleware + mounts each feature's routes
   domain/
     types.ts                     shared kernel: branded IDs, roles, statuses, JoinContext, Actor, Result
+    text.ts                      oneLine(), personName(): free text other people see, cleaned the same everywhere
   application/
     require-party-role.ts        party-scoped authorisation, shared by every party feature
   infrastructure/
@@ -71,7 +72,7 @@ These rules aren't enforced by tooling yet; `dependency-cruiser` rules are on th
 ## Request lifecycle
 
 0. A request for a file in `public/` (the stylesheet) is answered by Cloudflare's static assets; the Worker never runs.
-1. `baseSecurityHeaders` (Hono's `secureHeaders` plus a Permissions-Policy), `contentSecurityPolicy` (strict, unless the page set its own) and `csrf()` run first. `csrf()` rejects form POSTs from other origins; Better Auth's JSON endpoints are unaffected.
+1. `baseSecurityHeaders` (Hono's `secureHeaders` plus a Permissions-Policy), `contentSecurityPolicy` (strict, unless the page set its own) `csrf()` and a 64 KB body limit run first. `csrf()` rejects form POSTs from other origins; Better Auth's JSON endpoints are unaffected.
 2. `services(...)` builds a Drizzle client and a Better Auth instance **for this request**, then loads the session into `c.var.user` (or `null`).
 3. `/api/auth/callback/google` goes straight to Better Auth's handler (Google sign-in and linking). Every other `/api/auth/*` path is a 404: our routes call `auth.api.*` on the server instead.
 4. Everything else goes to feature routes: validate input → call the use case → render a view or `303` redirect.
