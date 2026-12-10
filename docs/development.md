@@ -68,6 +68,7 @@ The docs assume these exist:
 | Tests | `bun run test` |
 | Query local DB | `bunx wrangler d1 execute santa --local --command "select email, role from user"` |
 | Reset local DB | Delete `.wrangler/state`, then `bun run db:migrate:local` |
+| Try the draw without the app | `bun scripts/try-draw.ts Ann Bob Cat Dan --not Ann:Bob [--leave Cat]` (prints a loop from the real draw code; `--leave` shows the drop-out fix) |
 | Schema change | See [data-model.md](data-model.md#migrations-workflow) |
 | Better Auth option change | `bun run auth:generate`, then `bunx drizzle-kit generate --name=<name>` |
 
