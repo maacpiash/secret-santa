@@ -1,7 +1,6 @@
 // Composition root: the only place that wires features into the app.
 import { Hono } from 'hono'
 import { csrf } from 'hono/csrf'
-import { secureHeaders } from 'hono/secure-headers'
 import { authRoutes } from './features/auth/routes'
 import { signUpPolicy } from './features/auth/sign-up-policy'
 import { inviteRoutes } from './features/invites/routes'
@@ -10,11 +9,11 @@ import { partyRoutes } from './features/parties/routes'
 import { createMailer } from './infrastructure/email'
 import type { AppEnv } from './presentation/app-env'
 import { services } from './presentation/middleware'
-import { contentSecurityPolicy } from './presentation/security-headers'
+import { baseSecurityHeaders, contentSecurityPolicy } from './presentation/security-headers'
 
 const app = new Hono<AppEnv>()
 
-app.use(secureHeaders()) // HSTS, nosniff, Referrer-Policy: no-referrer, X-Frame-Options, ...
+app.use(baseSecurityHeaders) // HSTS, nosniff, Referrer-Policy, Permissions-Policy, ...
 app.use(contentSecurityPolicy) // no scripts, styles only from public/; the login page allows Turnstile's
 app.use(csrf()) // form POSTs must come from our own origin
 app.use(

@@ -1,8 +1,10 @@
-// The Content-Security-Policy. The app has no JavaScript of its own and no inline styles, so every
+// Security headers: the Content-Security-Policy, and (at the bottom) Hono's defaults plus a
+// Permissions-Policy. The app has no JavaScript of its own and no inline styles, so every
 // page allows no scripts at all and styles only from this site (public/styles.css). The one
 // exception is a page showing the Turnstile widget (the login form): it sets turnstileCsp itself,
 // which allows Turnstile's script by a nonce fresh for that response, and Turnstile's iframe.
 import type { MiddlewareHandler } from 'hono'
+import { secureHeaders } from 'hono/secure-headers'
 
 type Directives = Record<string, string[]>
 
@@ -42,3 +44,34 @@ export const contentSecurityPolicy: MiddlewareHandler = async (c, next) => {
   await next()
   if (!c.res.headers.has('Content-Security-Policy')) c.res.headers.set('Content-Security-Policy', STRICT_CSP)
 }
+
+/**
+ * Hono's defaults (HSTS, nosniff, Referrer-Policy: no-referrer, X-Frame-Options, ...) plus a
+ * Permissions-Policy that switches off powerful features the app never uses, for this page and
+ * anything it embeds (Turnstile's iframe). Passkey (publickey-credentials-*) and Turnstile's
+ * private-state-token features are left alone.
+ */
+export const baseSecurityHeaders = secureHeaders({
+  permissionsPolicy: {
+    accelerometer: [],
+    ambientLightSensor: [],
+    autoplay: [],
+    battery: [],
+    bluetooth: [],
+    browsingTopics: [],
+    camera: [],
+    displayCapture: [],
+    geolocation: [],
+    gyroscope: [],
+    hid: [],
+    idleDetection: [],
+    magnetometer: [],
+    microphone: [],
+    midi: [],
+    payment: [],
+    screenWakeLock: [],
+    serial: [],
+    usb: [],
+    xrSpatialTracking: [],
+  },
+})

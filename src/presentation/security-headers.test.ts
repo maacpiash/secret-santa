@@ -26,6 +26,19 @@ describe('Content-Security-Policy', () => {
     )
   })
 
+  it('comes with HSTS, nosniff, no referrer and a Permissions-Policy that switches off unused features', async () => {
+    const res = await request('/auth/continue?token=x')
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=15552000; includeSubDomains')
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer')
+    const policy = res.headers.get('permissions-policy') ?? ''
+    for (const feature of ['camera', 'microphone', 'geolocation', 'payment', 'usb', 'browsing-topics']) {
+      expect(policy).toContain(`${feature}=()`)
+    }
+    // Left alone: passkeys (later) and what Turnstile may use.
+    expect(policy).not.toMatch(/publickey-credentials|private-state-token|trust-token/)
+  })
+
   it('is on pages, error pages, redirects and 404s', async () => {
     const responses = [
       await request('/auth/continue?token=x'),
