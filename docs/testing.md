@@ -58,6 +58,7 @@ These were verified while building (with throwaway scripts outside the repo) and
 
 D1 serialises writes, but our guarded statements are what make the rules hold. Fire two requests at once and assert exactly one wins:
 
-- Two owners lock at the same time.
-- Join through the share link while an owner locks. ✅ (`join-via-link.test.ts`, with the raw lock statement until `lockParty` exists)
-- Two owners run the draw at the same time.
+- Two owners lock at the same time. ✅ (`lock-party.test.ts`)
+- Join through the share link while an owner locks. ✅ (`join-via-link.test.ts`)
+- Two owners run the draw at the same time. ✅ (`run-draw.test.ts`, and an unlock racing the draw)
+- Two people dropping out of a drawn party at once, and a removal racing the guest leaving. ✅ (`membership/after-draw.test.ts`)

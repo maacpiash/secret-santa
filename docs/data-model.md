@@ -60,8 +60,8 @@ In the custom invariants migration. Services check these first to give friendly 
 | Exactly one platform owner | Partial unique index on `user(role) WHERE role = 'admin'` | `UNIQUE constraint failed` |
 | Nobody joins a party that isn't open | `BEFORE INSERT ON party_members` | `party_not_open` |
 | A party keeps at least one approved owner | `BEFORE UPDATE OF role, status ON party_members` | `last_owner` |
-| Who's in the draw is frozen once locked | `BEFORE UPDATE OF status, participates` when party ≠ open | `party_not_open` |
-| Assignments only during the draw, between approved participants | `BEFORE INSERT ON assignments` | `invalid_assignment` |
+| Who's in the draw is frozen once locked; after the draw, someone can be removed only once their assignments are gone | `BEFORE UPDATE OF status, participates` when party ≠ open (0004) | `party_not_open` |
+| Assignments only between approved participants: during the draw, or after it to fill a gap (giver has none, recipient has no giver, 3+ still in the draw) | `BEFORE INSERT ON assignments` (0004) | `invalid_assignment` |
 | Assignments can't be edited | `BEFORE UPDATE ON assignments` | `assignments_immutable` |
 
 There's intentionally **no `DELETE` trigger** for the last owner: triggers also fire on cascading deletes, so it would block deleting a party. The app never deletes member rows (it sets `status = 'removed'`).
@@ -79,9 +79,30 @@ UPDATE parties SET status = 'locked', locked_at = ?
  WHERE id = ? AND status = 'open'
    AND NOT EXISTS (SELECT 1 FROM party_members WHERE party_id = ? AND status = 'pending');
 
+-- Unlock: only from locked, so it can't reopen a drawn party
+UPDATE parties SET status = 'open', locked_at = NULL WHERE id = ? AND status = 'locked';
+
 -- Draw: insert all assignments, then mark drawn, in ONE db.batch()
 UPDATE parties SET status = 'drawn', drawn_at = ?, drawn_by = ? WHERE id = ? AND status = 'locked';
 ```
+
+Dropping out after the draw (`application/drop-out.ts`), in one batch:
+
+```sql
+-- The Santa takes over
+DELETE FROM assignments WHERE party_id = ? AND (giver_id = :leaver OR recipient_id = :leaver);
+UPDATE party_members SET status = 'removed', ... WHERE party_id = ? AND user_id = :leaver;  -- or DELETE (account deletion)
+INSERT INTO assignments (party_id, giver_id, recipient_id, created_at) VALUES (?, :santa, :their_recipient, ?);
+
+-- Or, with only 2 left: cancel
+DELETE FROM assignments WHERE party_id = ?;
+UPDATE parties SET status = 'open', locked_at = NULL, drawn_at = NULL, drawn_by = NULL WHERE id = ? AND status = 'drawn';
+UPDATE party_members SET status = 'removed', ... WHERE party_id = ? AND user_id = :leaver;
+```
+
+The plan (who's the Santa, how many are left) is read first; if someone else dropped out in between, a trigger refuses part of the batch, nothing is written, and the app plans again.
+
+The draw's inserts come first because `assignments_only_valid_pairs` only accepts them while the party is locked. A second draw fails on the primary key, so nothing of it is written. D1 allows 100 bound parameters per statement, so `run-draw.ts` inserts 25 assignment rows (4 columns) per statement, all in the same batch.
 
 Check the affected row count: `0` means someone else got there first, or the precondition failed.
 

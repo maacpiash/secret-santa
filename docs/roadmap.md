@@ -26,16 +26,15 @@ Per-request services middleware, cookies, layout; one email box; codes tied to t
 
 Also: **Your account** (`/account`) to link or unlink a Google account, including one with a different address, so both logins open the same account (refused when the Google address has its own account); and to **delete your account**. See [auth.md](auth.md#linking-google-with-a-different-address) and [product-rules.md](product-rules.md#deleting-an-account).
 
+### 6. Lock, draw and reveal ✅
+
+`features/draw/`: hosts lock (guarded: from open, nobody pending) and unlock (until the draw) from the party page; `run-draw` builds one gift loop with `shuffle.ts` (Fisher–Yates over `crypto.getRandomValues` with rejection sampling) and writes it with the status change in one `db.batch()`, for at least 3 participants, then emails each a link; `get-my-recipient` reads only the viewer's row, on its own `no-store` reveal page. Confirmed in a popover (or a page). Audit events `party.locked`, `party.unlocked`, `party.drawn`.
+
+### 6b. The Santa takes over ✅
+
+Leaving, removal by a host (confirmed on a page after the draw) and account deletion all go through `application/drop-out.ts`: whoever drew the leaver takes over their recipient, or, if only 2 would be left, the draw is cancelled and the party reopens. Migration 0004 changes two triggers so the database allows exactly that; stale plans fail and are retried. Emails `recipient-changed` and `draw-cancelled` (links only); audit events `draw.santa_took_over`, `draw.cancelled`.
+
 ## Next
-
-### 6. Lock, draw and reveal (`features/draw/`)
-
-- `lock-party` / `unlock-party`: guarded statements (see [data-model.md](data-model.md#guarded-statements-race-safe-state-changes)).
-- `shuffle.ts`: pure Fisher–Yates with an injected random source; single loop.
-- `run-draw`: owners; party locked; at least the minimum number of participants; one `db.batch()`; then email each participant.
-- `get-my-recipient`: only the row where `giver_id = actor.id`.
-
-**Done when:** an owner can lock and draw, every participant sees only their own recipient, and the [privacy rules](product-rules.md#privacy-rules) hold.
 
 ### 7. Platform (`features/platform/`)
 
@@ -68,6 +67,4 @@ Custom Domain, secrets, remote migrations, Google redirect URI, `pia.sh/santa`. 
 
 Decide these before building the step that needs them, then record the answer in [decisions.md](decisions.md):
 
-- **Minimum participants for a draw:** proposed 3.
-- **Draw email content:** proposed a link only, recipient name not in the email.
-- **What happens if a participant must drop out after the draw** (including deleting their account)? Currently: manual fix by the platform owner. Their Santa could take over their recipient, but `assignments_only_valid_pairs` only allows inserts while the party is locked.
+- None open.

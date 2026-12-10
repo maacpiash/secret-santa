@@ -43,5 +43,7 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 | `member.co_host_changed` | `partyId`, `memberId`, `coHost` | member routes |
 | `member.participation_changed` | `partyId`, `memberId`, `participates` | member routes |
 | `member.left` | `partyId` | `POST /parties/:id/leave` |
-
-Lock and draw events come with step 6.
+| `party.locked`, `party.unlocked` | `partyId` (only when the status changed) | draw routes |
+| `party.drawn` | `partyId`, `participants` (count; never who drew whom) | `POST /parties/:id/draw` |
+| `draw.santa_took_over` | `partyId` (never who took over, or for whom) | leaving, removal, account deletion after the draw |
+| `draw.cancelled` | `partyId`, `reason` (`too_few_left`) | leaving, removal, account deletion after the draw |

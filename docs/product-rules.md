@@ -27,19 +27,20 @@ Creating a party makes you its first owner. A party must always keep at least on
 
 ```
 open ──lock──► locked ──draw──► drawn
-  ▲              │
-  └───unlock─────┘   (allowed until the draw)
+  ▲ ▲            │                │
+  │ └──unlock────┘                │   (allowed until the draw)
+  └──────draw cancelled───────────┘   (a drop-out would leave only 2)
 ```
 
 | Status | Joining | Approving / removing members | Changing who's in the draw | Draw |
 |---|---|---|---|---|
 | `open` | ✅ via invite or share link | ✅ | ✅ | ❌ |
 | `locked` | ❌ | ❌ | ❌ | ✅ |
-| `drawn` | ❌ | ❌ | ❌ | ❌ (final) |
+| `drawn` | ❌ | Removing a guest: ✅ ([the Santa takes over](#dropping-out-after-the-draw)) | ❌ | ❌ (unless cancelled) |
 
 - **Locking** requires that nobody is `pending`: approve or remove them first.
 - **Co-hosts** can still be added or removed (role changes) while locked or drawn.
-- **There's no redraw.** A drawn party is final. If something goes wrong, the platform owner fixes it by hand.
+- **There's no redraw**, except after [a cancelled draw](#dropping-out-after-the-draw), when the party starts over. Someone dropping out is handled by the Santa taking over; anything else, the platform owner fixes by hand.
 
 ## Joining a party
 
@@ -82,20 +83,32 @@ Everyone else sees the normal "enter your code" screen but never receives a code
 
 - **`participates`** (default on): an approved member can be left out of the draw, e.g. a host who's organising but not playing.
 - Owners are always `approved`. To remove an owner, demote them to guest first. The last owner can't be demoted.
-- **Members can leave a party themselves** while it's open (a pending member withdraws their request). An owner who leaves steps down at the same time; the last owner can't leave. Once locked, a host has to unlock first; after the draw it's a manual fix.
+- **Members can leave a party themselves** while it's open (a pending member withdraws their request). An owner who leaves steps down at the same time; the last owner can't leave. Once locked, a host has to unlock first; after the draw they can leave too: see [Dropping out after the draw](#dropping-out-after-the-draw).
 - **A removed member can't rejoin through the share link**: being removed, declined or leaving isn't undone by clicking the link again. A host who changes their mind can invite them (step 5).
 
 ## The draw
 
 - Only approved members with `participates = true` are included.
-- **Minimum participants: 3** (proposed; see [roadmap.md](roadmap.md#open-questions)).
+- **Hosts lock the party first** (nobody may be pending), then draw. They can unlock until the draw, never after.
+- **Minimum participants: 3** (`MIN_DRAW_PARTICIPANTS`): with 2, each would know who drew them.
 - The shuffle uses `crypto.getRandomValues` (Fisher–Yates), then each person gives to the next in the shuffled order and the last gives to the first. That guarantees one single loop and nobody drawing themselves.
 - All assignments and the status change to `drawn` are written in one `db.batch()` (a single transaction).
-- After the draw, every participant gets an email saying the draw is done, with a link to the party page. The **recipient's name isn't in the email** (proposed; see open questions).
+- Drawing twice (a double-click, two co-hosts at once) draws once: the second sees the result.
+- After the draw, every participant gets an email from the party saying names are drawn, with a link to their reveal page. The **recipient's name isn't in the email**.
+- Each participant sees their recipient on **their own reveal page** (`/parties/:id/recipient`), linked from the party page, with the budget and swap date. Someone left out of the draw is told so.
+
+### Dropping out after the draw
+
+Applies to leaving, removal of a guest by a host (confirmed on a page first) and deleting an account.
+
+- **The Santa takes over:** whoever drew the person who drops out gets that person's recipient instead, so the loop stays whole and nobody else's pairing changes. That Santa gets an email (a link only) saying they have a new recipient. They can work out one pairing (whom the leaver was buying for); nobody else learns anything.
+- **If only 2 would be left, the draw is cancelled:** all assignments are deleted, the party goes back to **open**, and everyone still in it gets an email. With 2, each would know who has them. The hosts can add people, lock and draw again.
+- Someone who wasn't in the draw (left out by a host) just leaves; the draw doesn't change.
+- Two people dropping out at the same moment end the same way as one after the other: the database refuses a change based on a stale picture, and the app works it out again.
 
 ## Party emails
 
-- Invites (and, later, draw emails) come from the party: `"<party name>" <email_name@santa.ahadchowdhury.com>`. Owners pick `email_name` when they create or edit the party; left blank, it's made from the party name ("Family Christmas 2026!" → `family-christmas-2026`).
+- Invites and draw emails come from the party: `"<party name>" <email_name@santa.ahadchowdhury.com>`. Owners pick `email_name` when they create or edit the party; left blank, it's made from the party name ("Family Christmas 2026!" → `family-christmas-2026`).
 - `email_name`: lowercase letters, digits and single hyphens, up to 40 characters. Mailbox names like `postmaster`, `admin` or `noreply`, and the app's own sender name, are refused.
 - Two parties may use the same `email_name`; the display name tells them apart.
 - Login codes and magic links always come from the app's own sender.
@@ -105,7 +118,7 @@ Everyone else sees the normal "enter your code" screen but never receives a code
 Anyone but the platform owner can delete their own account from **Your account**, after typing `DELETE` and with a login from the last day. The confirmation lists what will happen:
 
 - **Parties they created are deleted, for everyone in them**, and so are parties where they're the only host (nobody would be left to run them).
-- They're **removed from every other party**. In a locked party they drop out of the draw; in a drawn one, the assignments to and from them go too, leaving the person who drew them without a recipient. That needs a manual fix (see open questions in the roadmap).
+- They're **removed from every other party**. In a locked party they drop out of the draw; in a drawn one, the assignments to and from them go too, and [the Santa who drew them takes over](#dropping-out-after-the-draw) (or the draw is cancelled if only 2 would be left).
 - Invites they sent in parties that carry on pass to another host, so the links still work. "Approved by" and "drawn by" references to them are cleared.
 - Their sessions, linked Google account and the invites they accepted are deleted.
 
@@ -115,7 +128,7 @@ There's no undo and no merging. To combine two accounts, delete one and keep usi
 
 These are hard rules; see [AGENTS.md](../AGENTS.md#hard-rules-ask-before-breaking-any).
 
-- A participant sees **only their own recipient**, on the party page, after logging in.
+- A participant sees **only their own recipient**, on their reveal page, after logging in. `get-my-recipient.ts` is the only code that reads `assignments`, and it reads the one row where `giver_id` is the current user.
 - **No screen shows the full list of pairings**, not to owners, co-hosts or the platform owner. Owners see who's joined, who's approved, and whether the draw is done.
 - The platform owner's overview shows parties, owners and member counts, never pairings.
 - Reading pairings means querying D1 directly. That's deliberate, and as the operator you're trusted not to.

@@ -12,6 +12,7 @@ src/
     text.ts                      oneLine(), personName(): free text other people see, cleaned the same everywhere
   application/
     require-party-role.ts        party-scoped authorisation, shared by every party feature
+    drop-out.ts                  after the draw: the Santa takes over, or the draw is cancelled (leave, remove, delete account)
   infrastructure/
     auth/
       options.ts                 Better Auth settings that don't need env (shared with the CLI)
@@ -24,6 +25,7 @@ src/
     email/index.ts               Mailer interface, createMailer (Cloudflare or console), email templates
     email/cloudflare.ts          Mailer over the `send_email` binding (Cloudflare Email Sending)
     security/tokens.ts           randomToken(), sha256Hex()
+    security/random.ts           cryptoRandomInt(): unbiased integers from crypto.getRandomValues, for the draw
     security/turnstile.ts        verifyTurnstile(): siteverify, failing closed
     log.ts                       logEvent(): audit events as JSON lines (docs/logging.md)
   presentation/
@@ -41,7 +43,8 @@ src/
     parties/                     create/list/get/update party, rotate/disable share link, party-details.ts
     membership/                  share-link landing + join, approve/remove, co-host, in/out of the draw
     invites/                     invite by email, resend/cancel, invite landing + accept (also how people rejoin)
-    draw/ platform/              (planned; see docs/roadmap.md)
+    draw/                        lock/unlock, run the draw (shuffle.ts), the reveal page (get-my-recipient: the only read of assignments)
+    platform/                    (planned; see docs/roadmap.md)
 public/                          static assets, served by Cloudflare without running the Worker (styles.css)
 tests/                           Vitest setup (migrations) and seed fixtures
 scripts/auth-cli.ts              config used only by Better Auth's CLI
