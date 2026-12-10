@@ -8,6 +8,7 @@ import { currentActor, requireUser } from '../../presentation/middleware'
 import { limitLoginsByIp, underLimit } from '../../presentation/rate-limit'
 import { newNonce, turnstileCsp } from '../../presentation/security-headers'
 import { MessagePage } from '../../presentation/views/message-page'
+import { readCode, readName } from './code-form'
 import { deleteAccount, previewDeleteAccount } from './delete-account'
 import { findGoogleAccount } from './google-account'
 import { startLogin } from './start-login'
@@ -95,8 +96,8 @@ authRoutes.post('/login/verify', async (c) => {
   const form = await c.req.parseBody()
   const next = safeNext(form.next)
   const email = normalizeEmail(formString(form.email))
-  const otp = formString(form.otp)
-  const name = formString(form.name).slice(0, 60)
+  const otp = readCode(formString(form.otp))
+  const name = readName(formString(form.name))
 
   if ((await getCodeBinding(c)) !== email) {
     return loginPage(c, { next, email, error: 'Please start again in this browser to get a new code.' }, 400)

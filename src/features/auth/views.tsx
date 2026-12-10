@@ -1,4 +1,5 @@
 import { Layout } from '../../presentation/views/layout'
+import { MAX_NAME_LENGTH } from './code-form'
 import type { DeleteAccountPreview } from './delete-account'
 
 export type LoginPageProps = {
@@ -58,11 +59,12 @@ export function CodePage(props: { email: string; next: string; error?: string })
         <input type="hidden" name="next" value={props.next} />
         <label>
           Code
-          <input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength={6} autocomplete="one-time-code" required autofocus />
+          {/* Room for "493 817" or "493-817": the server drops spaces and hyphens (readCode). */}
+          <input name="otp" inputmode="numeric" pattern="\s*\d{3}[\s\-]?\d{3}\s*" maxlength={12} autocomplete="one-time-code" required autofocus />
         </label>
         <label>
           Your name
-          <input name="name" maxlength={60} autocomplete="name" required />
+          <input name="name" maxlength={MAX_NAME_LENGTH} autocomplete="name" required />
         </label>
         <button class="primary" type="submit">Continue</button>
       </form>

@@ -38,7 +38,7 @@ The last two look the same on purpose, so the form can't be used to probe who's 
 
 **Why:** if a friend mistypes their address, a stranger receives the code. Without this browser's cookie, the stranger can't use it. A link would let them in with one click. The code email deliberately contains no link.
 
-Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed.
+Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed. The form accepts `493 817`, `493-817` and full-width digits (`readCode` in `features/auth/code-form.ts`); the name is put on one line and cut to 60 characters (`readName`). Digits rather than letters, so phones show a number pad and can autofill the code.
 
 ### Existing account: magic link
 
