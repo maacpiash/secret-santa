@@ -10,6 +10,7 @@ import { newNonce, turnstileCsp } from '../../presentation/security-headers'
 import { MessagePage } from '../../presentation/views/message-page'
 import { readCode, readName } from './code-form'
 import { deleteAccount, previewDeleteAccount } from './delete-account'
+import { claimLoginEmail } from './login-email-cap'
 import { findGoogleAccount } from './google-account'
 import { startLogin } from './start-login'
 import { AccountPage, CheckEmailPage, DeleteAccountPage, CodePage, ContinuePage, LinkExpiredPage, LoginPage, type LoginPageProps } from './views'
@@ -79,6 +80,12 @@ authRoutes.post('/login', async (c) => {
   if (!(await underLimit(c, 'LOGIN_EMAIL_LIMITER', normalizeEmail(email)))) {
     c.header('Retry-After', '60')
     return loginPage(c, { next, email, error: 'Too many login emails for that address. Wait a minute, then try again.' }, 429)
+  }
+  // And a few a day (login-email-cap.ts): counted whether or not an email goes out, so hitting
+  // the cap doesn't reveal whether the address has an account.
+  if (!(await claimLoginEmail({ db: c.var.db }, email))) {
+    const error = 'Too many login emails for that address today. Try again tomorrow, or continue with Google.'
+    return loginPage(c, { next, email, error }, 429)
   }
 
   const result = await startLogin(

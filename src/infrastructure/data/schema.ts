@@ -1,6 +1,7 @@
 // Domain tables. Better Auth's tables (user, session, account, verification) live in ./auth-schema.ts.
 // Conventions: IDs are TEXT, timestamps are INTEGER unix ms, emails are stored trimmed + lowercased,
-// secret tokens are stored only as SHA-256 hex hashes. Rows are never hard-deleted except via party deletion.
+// secret tokens are stored only as SHA-256 hex hashes. Rows are never hard-deleted except via party deletion
+// (and account deletion), apart from login_email_requests, which only keeps the last day.
 
 import { sql } from 'drizzle-orm'
 import {
@@ -163,6 +164,24 @@ export const assignments = sqliteTable(
       columns: [t.partyId, t.recipientId],
       foreignColumns: [partyMembers.partyId, partyMembers.userId],
     }).onDelete('cascade'),
+  ],
+)
+
+// ─── login_email_requests ───────────────────────────────────────────────────
+// One row per login-email request (code or magic link) that got past the bot check, for the daily
+// cap per address (features/auth/login-email-cap.ts). Counted whether or not an email was sent, so
+// the cap can't reveal who has an account. Only a SHA-256 hash of the address is kept, never the
+// address, and rows older than a day are deleted as new ones come in.
+
+export const loginEmailRequests = sqliteTable(
+  'login_email_requests',
+  {
+    addressHash: text('address_hash').notNull(),
+    requestedAt: ms('requested_at').notNull(),
+  },
+  (t) => [
+    index('login_email_requests_address_idx').on(t.addressHash, t.requestedAt),
+    index('login_email_requests_time_idx').on(t.requestedAt),
   ],
 )
 

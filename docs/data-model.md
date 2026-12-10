@@ -47,6 +47,8 @@ Plus `email`, `token_hash` (unique), `invited_by`, `created_at`, `expires_at`, `
 
 **`party_members`**: primary key `(party_id, user_id)`. `role` (`owner`/`guest`), `status` (`pending`/`approved`/`removed`), `participates`, `source` (`creator`/`invite`/`link`), `invite_id`, `joined_at`, `approved_at`, `approved_by`, `removed_at`. Indexed on `user_id` for "my parties". `CHECK`: owners are always approved.
 
+**`login_email_requests`**: `address_hash` (SHA-256 of the normalised address, never the address), `requested_at`. One row per login-email request that passed the bot check, for the daily cap per address (`features/auth/login-email-cap.ts`). Rows older than a day are deleted as new ones come in; the only table that forgets on its own.
+
 **`assignments`**: primary key `(party_id, giver_id)`; unique `(party_id, recipient_id)`; `CHECK giver_id <> recipient_id`; both ids are composite foreign keys to `party_members`. **Never listed in any UI.**
 
 ## Database-enforced rules (triggers)

@@ -140,7 +140,12 @@ Don't remove entries: each one would let a client skip the browser binding, the 
   - `LOGIN_EMAIL_LIMITER`: 3 login emails a minute per address, whoever asks, so nobody can flood a friend's inbox.
   - `INVITE_LIMITER`: 5 invite sends or resends a minute per host.
   - Over the limit → `429` with `Retry-After: 60`. If a limiter errors, the request is refused (fails closed).
-  - Cloudflare counts per location and roughly: these stop floods, not every extra request. The exact defence against guessing a code is Better Auth's 3 tries per code. There's no per-hour cap per address yet (the binding's longest period is a minute).
+  - Cloudflare counts per location and roughly: these stop floods, not every extra request. The exact defence against guessing a code is Better Auth's 3 tries per code. For longer periods, see the daily cap below.
+- **Daily cap per address** (`claimLoginEmail` in `features/auth/login-email-cap.ts`): **5 login emails a day** per address, codes and magic links together, kept in D1 (`login_email_requests`) because the binding counts a minute at most.
+  - It bounds code guessing for an address that hasn't signed up yet: 5 codes × 3 tries = 15 guesses a day against 1,000,000 codes, about 0.5% over a year of trying. It also caps what a stranger can send to a friend's inbox.
+  - Counted after the bot check and the per-minute limit, **whether or not an email goes out**, so hitting it doesn't reveal whether an address has an account or an invite. Over the cap: `429`, "Try again tomorrow, or continue with Google."
+  - One `db.batch()`: delete rows older than a day, then a guarded `INSERT … SELECT … WHERE count < 5`, so concurrent requests can't pass the cap. Only a SHA-256 of the address is stored.
+  - The trade-off: someone solving Turnstile 5 times can use up an address's emails for a day. Google login still works.
 - Better Auth's built-in rate limiter is **off**: it only turns on when `NODE_ENV` is `production`, which nothing sets in the Worker, and it never applies to `auth.api.*` calls. Better Auth reads the client IP from `cf-connecting-ip` (`advanced.ipAddress`), not the default `X-Forwarded-For`.
 - Tests run with very high limits (`vitest.config.ts`), because every test request comes from the same "IP"; `rate-limit.test.ts` checks the limits with stand-in limiters.
 - **Turnstile** on the login email form (`POST /login`), the only form that emails someone who isn't logged in:
