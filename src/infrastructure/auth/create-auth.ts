@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 import * as authSchema from '../data/auth-schema'
-import { emails, type Mailer } from '../email'
+import { emails, sendAfterResponse, type Email, type Mailer } from '../email'
 import { createAuthOptions } from './options'
 
 /** What auth needs from the Worker's env. CloudflareBindings satisfies this. */
@@ -51,8 +51,8 @@ export function createAuthWithDb(
   const platformOwnerEmail = normalizeEmail(env.PLATFORM_OWNER_EMAIL)
 
   // Send after the response, so response time doesn't reveal whether an email was sent.
-  const sendLater = (email: Parameters<Mailer['send']>[0]) =>
-    ctx.waitUntil(mailer.send(email).catch((err) => console.error('Email failed', email.subject, err)))
+  const later = sendAfterResponse(mailer, ctx)
+  const sendLater = (email: Email) => later.send(email)
 
   const options = createAuthOptions({
     sendCode: async ({ email, otp }) => sendLater(emails.code(email, otp)),

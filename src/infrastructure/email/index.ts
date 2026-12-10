@@ -2,11 +2,33 @@
 // the console in local dev, and a capturing mailer in tests.
 import { cloudflareMailer } from './cloudflare'
 
-/** `from` is optional: without it, the app's default sender (EMAIL_FROM). The domain is always ours. */
-export type Email = { to: string; subject: string; text: string; html?: string; from?: { localPart: string; name: string } }
+/**
+ * `from` is optional: without it, the app's default sender (EMAIL_FROM). The domain is always ours.
+ * `kind` is what logs show: never log the subject, the body or the recipient (a code's subject holds the code).
+ */
+export type Email = {
+  kind: 'code' | 'magic-link' | 'invite'
+  to: string
+  subject: string
+  text: string
+  html?: string
+  from?: { localPart: string; name: string }
+}
 
 export interface Mailer {
   send(email: Email): Promise<void>
+}
+
+/**
+ * Wraps a mailer so `send` returns at once and the email goes out after the response (waitUntil),
+ * so response times don't reveal whether an email was sent. A failure is logged by kind only.
+ */
+export function sendAfterResponse(mailer: Mailer, ctx: Pick<ExecutionContext, 'waitUntil'>): Mailer {
+  return {
+    async send(email) {
+      ctx.waitUntil(mailer.send(email).catch((err) => console.error('Email failed', email.kind, err)))
+    },
+  }
 }
 
 /** Local dev: prints emails (including codes and links) to the `wrangler dev` console. */
@@ -62,6 +84,7 @@ function toHtml(blocks: Block[]): string {
 export const emails = {
   // Code only, no link: a stranger who gets it through a typo has nothing to click.
   code: (to: string, otp: string): Email => ({
+    kind: 'code',
     to,
     subject: `${otp} is your Secret Santa code`,
     text: `Your Secret Santa code is ${otp}\n\nIt expires in 5 minutes. If you didn't ask for it, you can ignore this email.`,
@@ -76,6 +99,7 @@ export const emails = {
     const intro = `${p.inviterName} has invited you to join "${p.partyName}"${p.coHost ? ' as a co-host' : ''} on Secret Santa.`
     const outro = `The link is just for ${to} and works until ${p.expires}. If you weren't expecting it, you can ignore this email.`
     return {
+      kind: 'invite',
       to,
       from: p.from,
       subject: `${p.inviterName} invited you to ${p.partyName} on Secret Santa`,
@@ -85,6 +109,7 @@ export const emails = {
   },
 
   magicLink: (to: string, url: string): Email => ({
+    kind: 'magic-link',
     to,
     subject: 'Your Secret Santa login link',
     text: `Open this link to log in to Secret Santa:\n\n${url}\n\nIt expires in 15 minutes and works once. If you didn't ask for it, you can ignore this email.`,

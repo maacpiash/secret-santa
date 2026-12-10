@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { consoleMailer, createMailer, defaultLocalPart, emails, sendingDomain, type MailerEnv } from '.'
+import { describe, expect, it, vi } from 'vitest'
+import { consoleMailer, createMailer, defaultLocalPart, emails, sendAfterResponse, sendingDomain, type MailerEnv } from '.'
 
 function fakeBinding(fail?: Error & { code?: string }) {
   const calls: unknown[] = []
@@ -27,7 +27,7 @@ describe('createMailer', () => {
 
   it('sends through the binding from the configured sender otherwise', async () => {
     const { binding, calls } = fakeBinding()
-    await createMailer(env(binding, 'cloudflare')).send({ to: 'ann@example.test', subject: 'Hi', text: 'Hello' })
+    await createMailer(env(binding, 'cloudflare')).send({ kind: 'code', to: 'ann@example.test', subject: 'Hi', text: 'Hello' })
     expect(calls).toEqual([
       { from: { email: 'santa@santa.example.test', name: 'Secret Santa' }, to: 'ann@example.test', subject: 'Hi', text: 'Hello', html: undefined },
     ])
@@ -36,7 +36,7 @@ describe('createMailer', () => {
   it('keeps Email Sending error codes', async () => {
     const err = Object.assign(new Error('suppressed'), { code: 'E_RECIPIENT_SUPPRESSED' })
     const mailer = createMailer(env(fakeBinding(err).binding, 'cloudflare'))
-    await expect(mailer.send({ to: 'x@example.test', subject: 's', text: 't' })).rejects.toThrow('(E_RECIPIENT_SUPPRESSED)')
+    await expect(mailer.send({ kind: 'code', to: 'x@example.test', subject: 's', text: 't' })).rejects.toThrow('(E_RECIPIENT_SUPPRESSED)')
   })
 })
 
@@ -44,6 +44,7 @@ describe('per-email sender', () => {
   it('sends from <localPart>@<sending domain> when an email has its own sender', async () => {
     const { binding, calls } = fakeBinding()
     await createMailer(env(binding, 'cloudflare')).send({
+      kind: 'invite',
       to: 'ann@example.test',
       subject: 'Hi',
       text: 'Hello',
@@ -79,5 +80,25 @@ describe('email templates', () => {
     expect(email.html).toContain('123456')
     expect(email.html).not.toContain('href')
     expect(email.text).not.toContain('http')
+  })
+})
+
+describe('sendAfterResponse', () => {
+  it('sends after the response, and logs a failure by kind, never with the code', async () => {
+    const pending: Promise<unknown>[] = []
+    const failing = { send: async () => Promise.reject(new Error('Email Sending failed (E_RATE_LIMIT_EXCEEDED)')) }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await sendAfterResponse(failing, { waitUntil: (p) => pending.push(p) }).send(emails.code('ann@example.test', '493817'))
+      expect(pending).toHaveLength(1)
+      await Promise.all(pending)
+      expect(errors).toHaveBeenCalledOnce()
+      const logged = JSON.stringify(errors.mock.calls[0], (_, v) => (v instanceof Error ? v.message : v))
+      expect(logged).toContain('code')
+      expect(logged).not.toContain('493817')
+      expect(logged).not.toContain('ann@example.test')
+    } finally {
+      errors.mockRestore()
+    }
   })
 })

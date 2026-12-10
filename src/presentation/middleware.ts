@@ -3,7 +3,7 @@ import { createMiddleware } from 'hono/factory'
 import { isPlatformRole, type Actor, type PlatformRole, type UserId } from '../domain/types'
 import { createAuth, type SignUpPolicy } from '../infrastructure/auth/create-auth'
 import { getDb, type Db } from '../infrastructure/data/client'
-import type { Mailer } from '../infrastructure/email'
+import { sendAfterResponse, type Mailer } from '../infrastructure/email'
 import type { AppEnv } from './app-env'
 
 /** Supplied by the composition root (src/index.ts), so this layer never imports features. */
@@ -30,15 +30,6 @@ export const services = (factories: ServiceFactories) =>
     c.set('user', session?.user ?? null)
     await next()
   })
-
-/** Wraps a mailer so `send` returns at once and the email goes out after the response. */
-function sendAfterResponse(mailer: Mailer, ctx: Pick<ExecutionContext, 'waitUntil'>): Mailer {
-  return {
-    async send(email) {
-      ctx.waitUntil(mailer.send(email).catch((err) => console.error('Email failed', email.subject, err)))
-    },
-  }
-}
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   if (!c.var.user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
