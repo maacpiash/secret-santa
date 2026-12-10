@@ -13,9 +13,13 @@ export function audit(c: Context<AppEnv>, event: AuditEvent, fields: AuditFields
  * After someone drops out of a drawn party (application/drop-out.ts): logs what happened to the
  * draw. Never who took over or for whom: that would put a pairing in the logs.
  */
-export function auditDropOut(c: Context<AppEnv>, dropOut: { kind: 'none' | 'takeover' | 'cancel' | 'detach'; partyId: string }): void {
+export function auditDropOut(
+  c: Context<AppEnv>,
+  dropOut: { kind: 'none' | 'takeover' | 'repair' | 'cancel' | 'detach'; partyId: string; reason?: string },
+): void {
   if (dropOut.kind === 'takeover') audit(c, 'draw.santa_took_over', { partyId: dropOut.partyId })
-  if (dropOut.kind === 'cancel') audit(c, 'draw.cancelled', { partyId: dropOut.partyId, reason: 'too_few_left' })
+  if (dropOut.kind === 'repair') audit(c, 'draw.loop_repaired', { partyId: dropOut.partyId })
+  if (dropOut.kind === 'cancel') audit(c, 'draw.cancelled', { partyId: dropOut.partyId, reason: dropOut.reason })
 }
 
 /** For refusals: also the caller's IP, to trace abuse. */

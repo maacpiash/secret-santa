@@ -139,9 +139,16 @@ export const emails = {
     }
   },
 
-  /** Someone left after the draw and only 2 would be left in it, so the draw is off. */
-  drawCancelled: (to: string, p: { partyName: string; url: string; from?: Email['from'] }): Email => {
-    const intro = `Someone has left "${p.partyName}", and only 2 people would be left in the draw: too few to keep it a secret. So the draw is cancelled.`
+  /**
+   * Someone left after the draw and it couldn't carry on: only 2 would be left, or it couldn't be
+   * fixed without starting over (exclusions; guests aren't told those exist).
+   */
+  drawCancelled: (to: string, p: { partyName: string; url: string; reason: 'too_few_left' | 'no_repair'; from?: Email['from'] }): Email => {
+    const why =
+      p.reason === 'too_few_left'
+        ? 'only 2 people would be left in the draw: too few to keep it a secret'
+        : "the draw couldn't be fixed without starting over"
+    const intro = `Someone has left "${p.partyName}", and ${why}. So the draw is cancelled.`
     const outro = 'The hosts can add people and draw names again. Until then, nobody is buying for anyone.'
     return {
       kind: 'draw-cancelled',

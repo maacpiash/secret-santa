@@ -1,6 +1,6 @@
-// Who the logged-in user is buying for, after the draw. The ONLY read of `assignments` in the
-// app, and it reads one row: the one where giver_id is the current user. No screen lists
-// pairings, not even for owners or the platform owner (AGENTS.md hard rule 2).
+// Who the logged-in user is buying for, after the draw. The only place that shows a pairing, and
+// it reads one row: the one where giver_id is the current user. No screen lists pairings, not even
+// for owners or the platform owner (AGENTS.md hard rule 2).
 import { and, eq } from 'drizzle-orm'
 import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
 import type { Actor, IsoDate, PartyId, Result } from '../../domain/types'

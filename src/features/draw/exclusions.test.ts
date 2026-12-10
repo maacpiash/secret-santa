@@ -1,12 +1,13 @@
-// Who can't draw whom: hosts manage the pairs while the party is open; the draw and the database
-// keep them.
+// Who can't draw whom: hosts manage the pairs while the party is open; the draw, the database and
+// drop-outs after the draw all keep them.
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { addMember, captureMailer, createPartyOf, isOneLoop, pairingsOf, setPartyStatus, testDb } from '../../../tests/fixtures'
+import { addMember, captureMailer, createPartyOf, emailOf, isOneLoop, pairingsOf, setPartyStatus, testDb } from '../../../tests/fixtures'
 import { notExcluded } from '../../domain/gift-loop'
-import type { Actor, PartyId } from '../../domain/types'
+import type { Actor, PartyId, UserId } from '../../domain/types'
 import { hasDbErrorCode } from '../../infrastructure/data/errors'
 import { assignments, exclusions, parties } from '../../infrastructure/data/schema'
+import { leaveParty } from '../membership/leave-party'
 import { addExclusion } from './add-exclusion'
 import { listExclusions } from './list-exclusions'
 import { lockParty } from './lock-party'
@@ -103,5 +104,61 @@ describe('the draw with exclusions', () => {
     await expect(
       db.insert(assignments).values({ partyId, giverId: guests[1].id, recipientId: guests[0].id, createdAt: new Date() }),
     ).rejects.toSatisfy((err) => hasDbErrorCode(err, 'invalid_assignment'))
+  })
+})
+
+describe('dropping out with exclusions', () => {
+  /**
+   * A drawn party of `size` where the person buying for the leaver is excluded from the leaver's
+   * recipient. In real life that's a couple the draw put either side of the leaver; here the pair
+   * is added after the draw, reopening the party for a moment (the trigger only allows it while open).
+   */
+  async function conflictAfterDraw(size: number) {
+    const party = await createPartyOf(db, size)
+    await draw(party.owner, party.partyId)
+    const pairs = await pairingsOf(db, party.partyId)
+    const leaver = party.guests[0].id
+    const santa = [...pairs].find(([, r]) => r === leaver)![0]
+    const recipient = pairs.get(leaver)!
+    await setPartyStatus(db, party.partyId, 'open')
+    await addExclusion({ db }, party.owner, { partyId: party.partyId, a: santa, b: recipient })
+    await setPartyStatus(db, party.partyId, 'drawn')
+    return { ...party, pairs, leaver, santa }
+  }
+
+  it('repairs the loop, moving one person, when the takeover pair is excluded', async () => {
+    const { partyId, everyone, guests, pairs: before, leaver, santa } = await conflictAfterDraw(6)
+    const { sent, mailer } = captureMailer()
+    const result = await leaveParty({ db, mailer, baseUrl: BASE }, guests[0], partyId)
+    expect(result.ok && result.value.dropOut.kind).toBe('repair')
+
+    const left = everyone.map((p) => p.id).filter((id) => id !== leaver)
+    const after = await pairingsOf(db, partyId)
+    expect(isOneLoop(after, left)).toBe(true)
+    const allowed = notExcluded(await pairsIn(partyId))
+    for (const [g, r] of after) expect(allowed(g, r)).toBe(true)
+    // Exactly three people have a new recipient, and only they are emailed.
+    const changed = left.filter((id) => before.get(id) !== after.get(id))
+    expect(changed).toHaveLength(3)
+    expect(changed).toContain(santa)
+    expect(sent.map((e) => e.to).sort()).toEqual(changed.map((id) => emailOf({ id: id as UserId, role: 'user' })).sort())
+    expect(sent.every((e) => e.kind === 'recipient-changed')).toBe(true)
+  })
+
+  it('cancels the draw when no single move can keep the exclusions', async () => {
+    // 4 people, one leaves: 3 left in a loop, and the only possible loops all break an exclusion.
+    const { partyId, owner, everyone, guests, santa } = await conflictAfterDraw(4)
+    const others = everyone.map((p) => p.id).filter((id) => id !== guests[0].id && id !== santa)
+    await setPartyStatus(db, partyId, 'open')
+    for (const other of others) await addExclusion({ db }, owner, { partyId, a: santa, b: other })
+    await setPartyStatus(db, partyId, 'drawn')
+
+    const { sent, mailer } = captureMailer()
+    const result = await leaveParty({ db, mailer, baseUrl: BASE }, guests[0], partyId)
+    expect(result.ok && result.value.dropOut).toMatchObject({ kind: 'cancel', reason: 'no_repair' })
+    expect((await pairingsOf(db, partyId)).size).toBe(0)
+    expect((await db.select().from(parties).where(eq(parties.id, partyId)).get())?.status).toBe('open')
+    expect(sent.every((e) => e.kind === 'draw-cancelled' && e.text.includes("couldn't be fixed"))).toBe(true)
+    expect(sent).toHaveLength(3)
   })
 })

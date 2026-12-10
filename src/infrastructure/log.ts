@@ -39,6 +39,7 @@ export type AuditEvent =
   | 'party.unlocked'
   | 'party.drawn'
   | 'draw.santa_took_over'
+  | 'draw.loop_repaired'
   | 'draw.cancelled'
   | 'exclusion.added'
   | 'exclusion.removed'
