@@ -1,12 +1,13 @@
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { addMember, createTestParty, createUser, inviteByEmail, setPartyStatus, testDb } from '../../../tests/fixtures'
+import { addMember, captureMailer, createTestParty, createUser, emailOf, inviteByEmail, setPartyStatus, testDb } from '../../../tests/fixtures'
 import type { PartyId, UserId } from '../../domain/types'
 import { account, session, user } from '../../infrastructure/data/auth-schema'
 import { assignments, invites, parties, partyMembers } from '../../infrastructure/data/schema'
 import { deleteAccount, previewDeleteAccount } from './delete-account'
 
 const db = testDb()
+const deps = () => ({ db, mailer: captureMailer().mailer, baseUrl: 'http://localhost:8787' })
 const partyExists = async (id: PartyId) => !!(await db.select().from(parties).where(eq(parties.id, id)).get())
 const membersOf = async (id: PartyId) =>
   (await db.select({ userId: partyMembers.userId }).from(partyMembers).where(eq(partyMembers.partyId, id)).all()).map((m) => m.userId)
@@ -17,7 +18,7 @@ describe('deleteAccount', () => {
     const guest = await addMember(db, partyId)
     await inviteByEmail(db, owner, partyId, 'pending@example.com')
 
-    expect(await deleteAccount({ db }, owner)).toEqual({ ok: true, value: undefined })
+    expect(await deleteAccount(deps(), owner)).toEqual({ ok: true, value: { dropOuts: [] } })
     expect(await partyExists(partyId)).toBe(false)
     expect(await db.select().from(invites).where(eq(invites.partyId, partyId)).all()).toEqual([])
     // The guest's account is untouched.
@@ -27,7 +28,7 @@ describe('deleteAccount', () => {
   it("removes a guest from other people's parties, which carry on", async () => {
     const { owner, partyId } = await createTestParty(db)
     const me = await addMember(db, partyId)
-    await deleteAccount({ db }, me)
+    await deleteAccount(deps(), me)
     expect(await partyExists(partyId)).toBe(true)
     expect(await membersOf(partyId)).toEqual([owner.id])
   })
@@ -39,7 +40,7 @@ describe('deleteAccount', () => {
     await db.update(partyMembers).set({ approvedBy: me.id }).where(eq(partyMembers.userId, guest.id))
     await inviteByEmail(db, me, partyId, 'friend@example.com')
 
-    await deleteAccount({ db }, me)
+    await deleteAccount(deps(), me)
     expect(await partyExists(partyId)).toBe(true)
     expect((await membersOf(partyId)).sort()).toEqual([owner.id, guest.id].sort())
     const invite = await db.select().from(invites).where(eq(invites.partyId, partyId)).get()
@@ -54,11 +55,11 @@ describe('deleteAccount', () => {
     await db.update(partyMembers).set({ status: 'removed', role: 'guest' }).where(eq(partyMembers.userId, owner.id))
     expect((await previewDeleteAccount({ db }, me)).partiesDeleted.map((p) => p.id)).toEqual([partyId])
 
-    await deleteAccount({ db }, me)
+    await deleteAccount(deps(), me)
     expect(await partyExists(partyId)).toBe(false)
   })
 
-  it('removes the assignments to and from the account in a drawn party', async () => {
+  it('in a drawn party, hands their recipient to whoever was buying for them, and emails that Santa', async () => {
     const { owner, partyId } = await createTestParty(db)
     const [me, a, b] = [await addMember(db, partyId), await addMember(db, partyId), await addMember(db, partyId)]
     await setPartyStatus(db, partyId, 'locked')
@@ -68,9 +69,29 @@ describe('deleteAccount', () => {
     }
     await db.update(parties).set({ status: 'drawn', drawnBy: owner.id }).where(eq(parties.id, partyId))
 
-    await deleteAccount({ db }, me)
+    const { sent, mailer } = captureMailer()
+    const result = await deleteAccount({ db, mailer, baseUrl: 'http://localhost:8787' }, me)
+    expect(result.ok && result.value.dropOuts.map((d) => d.kind)).toEqual(['takeover'])
     const left = await db.select().from(assignments).where(eq(assignments.partyId, partyId)).all()
-    expect(left.map((r) => `${r.giverId}→${r.recipientId}`).sort()).toEqual([`${a.id}→${b.id}`, `${b.id}→${owner.id}`].sort())
+    expect(left.map((r) => `${r.giverId}→${r.recipientId}`).sort()).toEqual([`${owner.id}→${a.id}`, `${a.id}→${b.id}`, `${b.id}→${owner.id}`].sort())
+    expect(sent.map((e) => [e.kind, e.to])).toEqual([['recipient-changed', emailOf(owner)]])
+  })
+
+  it('in a drawn party of 3, cancels the draw and reopens the party', async () => {
+    const { owner, partyId } = await createTestParty(db)
+    const [me, a] = [await addMember(db, partyId), await addMember(db, partyId)]
+    await setPartyStatus(db, partyId, 'locked')
+    const pairs: [UserId, UserId][] = [[owner.id, me.id], [me.id, a.id], [a.id, owner.id]]
+    for (const [giverId, recipientId] of pairs) {
+      await db.insert(assignments).values({ partyId, giverId, recipientId, createdAt: new Date() })
+    }
+    await db.update(parties).set({ status: 'drawn', drawnBy: owner.id }).where(eq(parties.id, partyId))
+
+    const { sent, mailer } = captureMailer()
+    await deleteAccount({ db, mailer, baseUrl: 'http://localhost:8787' }, me)
+    expect(await db.select().from(assignments).where(eq(assignments.partyId, partyId)).all()).toEqual([])
+    expect((await db.select().from(parties).where(eq(parties.id, partyId)).get())?.status).toBe('open')
+    expect(sent.map((e) => [e.kind, e.to]).sort()).toEqual([['draw-cancelled', emailOf(a)], ['draw-cancelled', emailOf(owner)]].sort())
   })
 
   it('deletes the user, their sessions and linked accounts, and invites they accepted', async () => {
@@ -82,7 +103,7 @@ describe('deleteAccount', () => {
     await inviteByEmail(db, owner, partyId, `${me.id}@example.test`)
     await db.update(invites).set({ acceptedAt: now, acceptedBy: me.id }).where(eq(invites.partyId, partyId))
 
-    await deleteAccount({ db }, me)
+    await deleteAccount(deps(), me)
     expect(await db.select().from(user).where(eq(user.id, me.id)).get()).toBeUndefined()
     expect(await db.select().from(session).where(eq(session.userId, me.id)).all()).toEqual([])
     expect(await db.select().from(account).where(eq(account.userId, me.id)).all()).toEqual([])
@@ -91,7 +112,7 @@ describe('deleteAccount', () => {
 
   it("doesn't delete the platform owner", async () => {
     const admin = { ...(await createUser(db, 'user')), role: 'admin' as const }
-    expect(await deleteAccount({ db }, admin)).toEqual({ ok: false, error: 'platform_owner' })
+    expect(await deleteAccount(deps(), admin)).toEqual({ ok: false, error: 'platform_owner' })
     expect(await db.select().from(user).where(eq(user.id, admin.id)).get()).toBeDefined()
   })
 })

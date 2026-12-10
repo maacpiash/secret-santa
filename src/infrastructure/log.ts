@@ -38,6 +38,8 @@ export type AuditEvent =
   | 'party.locked'
   | 'party.unlocked'
   | 'party.drawn'
+  | 'draw.santa_took_over'
+  | 'draw.cancelled'
 
 export type AuditFields = Record<string, string | number | boolean | null | undefined>
 

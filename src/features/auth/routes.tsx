@@ -3,7 +3,7 @@ import { GOOGLE_EMAIL_HAS_ACCOUNT, normalizeEmail } from '../../infrastructure/a
 import { TURNSTILE_FIELD, verifyTurnstile } from '../../infrastructure/security/turnstile'
 import type { AppEnv } from '../../presentation/app-env'
 import { bindCodeToBrowser, clearCodeBinding, getCodeBinding, getJoinContext } from '../../presentation/cookies'
-import { addressHash, audit, auditRefusal } from '../../presentation/audit'
+import { addressHash, audit, auditDropOut, auditRefusal } from '../../presentation/audit'
 import { formString, forwardCookies, looksLikeEmail, safeNext } from '../../presentation/http'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { limitLoginsByIp, underLimit } from '../../presentation/rate-limit'
@@ -245,9 +245,10 @@ authRoutes.post('/account/delete', requireUser, async (c) => {
   if (formString((await c.req.parseBody()).confirm) !== 'DELETE') return again('Type DELETE, in capitals, to confirm.', 400)
   if (!(await hasRecentLogin(c))) return again('For safety, this needs a recent login. Log out, log back in, then try again.', 403)
 
-  const result = await deleteAccount({ db: c.var.db }, actor)
+  const result = await deleteAccount({ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL }, actor)
   if (!result.ok) return PLATFORM_OWNER_KEPT(c)
   audit(c, 'account.deleted')
+  for (const dropOut of result.value.dropOuts) auditDropOut(c, dropOut)
 
   // The session row went with the user; this clears the cookie.
   const res = await c.var.auth.api.signOut({ headers: c.req.raw.headers, asResponse: true }).catch(() => null)

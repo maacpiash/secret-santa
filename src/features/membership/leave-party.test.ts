@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { addMember, createPartyWithShareLink, createTestParty, createUser, getMember, setPartyStatus, testDb } from '../../../tests/fixtures'
+import { addMember, captureMailer, createPartyWithShareLink, createTestParty, createUser, getMember, setPartyStatus, testDb } from '../../../tests/fixtures'
 import { joinViaLink } from './join-via-link'
 import { leaveParty } from './leave-party'
 import { previewLeave } from './preview-leave'
+import type { Db } from '../../infrastructure/data/client'
+
+const deps = (db: Db) => ({ db, mailer: captureMailer().mailer, baseUrl: 'http://localhost:8787' })
 
 describe('leaveParty', () => {
   const db = testDb()
@@ -13,7 +16,7 @@ describe('leaveParty', () => {
     const pending = await addMember(db, partyId, { status: 'pending' })
 
     for (const m of [guest, pending]) {
-      expect(await leaveParty({ db }, m, partyId)).toEqual({ ok: true, value: null })
+      expect(await leaveParty(deps(db), m, partyId)).toEqual({ ok: true, value: { dropOut: { kind: 'none', partyId } } })
       expect(await getMember(db, partyId, m.id)).toMatchObject({ status: 'removed', removedAt: expect.any(Date) })
     }
   })
@@ -22,10 +25,10 @@ describe('leaveParty', () => {
     const { owner, partyId } = await createTestParty(db)
     const coHost = await addMember(db, partyId, { role: 'owner' })
 
-    expect(await leaveParty({ db }, coHost, partyId)).toEqual({ ok: true, value: null })
+    expect(await leaveParty(deps(db), coHost, partyId)).toEqual({ ok: true, value: { dropOut: { kind: 'none', partyId } } })
     expect(await getMember(db, partyId, coHost.id)).toMatchObject({ role: 'guest', status: 'removed' })
 
-    expect(await leaveParty({ db }, owner, partyId)).toEqual({ ok: false, error: 'last_owner' })
+    expect(await leaveParty(deps(db), owner, partyId)).toEqual({ ok: false, error: 'last_owner' })
     expect(await getMember(db, partyId, owner.id)).toMatchObject({ role: 'owner', status: 'approved' })
   })
 
@@ -33,7 +36,7 @@ describe('leaveParty', () => {
     const { partyId } = await createTestParty(db)
     const guest = await addMember(db, partyId)
     await setPartyStatus(db, partyId, 'locked')
-    expect(await leaveParty({ db }, guest, partyId)).toEqual({ ok: false, error: 'party_not_open' })
+    expect(await leaveParty(deps(db), guest, partyId)).toEqual({ ok: false, error: 'party_not_open' })
     expect((await getMember(db, partyId, guest.id))?.status).toBe('approved')
   })
 
@@ -41,16 +44,16 @@ describe('leaveParty', () => {
     const { partyId } = await createTestParty(db)
     const stranger = await createUser(db)
     const guest = await addMember(db, partyId)
-    await leaveParty({ db }, guest, partyId)
-    expect(await leaveParty({ db }, stranger, partyId)).toEqual({ ok: false, error: 'party_not_found' })
-    expect(await leaveParty({ db }, guest, partyId)).toEqual({ ok: false, error: 'party_not_found' })
+    await leaveParty(deps(db), guest, partyId)
+    expect(await leaveParty(deps(db), stranger, partyId)).toEqual({ ok: false, error: 'party_not_found' })
+    expect(await leaveParty(deps(db), guest, partyId)).toEqual({ ok: false, error: 'party_not_found' })
   })
 
   it("leaving is like being removed: the share link doesn't bring you back", async () => {
     const { partyId, token } = await createPartyWithShareLink(db)
     const friend = await createUser(db)
     await joinViaLink({ db }, friend, token)
-    await leaveParty({ db }, friend, partyId)
+    await leaveParty(deps(db), friend, partyId)
     expect(await joinViaLink({ db }, friend, token)).toEqual({ ok: false, error: 'removed' })
   })
 })

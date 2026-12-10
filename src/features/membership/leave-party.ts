@@ -1,43 +1,50 @@
-// Members leave a party themselves while it's open: pending members withdraw their request,
-// guests leave, and owners step down and leave in the same statement. The `last_owner` trigger
-// stops the last owner leaving. After the lock, leaving would change the draw, so a host must
-// unlock first (and after the draw it's a manual fix: see product-rules.md).
-import { and, eq, exists, inArray } from 'drizzle-orm'
+// Members leave a party themselves: pending members withdraw their request, guests leave, and
+// owners step down and leave in the same statement (the `last_owner` trigger stops the last owner
+// leaving). While locked, leaving would change the draw, so a host must unlock first. After the
+// draw, the Santa takes over their recipient, or the draw is cancelled if too few would be left
+// (application/drop-out.ts).
+import { and, eq, inArray } from 'drizzle-orm'
+import { DROP_OUT_ATTEMPTS, dropOutStatements, isStaleDropOut, notifyDropOut, planDropOut, runBatch, type DropOutDeps, type DropOutPlan } from '../../application/drop-out'
 import type { Actor, PartyId, Result } from '../../domain/types'
-import type { Db } from '../../infrastructure/data/client'
 import { hasDbErrorCode } from '../../infrastructure/data/errors'
 import { partyMembers } from '../../infrastructure/data/schema'
-import { findMember, partyIsOpen } from './find-member'
+import { findMember } from './find-member'
 
 export type LeavePartyError = 'party_not_found' | 'party_not_open' | 'last_owner'
 
+/** `dropOut`: what happened to the draw (already emailed about), for the audit log. */
 export async function leaveParty(
-  { db, now = () => new Date() }: { db: Db; now?: () => Date },
+  { db, mailer, baseUrl, now = () => new Date() }: DropOutDeps,
   actor: Actor,
   partyId: PartyId,
-): Promise<Result<null, LeavePartyError>> {
-  let updated: unknown[]
-  try {
-    updated = await db
-      .update(partyMembers)
-      // role → guest: owners must be approved (CHECK), so an owner leaving steps down too.
-      .set({ status: 'removed', role: 'guest', removedAt: now() })
-      .where(
-        and(
-          eq(partyMembers.partyId, partyId),
-          eq(partyMembers.userId, actor.id),
-          inArray(partyMembers.status, ['pending', 'approved']),
-          exists(partyIsOpen(db, partyId)),
-        ),
-      )
-      .returning({ userId: partyMembers.userId })
-  } catch (err) {
-    if (hasDbErrorCode(err, 'last_owner')) return { ok: false, error: 'last_owner' }
-    throw err
-  }
-  if (updated.length > 0) return { ok: true, value: null }
+): Promise<Result<{ dropOut: DropOutPlan }, LeavePartyError>> {
+  for (let attempt = 0; attempt < DROP_OUT_ATTEMPTS; attempt++) {
+    const member = await findMember(db, partyId, actor.id)
+    if (!member || member.status === 'removed') return { ok: false, error: 'party_not_found' }
+    if (member.partyStatus === 'locked') return { ok: false, error: 'party_not_open' }
 
-  const member = await findMember(db, partyId, actor.id)
-  if (!member || member.status === 'removed') return { ok: false, error: 'party_not_found' }
+    const at = now()
+    const plan = await planDropOut(db, partyId, actor.id)
+    const { before, after } = dropOutStatements(db, plan, at)
+    try {
+      await runBatch(db, [
+        ...before,
+        // role → guest: owners must be approved (CHECK), so an owner leaving steps down too.
+        // No status guard here: the triggers refuse it while locked, or while they still have
+        // assignments in a drawn party (a stale plan), and the whole batch is undone.
+        db
+          .update(partyMembers)
+          .set({ status: 'removed', role: 'guest', removedAt: at })
+          .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, actor.id), inArray(partyMembers.status, ['pending', 'approved']))),
+        ...after,
+      ])
+      await notifyDropOut({ db, mailer, baseUrl }, plan)
+      return { ok: true, value: { dropOut: plan } }
+    } catch (err) {
+      if (hasDbErrorCode(err, 'last_owner')) return { ok: false, error: 'last_owner' }
+      if (!isStaleDropOut(err)) throw err
+      // Locked in the meantime, or someone else dropped out first: look again.
+    }
+  }
   return { ok: false, error: 'party_not_open' }
 }

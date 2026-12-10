@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import type { PartyId, UserId } from '../../domain/types'
 import type { AppEnv } from '../../presentation/app-env'
 import { clearJoinContext, setJoinContext } from '../../presentation/cookies'
-import { audit } from '../../presentation/audit'
+import { audit, auditDropOut } from '../../presentation/audit'
 import type { AuditEvent, AuditFields } from '../../infrastructure/log'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { MessagePage } from '../../presentation/views/message-page'
@@ -14,7 +14,8 @@ import { setCoHost } from './set-co-host'
 import { setParticipates } from './set-participates'
 import { leaveParty, type LeavePartyError } from './leave-party'
 import { previewLeave } from './preview-leave'
-import { JoinPage, LeavePage } from './views'
+import { previewRemove } from './preview-remove'
+import { JoinPage, LeavePage, RemoveMemberPage } from './views'
 
 type Ctx = Context<AppEnv>
 
@@ -112,9 +113,23 @@ membershipRoutes.post('/parties/:id/members/:userId/approve', async (c) =>
   respond(c, target(c), await approveMember({ db: c.var.db }, currentActor(c), target(c)), ['member.approved']),
 )
 
-membershipRoutes.post('/parties/:id/members/:userId/remove', async (c) =>
-  respond(c, target(c), await removeMember({ db: c.var.db }, currentActor(c), target(c)), ['member.removed']),
-)
+// Emails go out when a removal changes the draw (the Santa takes over, or it's cancelled).
+const dropOutDeps = (c: Ctx) => ({ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL })
+
+// After the draw, removing someone changes it, so the party page links here to confirm first.
+membershipRoutes.get('/parties/:id/members/:userId/remove', async (c) => {
+  const input = target(c)
+  const result = await previewRemove({ db: c.var.db }, currentActor(c), input)
+  if (!result.ok) return respond(c, input, result, ['member.removed'])
+  if (result.value.partyStatus !== 'drawn') return c.redirect(`/parties/${input.partyId}`) // a plain button before the draw
+  return c.html(<RemoveMemberPage partyId={input.partyId} userId={input.userId} partyName={result.value.partyName} memberName={result.value.memberName} />)
+})
+
+membershipRoutes.post('/parties/:id/members/:userId/remove', async (c) => {
+  const result = await removeMember(dropOutDeps(c), currentActor(c), target(c))
+  if (result.ok) auditDropOut(c, result.value.dropOut)
+  return respond(c, target(c), result, ['member.removed'])
+})
 
 membershipRoutes.post('/parties/:id/members/:userId/co-host', async (c) => {
   const coHost = await flag(c, 'coHost')
@@ -153,15 +168,18 @@ membershipRoutes.get('/parties/:id/leave', async (c) => {
   const partyId = c.req.param('id') as PartyId
   const result = await previewLeave({ db: c.var.db }, currentActor(c), partyId)
   if (!result.ok) return leaveError(c, result.error, partyId)
-  if (result.value.partyStatus !== 'open') return leaveError(c, 'party_not_open', partyId)
-  const { name, role, status } = result.value
-  return c.html(<LeavePage partyId={partyId} name={name} isOwner={role === 'owner'} isPending={status === 'pending'} />)
+  if (result.value.partyStatus === 'locked') return leaveError(c, 'party_not_open', partyId)
+  const { name, role, status, partyStatus } = result.value
+  return c.html(
+    <LeavePage partyId={partyId} name={name} isOwner={role === 'owner'} isPending={status === 'pending'} isDrawn={partyStatus === 'drawn'} />,
+  )
 })
 
 membershipRoutes.post('/parties/:id/leave', async (c) => {
   const partyId = c.req.param('id') as PartyId
-  const result = await leaveParty({ db: c.var.db }, currentActor(c), partyId)
+  const result = await leaveParty(dropOutDeps(c), currentActor(c), partyId)
   if (!result.ok) return leaveError(c, result.error, partyId)
   audit(c, 'member.left', { partyId })
+  auditDropOut(c, result.value.dropOut)
   return c.redirect('/', 303)
 })

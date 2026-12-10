@@ -7,7 +7,7 @@ import { cloudflareMailer } from './cloudflare'
  * `kind` is what logs show: never log the subject, the body or the recipient (a code's subject holds the code).
  */
 export type Email = {
-  kind: 'code' | 'magic-link' | 'invite' | 'draw'
+  kind: 'code' | 'magic-link' | 'invite' | 'draw' | 'recipient-changed' | 'draw-cancelled'
   to: string
   subject: string
   text: string
@@ -122,6 +122,34 @@ export const emails = {
       subject: `Names are drawn for ${p.partyName}`,
       text: `${intro}\n\nLog in to see who you're buying for:\n\n${p.url}\n\n${outro}`,
       html: toHtml([intro, { link: p.url, label: "See who you're buying for" }, outro]),
+    }
+  },
+
+  /** Someone left after the draw and this Santa takes over their recipient. A link only, like drawDone. */
+  recipientChanged: (to: string, p: { partyName: string; url: string; from?: Email['from'] }): Email => {
+    const intro = `Someone has left "${p.partyName}", so you have a new person to buy for.`
+    const outro = "We don't put the name in emails, so nobody who sees this one can find out."
+    return {
+      kind: 'recipient-changed',
+      to,
+      from: p.from,
+      subject: `You have a new Secret Santa recipient in ${p.partyName}`,
+      text: `${intro}\n\nLog in to see who:\n\n${p.url}\n\n${outro}`,
+      html: toHtml([intro, { link: p.url, label: "See who you're buying for" }, outro]),
+    }
+  },
+
+  /** Someone left after the draw and only 2 would be left in it, so the draw is off. */
+  drawCancelled: (to: string, p: { partyName: string; url: string; from?: Email['from'] }): Email => {
+    const intro = `Someone has left "${p.partyName}", and only 2 people would be left in the draw: too few to keep it a secret. So the draw is cancelled.`
+    const outro = 'The hosts can add people and draw names again. Until then, nobody is buying for anyone.'
+    return {
+      kind: 'draw-cancelled',
+      to,
+      from: p.from,
+      subject: `The draw for ${p.partyName} is cancelled`,
+      text: `${intro}\n\n${outro}\n\n${p.url}`,
+      html: toHtml([intro, outro, { link: p.url, label: 'Open the party' }]),
     }
   },
 

@@ -9,6 +9,15 @@ export function audit(c: Context<AppEnv>, event: AuditEvent, fields: AuditFields
   logEvent(event, { userId: c.var.user?.id ?? null, ...fields })
 }
 
+/**
+ * After someone drops out of a drawn party (application/drop-out.ts): logs what happened to the
+ * draw. Never who took over or for whom: that would put a pairing in the logs.
+ */
+export function auditDropOut(c: Context<AppEnv>, dropOut: { kind: 'none' | 'takeover' | 'cancel' | 'detach'; partyId: string }): void {
+  if (dropOut.kind === 'takeover') audit(c, 'draw.santa_took_over', { partyId: dropOut.partyId })
+  if (dropOut.kind === 'cancel') audit(c, 'draw.cancelled', { partyId: dropOut.partyId, reason: 'too_few_left' })
+}
+
 /** For refusals: also the caller's IP, to trace abuse. */
 export function auditRefusal(c: Context<AppEnv>, event: AuditEvent, fields: AuditFields = {}): void {
   audit(c, event, { ip: c.req.header('cf-connecting-ip') ?? null, ...fields })

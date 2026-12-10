@@ -200,7 +200,7 @@ function DeleteAccountControl(props: { preview: DeleteAccountPreview }) {
 const STATUS_NOTES = {
   open: '',
   locked: ' (locked: you\'ll be left out of the draw)',
-  drawn: ' (already drawn: your Secret Santa will have nobody to give to)',
+  drawn: ' (already drawn: whoever was buying for you takes over your recipient, or the draw is cancelled if only 2 would be left)',
 } as const
 
 function DeleteAccountDetails(props: { preview: DeleteAccountPreview }) {

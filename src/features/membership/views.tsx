@@ -32,7 +32,11 @@ export function JoinPage(props: { partyName: string; token: string; userName: st
   )
 }
 
-export function LeavePage(props: { partyId: string; name: string; isOwner: boolean; isPending: boolean }) {
+/** After the draw, what leaving or removing someone does to it (application/drop-out.ts). */
+export const AFTER_DRAW_NOTE =
+  "Names have been drawn: whoever was buying for them will buy for their recipient instead, and gets an email. If that would leave only 2 people in the draw, the draw is cancelled and the party reopens."
+
+export function LeavePage(props: { partyId: string; name: string; isOwner: boolean; isPending: boolean; isDrawn: boolean }) {
   const back = `/parties/${props.partyId}`
   if (props.isPending) {
     return (
@@ -53,7 +57,14 @@ export function LeavePage(props: { partyId: string; name: string; isOwner: boole
   return (
     <Layout title={`Leave ${props.name}`}>
       <h1>Leave {props.name}?</h1>
-      <p>You won't be in the draw.{props.isOwner && " You'll stop being a host, too."}</p>
+      {props.isDrawn ? (
+        <p>
+          Names have been drawn: whoever was buying for you will buy for your recipient instead. If that would leave only 2 people in
+          the draw, the draw is cancelled.{props.isOwner && " You'll stop being a host, too."}
+        </p>
+      ) : (
+        <p>You won't be in the draw.{props.isOwner && " You'll stop being a host, too."}</p>
+      )}
       <p class="muted">To come back later, you'll need a host to add you again.</p>
       <form method="post" action={`${back}/leave`}>
         <button class="primary" type="submit">
@@ -62,6 +73,27 @@ export function LeavePage(props: { partyId: string; name: string; isOwner: boole
       </form>
       <p>
         <a href={back}>Stay in the party</a>
+      </p>
+    </Layout>
+  )
+}
+
+/** Removing someone after the draw changes it, so it's confirmed on a page first. */
+export function RemoveMemberPage(props: { partyId: string; userId: string; partyName: string; memberName: string }) {
+  const back = `/parties/${props.partyId}`
+  return (
+    <Layout title={`Remove ${props.memberName}`}>
+      <h1>
+        Remove {props.memberName} from {props.partyName}?
+      </h1>
+      <p>{AFTER_DRAW_NOTE}</p>
+      <form method="post" action={`${back}/members/${props.userId}/remove`}>
+        <button class="primary" type="submit">
+          Remove {props.memberName}
+        </button>
+      </form>
+      <p>
+        <a href={back}>Keep them in the party</a>
       </p>
     </Layout>
   )

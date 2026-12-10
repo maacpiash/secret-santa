@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { addMember, createTestParty, createUser, getMember, setPartyStatus, testDb } from '../../../tests/fixtures'
+import { addMember, captureMailer, createTestParty, createUser, getMember, setPartyStatus, testDb } from '../../../tests/fixtures'
 import type { UserId } from '../../domain/types'
 import { approveMember } from './approve-member'
 import { removeMember } from './remove-member'
 import { setCoHost } from './set-co-host'
 import { setParticipates } from './set-participates'
+import type { Db } from '../../infrastructure/data/client'
+
+const deps = (db: Db) => ({ db, mailer: captureMailer().mailer, baseUrl: 'http://localhost:8787' })
 
 const db = testDb()
 
@@ -51,10 +54,10 @@ describe('removeMember', () => {
     const pending = await addMember(db, partyId, { status: 'pending' })
 
     for (const m of [guest, pending]) {
-      expect(await removeMember({ db }, owner, { partyId, userId: m.id })).toEqual({ ok: true, value: null })
+      expect(await removeMember(deps(db), owner, { partyId, userId: m.id })).toEqual({ ok: true, value: { dropOut: { kind: 'none', partyId } } })
       expect(await getMember(db, partyId, m.id)).toMatchObject({ status: 'removed', removedAt: expect.any(Date) })
     }
-    expect(await removeMember({ db }, owner, { partyId, userId: guest.id })).toEqual({ ok: false, error: 'member_not_found' })
+    expect(await removeMember(deps(db), owner, { partyId, userId: guest.id })).toEqual({ ok: false, error: 'member_not_found' })
   })
 
   it("won't remove owners, or anyone once locked", async () => {
@@ -62,19 +65,19 @@ describe('removeMember', () => {
     const coHost = await addMember(db, partyId, { role: 'owner' })
     const guest = await addMember(db, partyId)
 
-    expect(await removeMember({ db }, owner, { partyId, userId: coHost.id })).toEqual({ ok: false, error: 'member_is_owner' })
-    expect(await removeMember({ db }, owner, { partyId, userId: owner.id })).toEqual({ ok: false, error: 'member_is_owner' })
+    expect(await removeMember(deps(db), owner, { partyId, userId: coHost.id })).toEqual({ ok: false, error: 'member_is_owner' })
+    expect(await removeMember(deps(db), owner, { partyId, userId: owner.id })).toEqual({ ok: false, error: 'member_is_owner' })
 
     await setPartyStatus(db, partyId, 'locked')
-    expect(await removeMember({ db }, owner, { partyId, userId: guest.id })).toEqual({ ok: false, error: 'party_not_open' })
+    expect(await removeMember(deps(db), owner, { partyId, userId: guest.id })).toEqual({ ok: false, error: 'party_not_open' })
   })
 
   it('is for owners only', async () => {
     const { owner, partyId } = await createTestParty(db)
     const guest = await addMember(db, partyId)
     const other = await addMember(db, partyId)
-    expect(await removeMember({ db }, guest, { partyId, userId: other.id })).toEqual({ ok: false, error: 'forbidden' })
-    expect(await removeMember({ db }, guest, { partyId, userId: owner.id })).toEqual({ ok: false, error: 'forbidden' })
+    expect(await removeMember(deps(db), guest, { partyId, userId: other.id })).toEqual({ ok: false, error: 'forbidden' })
+    expect(await removeMember(deps(db), guest, { partyId, userId: owner.id })).toEqual({ ok: false, error: 'forbidden' })
   })
 })
 

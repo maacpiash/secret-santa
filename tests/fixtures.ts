@@ -5,11 +5,13 @@ import { and, eq } from 'drizzle-orm'
 import type { Actor, MemberRole, MemberStatus, PartyId, PartyStatus, PlatformRole, UserId } from '../src/domain/types'
 import { user } from '../src/infrastructure/data/auth-schema'
 import { getDb, type Db } from '../src/infrastructure/data/client'
-import { parties, partyMembers } from '../src/infrastructure/data/schema'
+import { assignments, parties, partyMembers } from '../src/infrastructure/data/schema'
 import { createParty } from '../src/features/parties/create-party'
 import { toEmailName } from '../src/features/parties/party-details'
 import { rotateShareLink } from '../src/features/parties/rotate-share-link'
 import { sendInvites } from '../src/features/invites/send-invites'
+import { lockParty } from '../src/features/draw/lock-party'
+import { runDraw } from '../src/features/draw/run-draw'
 import type { Email, Mailer } from '../src/infrastructure/email'
 import { createAuth } from '../src/infrastructure/auth/create-auth'
 import { SITEVERIFY_URL } from '../src/infrastructure/security/turnstile'
@@ -64,6 +66,32 @@ export async function createPartyOf(db: Db, size: number, name = 'Office party')
   const guests: Actor[] = []
   for (let i = 1; i < size; i++) guests.push(await addMember(db, party.partyId, { name: `Guest ${i}` }))
   return { ...party, guests, everyone: [party.owner, ...guests] }
+}
+
+/** A drawn party of `size` people, through the real lock and draw. */
+export async function createDrawnPartyOf(db: Db, size: number, name = 'Office party') {
+  const party = await createPartyOf(db, size, name)
+  const locked = await lockParty({ db }, party.owner, party.partyId)
+  const drawn = await runDraw({ db, mailer: captureMailer().mailer, baseUrl: 'http://localhost:8787' }, party.owner, party.partyId)
+  if (!locked.ok || !drawn.ok) throw new Error('draw failed')
+  return party
+}
+
+/** Every pairing in a party, as a giver → recipient map. Tests only: the app never lists them. */
+export async function pairingsOf(db: Db, partyId: PartyId) {
+  const rows = await db.select().from(assignments).where(eq(assignments.partyId, partyId)).all()
+  return new Map(rows.map((r) => [r.giverId, r.recipientId]))
+}
+
+/** True when `pairs` is one gift loop through exactly `people`: everyone gives and receives once, nobody to themselves. */
+export function isOneLoop(pairs: Map<UserId, UserId>, people: UserId[]) {
+  if (pairs.size !== people.length || new Set(pairs.values()).size !== people.length) return false
+  if (!people.every((p) => pairs.has(p))) return false
+  let at = people[0]
+  for (let i = 0; i < people.length; i++) at = pairs.get(at)!
+  const seen = new Set<UserId>()
+  for (let i = 0, p = people[0]; i < people.length; i++, p = pairs.get(p)!) seen.add(p)
+  return at === people[0] && seen.size === people.length
 }
 
 /** A party with a known share-link token. */

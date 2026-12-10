@@ -187,13 +187,19 @@ export function PartyPage(props: { page: PartyPageData; newShareLink?: string })
             enabled={management.shareLinkEnabled}
             newLink={props.newShareLink}
           />
-          <PeopleSection partyId={party.id} open={party.status === 'open'} viewerId={viewer.userId} members={management.members} />
+          <PeopleSection partyId={party.id} status={party.status} viewerId={viewer.userId} members={management.members} />
           <DrawSection partyId={party.id} partyName={party.name} status={party.status} members={management.members} />
         </>
       )}
 
-      {party.status === 'open' && (
-        <LeaveControl partyId={party.id} partyName={party.name} isOwner={viewer.role === 'owner'} isPending={viewer.status === 'pending'} />
+      {party.status !== 'locked' && (
+        <LeaveControl
+          partyId={party.id}
+          partyName={party.name}
+          isOwner={viewer.role === 'owner'}
+          isPending={viewer.status === 'pending'}
+          isDrawn={party.status === 'drawn'}
+        />
       )}
     </Layout>
   )
@@ -204,7 +210,7 @@ export function PartyPage(props: { page: PartyPageData; newShareLink?: string })
  * Browsers without the Popover API get a link to the membership feature's confirmation page
  * instead (the CSS swaps them with `@supports selector(:popover-open)`). Both post to the same route.
  */
-function LeaveControl(props: { partyId: string; partyName: string; isOwner: boolean; isPending: boolean }) {
+function LeaveControl(props: { partyId: string; partyName: string; isOwner: boolean; isPending: boolean; isDrawn: boolean }) {
   const url = `/parties/${props.partyId}/leave`
   const label = props.isPending ? 'Withdraw my request' : 'Leave this party'
   return (
@@ -219,7 +225,15 @@ function LeaveControl(props: { partyId: string; partyName: string; isOwner: bool
       </p>
       <dialog id="leave-dialog" popover="auto" aria-labelledby="leave-dialog-title">
         <h2 id="leave-dialog-title">{props.isPending ? `Withdraw your request to join ${props.partyName}?` : `Leave ${props.partyName}?`}</h2>
-        {!props.isPending && <p>You won't be in the draw.{props.isOwner && " You'll stop being a host, too."}</p>}
+        {!props.isPending &&
+          (props.isDrawn ? (
+            <p>
+              Names have been drawn: whoever was buying for you will buy for your recipient instead. If that would leave only 2 people in
+              the draw, the draw is cancelled.{props.isOwner && " You'll stop being a host, too."}
+            </p>
+          ) : (
+            <p>You won't be in the draw.{props.isOwner && " You'll stop being a host, too."}</p>
+          ))}
         <p class="muted">To come back later, you'll need a host to add you again.</p>
         <form method="post" action={url}>
           <button class="primary" type="submit">
@@ -335,9 +349,11 @@ function DrawSection(props: { partyId: string; partyName: string; status: PartyS
 /**
  * Owners' list of who's joined, with the actions for each person. The forms post to the
  * membership feature's routes. Approving, removing and the draw toggle need an open party;
- * co-host changes are allowed at any time.
+ * co-host changes are allowed at any time. After the draw, a guest can still be removed (the Santa
+ * takes over), confirmed on the membership feature's page first because it changes the draw.
  */
-function PeopleSection(props: { partyId: string; open: boolean; viewerId: string; members: Member[] }) {
+function PeopleSection(props: { partyId: string; status: PartyStatus; viewerId: string; members: Member[] }) {
+  const open = props.status === 'open'
   const pending = props.members.filter((m) => m.status === 'pending')
   const approved = props.members.filter((m) => m.status === 'approved')
   const inDraw = approved.filter((m) => m.participates).length
@@ -359,7 +375,7 @@ function PeopleSection(props: { partyId: string; open: boolean; viewerId: string
             {pending.map((m) => (
               <li>
                 <span>{m.name}</span>
-                {props.open && (
+                {open && (
                   <span class="actions">
                     {action(m, 'approve', 'Approve')}
                     {action(m, 'remove', 'Decline')}
@@ -386,16 +402,24 @@ function PeopleSection(props: { partyId: string; open: boolean; viewerId: string
             </span>
             <span class="actions">
               {m.role === 'guest' ? action(m, 'co-host', 'Make host', ['coHost', '1']) : action(m, 'co-host', 'Make guest', ['coHost', '0'])}
-              {props.open &&
+              {open &&
                 (m.participates
                   ? action(m, 'participates', 'Leave out of draw', ['participates', '0'])
                   : action(m, 'participates', 'Put in draw', ['participates', '1']))}
-              {props.open && m.role === 'guest' && action(m, 'remove', 'Remove')}
+              {open && m.role === 'guest' && action(m, 'remove', 'Remove')}
+              {props.status === 'drawn' && m.role === 'guest' && (
+                <a class="button small" href={`${base(m)}/remove`}>
+                  Remove
+                </a>
+              )}
             </span>
           </li>
         ))}
       </ul>
-      {!props.open && <p class="muted">The party is locked, so who's in it and who's in the draw can't change.</p>}
+      {props.status === 'locked' && <p class="muted">The party is locked, so who's in it and who's in the draw can't change.</p>}
+      {props.status === 'drawn' && (
+        <p class="muted">Names have been drawn. If you remove a guest, whoever was buying for them takes over their recipient.</p>
+      )}
     </section>
   )
 }

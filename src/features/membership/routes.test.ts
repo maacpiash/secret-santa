@@ -1,7 +1,7 @@
 // HTTP checks for the share-link landing page, logged out (the path a new friend takes).
 import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { createPartyWithShareLink, setPartyStatus, testDb } from '../../../tests/fixtures'
+import { createDrawnPartyOf, createPartyWithShareLink, emailOf, sessionCookie, setPartyStatus, testDb } from '../../../tests/fixtures'
 
 const BASE = 'http://localhost:8787'
 const get = (path: string) => exports.default.fetch(new Request(`${BASE}${path}`, { redirect: 'manual' }))
@@ -41,5 +41,27 @@ describe('GET /p/:token (logged out)', () => {
     )
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe(`/login?next=${encodeURIComponent(`/p/${token}`)}`)
+  })
+})
+
+describe('after the draw (HTTP)', () => {
+  const db = testDb()
+
+  it('offers leaving, and removal through a confirmation page that explains the takeover', async () => {
+    const { owner, partyId, guests } = await createDrawnPartyOf(db, 4)
+    const host = await sessionCookie(emailOf(owner))
+    const as = (path: string, cookie: string) => exports.default.fetch(new Request(`${BASE}${path}`, { headers: { cookie }, redirect: 'manual' }))
+
+    const partyPage = await (await as(`/parties/${partyId}`, host)).text()
+    expect(partyPage).toContain(`href="/parties/${partyId}/members/${guests[0].id}/remove"`)
+    expect(partyPage).toContain('popovertarget="leave-dialog"')
+
+    const confirm = await as(`/parties/${partyId}/members/${guests[0].id}/remove`, host)
+    expect(confirm.status).toBe(200)
+    expect(await confirm.text()).toContain('whoever was buying for them will buy for their recipient instead')
+
+    const guest = await sessionCookie(emailOf(guests[1]))
+    expect((await as(`/parties/${partyId}/members/${guests[0].id}/remove`, guest)).status).toBe(403)
+    expect(await (await as(`/parties/${partyId}/leave`, guest)).text()).toContain('whoever was buying for you will buy for your recipient instead')
   })
 })

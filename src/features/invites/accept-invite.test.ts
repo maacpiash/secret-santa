@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { addMember, createTestParty, createUser, emailOf, getMember, inviteByEmail, setPartyStatus, testDb } from '../../../tests/fixtures'
+import { addMember, captureMailer, createTestParty, createUser, emailOf, getMember, inviteByEmail, setPartyStatus, testDb } from '../../../tests/fixtures'
 import { invites } from '../../infrastructure/data/schema'
 import { leaveParty } from '../membership/leave-party'
 import { acceptInvite } from './accept-invite'
@@ -30,7 +30,7 @@ describe('acceptInvite', () => {
   it('brings back someone who left, as a fresh approved member', async () => {
     const { owner, partyId } = await createTestParty(db)
     const friend = await addMember(db, partyId)
-    await leaveParty({ db }, friend, partyId)
+    await leaveParty({ db, mailer: captureMailer().mailer, baseUrl: 'http://localhost:8787' }, friend, partyId)
     expect((await getMember(db, partyId, friend.id))?.status).toBe('removed')
 
     const token = await inviteByEmail(db, owner, partyId, emailOf(friend))
