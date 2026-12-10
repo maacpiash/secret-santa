@@ -70,7 +70,7 @@ The account's email doesn't change; linking never creates a user, so the sign-up
 Better Auth's `/link-social` is in `disabledPaths`: its ID-token variant skips `validateUserInfo`. Our route calls it server-side.
 
 Not covered: someone who signed up **with Google** and wants to log in with a different email box address. Their account's email is the Gmail; that needs a change-email flow.
-- Redirect URIs registered with Google: `http://localhost:8787/api/auth/callback/google` and `https://santa.ahadchowdhury.com/api/auth/callback/google`.
+- Two Google OAuth clients, each with one redirect URI: production's has only `https://santa.ahadchowdhury.com/api/auth/callback/google` (its id and secret are Wrangler secrets); the dev client has only `http://localhost:8787/api/auth/callback/google` (its id and secret are in `.env`). A leaked dev secret can't complete a sign-in on production.
 
 ### Logout
 
