@@ -1,18 +1,19 @@
 // Owners run the draw on a locked party: one gift loop through everyone who's approved and in the
-// draw, written with the status change in ONE db.batch() (a transaction), then an email to each
-// participant. A double-click, a retry or two owners at once can't draw twice: the second batch
-// fails on the assignments' primary key, or on the trigger that only allows them while locked,
-// and nothing of it is written.
+// draw, with nobody buying for someone they're excluded from, written with the status change in
+// ONE db.batch() (a transaction), then an email to each participant. A double-click, a retry or
+// two owners at once can't draw twice: the second batch fails on the assignments' primary key, or
+// on the trigger that only allows them while locked, and nothing of it is written.
 import { and, eq } from 'drizzle-orm'
 import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
+import { notExcluded } from '../../domain/gift-loop'
 import { MIN_DRAW_PARTICIPANTS, type Actor, type PartyId, type Result, type UserId } from '../../domain/types'
 import { user } from '../../infrastructure/data/auth-schema'
 import type { Db } from '../../infrastructure/data/client'
-import { assignments, parties, partyMembers } from '../../infrastructure/data/schema'
+import { assignments, exclusions, parties, partyMembers } from '../../infrastructure/data/schema'
 import { emails, type Mailer } from '../../infrastructure/email'
 import { cryptoRandomInt } from '../../infrastructure/security/random'
 import { partyStatus } from './party-status'
-import { drawLoop, type RandomInt } from './shuffle'
+import { drawLoopAvoiding, type RandomInt } from './shuffle'
 
 export type RunDrawError =
   | PartyAccessError
@@ -21,6 +22,8 @@ export type RunDrawError =
   | 'not_enough_participants'
   /** Someone in the draw deleted their account mid-draw. Nothing was written; drawing again works. */
   | 'participants_changed'
+  /** The exclusions leave no way to draw everyone. */
+  | 'no_valid_draw'
 
 export type RunDrawDeps = { db: Db; mailer: Mailer; baseUrl: string; now?: () => Date; randomInt?: RandomInt }
 
@@ -39,7 +42,8 @@ export async function runDraw(
 
   // The party is locked, so this list can't change (the triggers freeze it), except by someone
   // deleting their account; then the batch fails and nothing is written.
-  const [party, people] = await Promise.all([
+  // Exclusions can't change either: they're only added while the party is open.
+  const [party, people, excluded] = await Promise.all([
     db.select({ name: parties.name, emailName: parties.emailName }).from(parties).where(eq(parties.id, partyId)).get(),
     db
       .select({ id: partyMembers.userId, email: user.email })
@@ -47,15 +51,20 @@ export async function runDraw(
       .innerJoin(user, eq(user.id, partyMembers.userId))
       .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.status, 'approved'), eq(partyMembers.participates, true)))
       .all(),
+    db.select({ userA: exclusions.userA, userB: exclusions.userB }).from(exclusions).where(eq(exclusions.partyId, partyId)).all(),
   ])
   if (!party) return { ok: false, error: 'party_not_found' }
   if (people.length < MIN_DRAW_PARTICIPANTS) return { ok: false, error: 'not_enough_participants' }
 
-  const at = now()
-  const rows = drawLoop(
+  const loop = drawLoopAvoiding(
     people.map((p) => p.id),
     randomInt,
-  ).map(({ giver, recipient }) => ({ partyId, giverId: giver as UserId, recipientId: recipient as UserId, createdAt: at }))
+    notExcluded(excluded),
+  )
+  if (!loop) return { ok: false, error: 'no_valid_draw' }
+
+  const at = now()
+  const rows = loop.map(({ giver, recipient }) => ({ partyId, giverId: giver as UserId, recipientId: recipient as UserId, createdAt: at }))
   const inserts = []
   for (let i = 0; i < rows.length; i += ROWS_PER_INSERT) inserts.push(db.insert(assignments).values(rows.slice(i, i + ROWS_PER_INSERT)))
 

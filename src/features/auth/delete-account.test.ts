@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { addMember, captureMailer, createTestParty, createUser, emailOf, inviteByEmail, setPartyStatus, testDb } from '../../../tests/fixtures'
 import type { PartyId, UserId } from '../../domain/types'
 import { account, session, user } from '../../infrastructure/data/auth-schema'
-import { assignments, invites, parties, partyMembers } from '../../infrastructure/data/schema'
+import { assignments, exclusions, invites, parties, partyMembers } from '../../infrastructure/data/schema'
 import { deleteAccount, previewDeleteAccount } from './delete-account'
 
 const db = testDb()
@@ -92,6 +92,16 @@ describe('deleteAccount', () => {
     expect(await db.select().from(assignments).where(eq(assignments.partyId, partyId)).all()).toEqual([])
     expect((await db.select().from(parties).where(eq(parties.id, partyId)).get())?.status).toBe('open')
     expect(sent.map((e) => [e.kind, e.to]).sort()).toEqual([['draw-cancelled', emailOf(a)], ['draw-cancelled', emailOf(owner)]].sort())
+  })
+
+  it('takes their exclusions with them', async () => {
+    const { partyId } = await createTestParty(db)
+    const [me, other] = [await addMember(db, partyId), await addMember(db, partyId)]
+    const [userA, userB] = me.id < other.id ? [me.id, other.id] : [other.id, me.id]
+    await db.insert(exclusions).values({ partyId, userA, userB, createdAt: new Date() })
+    await deleteAccount(deps(), me)
+    expect(await db.select().from(exclusions).where(eq(exclusions.partyId, partyId)).all()).toEqual([])
+    expect(await partyExists(partyId)).toBe(true)
   })
 
   it('deletes the user, their sessions and linked accounts, and invites they accepted', async () => {

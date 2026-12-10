@@ -1,6 +1,7 @@
 import { MIN_DRAW_PARTICIPANTS } from '../../domain/types'
 import { Layout } from '../../presentation/views/layout'
 import type { MyRecipient } from './get-my-recipient'
+import type { ExclusionsPage as ExclusionsData } from './list-exclusions'
 import type { DrawPreview } from './preview-draw'
 
 const formatBudget = (cents: number, currency: string) =>
@@ -71,6 +72,76 @@ export function RecipientPage({ data }: { data: MyRecipient }) {
         <p>You're not in the draw for this party, so you're not buying for anyone.</p>
       ) : (
         <p>The person you drew has left the party. Ask a host to sort it out.</p>
+      )}
+    </Layout>
+  )
+}
+
+/** Hosts only. Changes only while the party is open; afterwards it's read-only. */
+export function ExclusionsPage({ data, error }: { data: ExclusionsData; error?: string }) {
+  const { party, people, pairs } = data
+  const base = `/parties/${party.id}/exclusions`
+  const open = party.status === 'open'
+  return (
+    <Layout title={`${party.name}: who can't draw whom`}>
+      <p>
+        <a href={`/parties/${party.id}`}>← Back to the party</a>
+      </p>
+      <h1>Who can't draw whom</h1>
+      <p class="muted">
+        For people who shouldn't buy for each other, like a couple. It works both ways. Only hosts see this list: it would give
+        guests a clue about who drew them.
+      </p>
+      {pairs.length === 0 ? (
+        <p class="muted">Nobody yet: anyone can draw anyone.</p>
+      ) : (
+        <ul class="people">
+          {pairs.map(({ a, b }) => (
+            <li>
+              <span>
+                {a.name} and {b.name}
+              </span>
+              {open && (
+                <form method="post" action={`${base}/remove`} class="inline">
+                  <input type="hidden" name="a" value={a.userId} />
+                  <input type="hidden" name="b" value={b.userId} />
+                  <button type="submit">Remove</button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {open ? (
+        people.length >= 2 && (
+          <form method="post" action={base}>
+            <h2>Add a pair</h2>
+            {error && <p class="error">{error}</p>}
+            <label>
+              This person
+              <select name="a" required>
+                {people.map((p) => (
+                  <option value={p.userId}>{p.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              can't draw, or be drawn by
+              <select name="b" required>
+                {people.map((p, i) => (
+                  <option value={p.userId} selected={i === 1}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button class="primary" type="submit">
+              Add
+            </button>
+          </form>
+        )
+      ) : (
+        <p class="muted">The party is locked, so this list can't change. Unlock it to make changes.</p>
       )}
     </Layout>
   )

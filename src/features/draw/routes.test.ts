@@ -78,3 +78,38 @@ describe('lock, draw and reveal', () => {
     expect((await post(`/parties/${partyId}/draw`, stranger)).status).toBe(404)
   })
 })
+
+describe("who can't draw whom (HTTP)", () => {
+  const db = testDb()
+
+  it('hosts add and remove pairs from their page; guests get nowhere near it', async () => {
+    const { owner, partyId, guests } = await createPartyOf(db, 4)
+    const host = await sessionCookie(emailOf(owner))
+    const base = `/parties/${partyId}/exclusions`
+    expect(await (await get(`/parties/${partyId}`, host)).text()).toContain(`href="${base}"`)
+
+    const form = (a: string, b: string) => new URLSearchParams({ a, b })
+    const send = (path: string, cookie: string, body: URLSearchParams) =>
+      exports.default.fetch(
+        new Request(`${BASE}${path}`, {
+          method: 'POST',
+          headers: { cookie, origin: BASE, 'content-type': 'application/x-www-form-urlencoded' },
+          body,
+          redirect: 'manual',
+        }),
+      )
+
+    expect((await send(base, host, form(guests[0].id, guests[1].id))).status).toBe(303)
+    const page = await (await get(base, host)).text()
+    expect(page).toMatch(/Guest [12] and Guest [12]/)
+    expect((await send(base, host, form(guests[0].id, guests[0].id))).status).toBe(400)
+
+    const guest = await sessionCookie(emailOf(guests[2]))
+    expect((await get(base, guest)).status).toBe(403)
+    expect((await send(base, guest, form(guests[2].id, owner.id))).status).toBe(403)
+    expect(await (await get(`/parties/${partyId}`, guest)).text()).not.toContain(base)
+
+    expect((await send(`${base}/remove`, host, form(guests[1].id, guests[0].id))).status).toBe(303)
+    expect(await (await get(base, host)).text()).toContain('Nobody yet')
+  })
+})

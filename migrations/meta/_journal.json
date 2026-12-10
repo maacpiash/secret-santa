@@ -36,6 +36,20 @@
       "when": 1796886140212,
       "tag": "0004_santa-takes-over",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796897919008,
+      "tag": "0005_exclusions",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796897928776,
+      "tag": "0006_exclusion-rules",
+      "breakpoints": true
     }
   ]
 }

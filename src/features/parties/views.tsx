@@ -292,6 +292,12 @@ function DrawSection(props: { partyId: string; partyName: string; status: PartyS
           When everyone's in, lock the party: nobody can then join, leave or change who's in the draw. You can unlock it again until
           names are drawn.
         </p>
+        <p>
+          {/* The draw feature's page. */}
+          <a class="button" href={`${base}/exclusions`}>
+            Who can't draw whom
+          </a>
+        </p>
         {pending > 0 ? (
           <p class="muted">Approve or decline everyone waiting to join first.</p>
         ) : (
@@ -339,6 +345,9 @@ function DrawSection(props: { partyId: string; partyName: string; status: PartyS
           At least {MIN_DRAW_PARTICIPANTS} people need to be in the draw; there are {inDraw}. Unlock the party to add people.
         </p>
       )}
+      <p class="muted">
+        <a href={`${base}/exclusions`}>Who can't draw whom</a> (unlock the party to change it)
+      </p>
       <form method="post" action={`${base}/unlock`}>
         <button type="submit">Unlock the party</button>
       </form>

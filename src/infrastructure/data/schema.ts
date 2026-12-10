@@ -167,6 +167,37 @@ export const assignments = sqliteTable(
   ],
 )
 
+// ─── exclusions ─────────────────────────────────────────────────────────────
+// Pairs of people in a party who mustn't draw each other (e.g. a couple), set by hosts while the
+// party is open. One row per pair, the smaller user id first, so it works both ways and can't be
+// stored twice. Hosts-only: knowing who someone can't draw narrows down who drew you.
+
+export const exclusions = sqliteTable(
+  'exclusions',
+  {
+    partyId: text('party_id').$type<PartyId>().notNull().references(() => parties.id, { onDelete: 'cascade' }),
+    userA: text('user_a').$type<UserId>().notNull(),
+    userB: text('user_b').$type<UserId>().notNull(),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.partyId, t.userA, t.userB] }),
+    index('exclusions_user_b_idx').on(t.partyId, t.userB), // for the cascade from party_members
+    check('exclusions_order_ck', sql`${t.userA} < ${t.userB}`),
+    // Both must be in the party; deleting a member row (account deletion) takes their pairs with it.
+    foreignKey({
+      name: 'exclusions_user_a_fk',
+      columns: [t.partyId, t.userA],
+      foreignColumns: [partyMembers.partyId, partyMembers.userId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'exclusions_user_b_fk',
+      columns: [t.partyId, t.userB],
+      foreignColumns: [partyMembers.partyId, partyMembers.userId],
+    }).onDelete('cascade'),
+  ],
+)
+
 // ─── login_email_requests ───────────────────────────────────────────────────
 // One row per login-email request (code or magic link) that got past the bot check, for the daily
 // cap per address (features/auth/login-email-cap.ts). Counted whether or not an email was sent, so
@@ -195,3 +226,4 @@ export type PartyMember = typeof partyMembers.$inferSelect
 export type NewPartyMember = typeof partyMembers.$inferInsert
 export type Assignment = typeof assignments.$inferSelect
 export type NewAssignment = typeof assignments.$inferInsert
+export type Exclusion = typeof exclusions.$inferSelect

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cryptoRandomInt } from '../../infrastructure/security/random'
-import { drawLoop, shuffle, type Pair } from './shuffle'
+import { notExcluded } from '../../domain/gift-loop'
+import { drawLoop, drawLoopAvoiding, shuffle, type Pair } from './shuffle'
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`)
 
@@ -61,5 +62,39 @@ describe('drawLoop', () => {
   it('refuses fewer than 2 people, or the same person twice', () => {
     expect(() => drawLoop(['a'], cryptoRandomInt)).toThrow(RangeError)
     expect(() => drawLoop(['a', 'a', 'b'], cryptoRandomInt)).toThrow(RangeError)
+  })
+})
+
+describe('drawLoopAvoiding', () => {
+  const couples = (n: number) =>
+    Array.from({ length: n / 2 }, (_, i) => ({ userA: `p${2 * i}`, userB: `p${2 * i + 1}` }))
+
+  it.each([4, 6, 10, 30])('with %i people in couples: one loop, and nobody draws their partner', (n) => {
+    const allowed = notExcluded(couples(n))
+    for (let run = 0; run < 100; run++) {
+      const pairs = drawLoopAvoiding(people(n), cryptoRandomInt, allowed)!
+      expect(loopLength(pairs)).toBe(n)
+      expect(pairs.every((p) => allowed(p.giver, p.recipient))).toBe(true)
+    }
+  })
+
+  it('finds the rare allowed loop when shuffling alone would almost never hit it', () => {
+    // 9 people who may only buy for their neighbours on a circle: 2 allowed loops out of 8! = 40320.
+    const n = 9
+    const allowed = (g: string, r: string) => {
+      const d = Math.abs(Number(g.slice(1)) - Number(r.slice(1)))
+      return d === 1 || d === n - 1
+    }
+    const pairs = drawLoopAvoiding(people(n), cryptoRandomInt, allowed)!
+    expect(loopLength(pairs)).toBe(n)
+    expect(pairs.every((p) => allowed(p.giver, p.recipient))).toBe(true)
+  })
+
+  it('returns null when no loop is possible', () => {
+    // p0 can't draw, or be drawn by, anyone but p1: no loop of 3 works.
+    const allowed = notExcluded([{ userA: 'p0', userB: 'p2' }])
+    expect(drawLoopAvoiding(people(3), cryptoRandomInt, allowed)).toBeNull()
+    // Someone excluded from everyone.
+    expect(drawLoopAvoiding(people(4), cryptoRandomInt, (g, r) => g !== 'p3' && r !== 'p3')).toBeNull()
   })
 })

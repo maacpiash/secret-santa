@@ -1,29 +1,33 @@
 import { Hono, type Context } from 'hono'
 import type { PartyAccessError } from '../../application/require-party-role'
-import { MIN_DRAW_PARTICIPANTS, type PartyId } from '../../domain/types'
+import { MIN_DRAW_PARTICIPANTS, type PartyId, type UserId } from '../../domain/types'
 import type { AppEnv } from '../../presentation/app-env'
 import { audit } from '../../presentation/audit'
+import { formString } from '../../presentation/http'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { MessagePage } from '../../presentation/views/message-page'
+import { addExclusion } from './add-exclusion'
 import { getMyRecipient } from './get-my-recipient'
+import { listExclusions } from './list-exclusions'
 import { lockParty, type LockPartyError } from './lock-party'
 import { previewDraw } from './preview-draw'
+import { removeExclusion } from './remove-exclusion'
 import { runDraw, type RunDrawError } from './run-draw'
 import { unlockParty, type UnlockPartyError } from './unlock-party'
-import { DrawConfirmPage, RecipientPage } from './views'
+import { DrawConfirmPage, ExclusionsPage, RecipientPage } from './views'
 
 type Ctx = Context<AppEnv>
 
 export const drawRoutes = new Hono<AppEnv>()
 
-for (const path of ['/parties/:id/lock', '/parties/:id/unlock', '/parties/:id/draw', '/parties/:id/recipient']) {
+for (const path of ['/parties/:id/lock', '/parties/:id/unlock', '/parties/:id/draw', '/parties/:id/recipient', '/parties/:id/exclusions', '/parties/:id/exclusions/*']) {
   drawRoutes.use(path, requireUser)
 }
 
 // Branded at the boundary; an id that isn't a party fails the use case's access check.
 const partyIdParam = (c: Ctx) => c.req.param('id') as PartyId
 
-type DrawError = PartyAccessError | LockPartyError | UnlockPartyError | RunDrawError | 'not_drawn'
+type DrawError = PartyAccessError | LockPartyError | UnlockPartyError | RunDrawError | 'not_drawn' | 'party_not_open'
 
 const MESSAGES: Record<Exclude<DrawError, 'party_not_found'>, [status: 403 | 409, title: string, message: string]> = {
   forbidden: [403, 'Hosts only', "Only the party's hosts can do that."],
@@ -36,8 +40,14 @@ const MESSAGES: Record<Exclude<DrawError, 'party_not_found'>, [status: 403 | 409
     'Not enough people',
     `At least ${MIN_DRAW_PARTICIPANTS} people need to be in the draw. Unlock the party to add people.`,
   ],
+  no_valid_draw: [
+    409,
+    "Names can't be drawn",
+    "With these exclusions there's no way to draw everyone. Unlock the party, then remove some exclusions or add people.",
+  ],
   participants_changed: [409, 'Someone just left', 'Someone in the draw deleted their account. Nothing was drawn: check the list and try again.'],
   not_drawn: [409, 'Not drawn yet', "Names haven't been drawn yet. You'll get an email when they are."],
+  party_not_open: [409, 'Party locked', "The party is locked, so who can't draw whom can't change. Unlock it first."],
 }
 
 function drawError(c: Ctx, error: DrawError, partyId: PartyId) {
@@ -87,4 +97,42 @@ drawRoutes.get('/parties/:id/recipient', async (c) => {
   if (!result.ok) return drawError(c, result.error, partyId)
   c.header('Cache-Control', 'no-store') // a secret: keep it out of shared caches and the back-forward cache
   return c.html(<RecipientPage data={result.value} />)
+})
+
+// ─── Exclusions: who can't draw whom (hosts only) ───────────────────────────
+
+// The two people from the form. Ids need no format check: one that isn't a member is refused.
+const pairInput = async (c: Ctx) => {
+  const form = await c.req.parseBody()
+  return { partyId: partyIdParam(c), a: formString(form.a) as UserId, b: formString(form.b) as UserId }
+}
+
+drawRoutes.get('/parties/:id/exclusions', async (c) => {
+  const partyId = partyIdParam(c)
+  const result = await listExclusions({ db: c.var.db }, currentActor(c), partyId)
+  if (!result.ok) return drawError(c, result.error, partyId)
+  return c.html(<ExclusionsPage data={result.value} />)
+})
+
+drawRoutes.post('/parties/:id/exclusions', async (c) => {
+  const input = await pairInput(c)
+  const result = await addExclusion({ db: c.var.db }, currentActor(c), input)
+  if (!result.ok) {
+    const { error } = result
+    if (error !== 'same_person' && error !== 'member_not_found') return drawError(c, error, input.partyId)
+    const page = await listExclusions({ db: c.var.db }, currentActor(c), input.partyId)
+    if (!page.ok) return drawError(c, page.error, input.partyId)
+    const message = error === 'same_person' ? 'Pick two different people.' : 'Pick two people who are in the party.'
+    return c.html(<ExclusionsPage data={page.value} error={message} />, 400)
+  }
+  if (result.value.added) audit(c, 'exclusion.added', { partyId: input.partyId })
+  return c.redirect(`/parties/${input.partyId}/exclusions`, 303)
+})
+
+drawRoutes.post('/parties/:id/exclusions/remove', async (c) => {
+  const input = await pairInput(c)
+  const result = await removeExclusion({ db: c.var.db }, currentActor(c), input)
+  if (!result.ok) return drawError(c, result.error, input.partyId)
+  if (result.value.removed) audit(c, 'exclusion.removed', { partyId: input.partyId })
+  return c.redirect(`/parties/${input.partyId}/exclusions`, 303)
 })
