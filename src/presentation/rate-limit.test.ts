@@ -1,8 +1,9 @@
 // The rate limits on login and invite routes, through the real app with stand-in limiters
 // (the test runtime's own limiters are set high in vitest.config.ts; see there).
 import { env } from 'cloudflare:workers'
-import { describe, expect, it } from 'vitest'
-import { createTestParty, emailOf, sessionCookie, testDb } from '../../tests/fixtures'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTestParty, emailOf, fakeSiteverify, sessionCookie, testDb } from '../../tests/fixtures'
+import { TURNSTILE_FIELD } from '../infrastructure/security/turnstile'
 import app from '../index'
 
 const BASE = 'http://localhost:8787'
@@ -30,14 +31,20 @@ function post(path: string, form: Record<string, string>, bindings: Record<strin
 }
 
 describe('login rate limits', () => {
+  beforeEach(() => {
+    fakeSiteverify()
+  })
+  afterEach(() => vi.restoreAllMocks())
+  const solved = { [TURNSTILE_FIELD]: 'solved-token' }
+
   it('counts every login form against one budget per IP', async () => {
     const byIp = limiter(2)
     const bindings = { AUTH_IP_LIMITER: byIp, LOGIN_EMAIL_LIMITER: roomy() }
     const email = `ip-${crypto.randomUUID()}@example.test`
 
-    expect((await post('/login', { email }, bindings)).status).toBe(200)
-    expect((await post('/login', { email }, bindings)).status).toBe(200)
-    const third = await post('/login', { email }, bindings)
+    expect((await post('/login', { email, ...solved }, bindings)).status).toBe(200)
+    expect((await post('/login', { email, ...solved }, bindings)).status).toBe(200)
+    const third = await post('/login', { email, ...solved }, bindings)
     expect(third.status).toBe(429)
     expect(third.headers.get('retry-after')).toBe('60')
     expect(await third.text()).toContain('Too many login attempts')
@@ -53,8 +60,8 @@ describe('login rate limits', () => {
     const bindings = { AUTH_IP_LIMITER: roomy(), LOGIN_EMAIL_LIMITER: byEmail }
     const email = `inbox-${crypto.randomUUID()}@example.test`
 
-    expect((await post('/login', { email }, bindings, { ip: '198.51.100.1' })).status).toBe(200)
-    const again = await post('/login', { email: ` ${email.toUpperCase()} ` }, bindings, { ip: '198.51.100.2' })
+    expect((await post('/login', { email, ...solved }, bindings, { ip: '198.51.100.1' })).status).toBe(200)
+    const again = await post('/login', { email: ` ${email.toUpperCase()} `, ...solved }, bindings, { ip: '198.51.100.2' })
     expect(again.status).toBe(429)
     expect(await again.text()).toContain('Too many login emails for that address')
     expect([...byEmail.counts.keys()]).toEqual([email])

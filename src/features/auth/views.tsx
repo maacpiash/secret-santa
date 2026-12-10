@@ -1,7 +1,16 @@
 import { Layout } from '../../presentation/views/layout'
 import type { DeleteAccountPreview } from './delete-account'
 
-export function LoginPage(props: { next: string; email?: string; error?: string; notice?: string }) {
+export type LoginPageProps = {
+  next: string
+  email?: string
+  error?: string
+  notice?: string
+  /** The bot check on the email form. `nonce` must match this response's CSP (turnstileCsp). */
+  turnstile: { siteKey: string; nonce: string }
+}
+
+export function LoginPage(props: LoginPageProps) {
   return (
     <Layout title="Log in">
       <h1>Secret Santa 🎅</h1>
@@ -17,8 +26,15 @@ export function LoginPage(props: { next: string; email?: string; error?: string;
           Email
           <input type="email" name="email" value={props.email ?? ''} autocomplete="email" required autofocus />
         </label>
+        {/* Turnstile fills in a hidden cf-turnstile-response field; POST /login checks it. */}
+        <div class="cf-turnstile" data-sitekey={props.turnstile.siteKey} data-action="login" />
+        <noscript>
+          <p class="muted">Logging in by email needs JavaScript, for a quick check that you're not a bot.</p>
+        </noscript>
         <button class="primary" type="submit">Continue</button>
       </form>
+      <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" nonce={props.turnstile.nonce} async defer />
+
       <p class="divider">or</p>
       <form method="post" action="/auth/google">
         <input type="hidden" name="next" value={props.next} />

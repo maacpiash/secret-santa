@@ -45,11 +45,11 @@ Also: **Your account** (`/account`) to link or unlink a Google account, includin
 ### 8. Hardening (before the first real party)
 
 - **Real mailer** ✅ Cloudflare Email Sending on `santa.ahadchowdhury.com` (Workers Paid active), per-party sender addresses, HTML parts. See [deployment.md](deployment.md#email).
-- **Turnstile** on the login form.
+- **Turnstile** ✅ on the login email form, with a nonce-based CSP on that page only. See [auth.md](auth.md#rate-limiting-and-bots).
 - **Workers Rate Limiting binding** ✅ on every login form (per IP), on login emails (per address) and on invite sending (per host). See [auth.md](auth.md#rate-limiting-and-bots).
 - **`dependency-cruiser`** rules for the layers in [ARCHITECTURE.md](../ARCHITECTURE.md), run in CI.
 - **Vitest suite**: port the cases in [testing.md](testing.md).
-- **Content-Security-Policy** ✅ via `secureHeaders`: no scripts, styles only from `public/styles.css`. Turnstile's page will add a nonce for its script.
+- **Content-Security-Policy** ✅ no scripts, styles only from `public/styles.css`; the login page allows Turnstile's script by nonce.
 - Friendly error pages; map trigger error codes in `presentation/`.
 
 ### 9. Deploy

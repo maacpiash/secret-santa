@@ -143,7 +143,14 @@ Don't remove entries: each one would let a client skip the browser binding, the 
   - Cloudflare counts per location and roughly: these stop floods, not every extra request. The exact defence against guessing a code is Better Auth's 3 tries per code. There's no per-hour cap per address yet (the binding's longest period is a minute).
 - Better Auth's built-in rate limiter is **off**: it only turns on when `NODE_ENV` is `production`, which nothing sets in the Worker, and it never applies to `auth.api.*` calls. Better Auth reads the client IP from `cf-connecting-ip` (`advanced.ipAddress`), not the default `X-Forwarded-For`.
 - Tests run with very high limits (`vitest.config.ts`), because every test request comes from the same "IP"; `rate-limit.test.ts` checks the limits with stand-in limiters.
-- **Turnstile** isn't used: it would be the app's first JavaScript. Revisit if the rate limits aren't enough.
+- **Turnstile** on the login email form (`POST /login`), the only form that emails someone who isn't logged in:
+  - The widget (`data-action="login"`) sits in the form and fills in `cf-turnstile-response`. `POST /login` sends it to siteverify (`infrastructure/security/turnstile.ts`) with `cf-connecting-ip`, and goes on only if the answer is `success`, `action: "login"` and the hostname of `BETTER_AUTH_URL`, so production never accepts a token solved on localhost.
+  - Order in `POST /login`: email format, then Turnstile, then the per-address limit, so a bot without a token can't use up someone's login emails. A refusal is a `403` with the form again.
+  - Fails closed: no token, a refusal, an error, a non-JSON answer or a 10-second timeout all refuse the login. Refusals are logged with Turnstile's error codes, never the token.
+  - Not on the code form (3 tries per code, and each code needs a `POST /login`), the magic-link Continue page (unguessable tokens), Google (Google checks bots), or anything behind a login.
+  - Email login needs JavaScript; a `<noscript>` line says so.
+  - Every response that shows the form goes through `loginPage()` in `routes.tsx`, which sets `turnstileCsp(nonce)`: Turnstile's script by a fresh nonce plus `'strict-dynamic'`, and its iframe. Every other response gets the strict policy, with no scripts (`presentation/security-headers.ts`).
+  - One widget serves production and localhost; `TURNSTILE_SITE_KEY` is a var, `TURNSTILE_SECRET` a secret. Tests fake siteverify (`fakeSiteverify` in `tests/fixtures.ts`).
 
 ## Email
 

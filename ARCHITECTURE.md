@@ -23,13 +23,14 @@ src/
     email/index.ts               Mailer interface, createMailer (Cloudflare or console), email templates
     email/cloudflare.ts          Mailer over the `send_email` binding (Cloudflare Email Sending)
     security/tokens.ts           randomToken(), sha256Hex()
+    security/turnstile.ts        verifyTurnstile(): siteverify, failing closed
   presentation/
     app-env.ts                   Hono env type: Bindings + Variables (db, auth, email, user)
     middleware.ts                services (per-request db/auth + session), requireUser, requirePlatformRole, currentActor
     cookies.ts                   our signed cookies: code-to-browser binding, join context
     http.ts                      safeNext, forwardCookies, form helpers
     rate-limit.tsx               Workers Rate Limiting bindings: per-IP login, per-address email, per-host invite limits
-    security-headers.ts          secureHeaders with a strict CSP: no scripts, styles only from public/
+    security-headers.ts          the CSP: strict (no scripts) everywhere; turnstileCsp(nonce) for the login form
     views/layout.tsx             page shell
     views/message-page.tsx       full-page messages (errors, dead links)
   features/
@@ -68,7 +69,7 @@ These rules aren't enforced by tooling yet; `dependency-cruiser` rules are on th
 ## Request lifecycle
 
 0. A request for a file in `public/` (the stylesheet) is answered by Cloudflare's static assets; the Worker never runs.
-1. `securityHeaders` (Hono's `secureHeaders` plus a strict CSP) and `csrf()` run first. `csrf()` rejects form POSTs from other origins; Better Auth's JSON endpoints are unaffected.
+1. `secureHeaders()`, `contentSecurityPolicy` (strict, unless the page set its own) and `csrf()` run first. `csrf()` rejects form POSTs from other origins; Better Auth's JSON endpoints are unaffected.
 2. `services(...)` builds a Drizzle client and a Better Auth instance **for this request**, then loads the session into `c.var.user` (or `null`).
 3. `/api/auth/callback/google` goes straight to Better Auth's handler (Google sign-in and linking). Every other `/api/auth/*` path is a 404: our routes call `auth.api.*` on the server instead.
 4. Everything else goes to feature routes: validate input → call the use case → render a view or `303` redirect.

@@ -1,15 +1,17 @@
 import { Hono, type Context } from 'hono'
 import { GOOGLE_EMAIL_HAS_ACCOUNT, normalizeEmail } from '../../infrastructure/auth/create-auth'
+import { TURNSTILE_FIELD, verifyTurnstile } from '../../infrastructure/security/turnstile'
 import type { AppEnv } from '../../presentation/app-env'
 import { bindCodeToBrowser, clearCodeBinding, getCodeBinding, getJoinContext } from '../../presentation/cookies'
 import { formString, forwardCookies, looksLikeEmail, safeNext } from '../../presentation/http'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { limitLoginsByIp, underLimit } from '../../presentation/rate-limit'
+import { newNonce, turnstileCsp } from '../../presentation/security-headers'
 import { MessagePage } from '../../presentation/views/message-page'
 import { deleteAccount, previewDeleteAccount } from './delete-account'
 import { findGoogleAccount } from './google-account'
 import { startLogin } from './start-login'
-import { AccountPage, CheckEmailPage, DeleteAccountPage, CodePage, ContinuePage, LinkExpiredPage, LoginPage } from './views'
+import { AccountPage, CheckEmailPage, DeleteAccountPage, CodePage, ContinuePage, LinkExpiredPage, LoginPage, type LoginPageProps } from './views'
 
 const GOOGLE_ERROR =
   "That Google account isn't linked to an account here, and can't sign up without an invite. " +
@@ -34,6 +36,16 @@ const LINK_FAILED = "Google wasn't linked. Please try again."
 
 export const authRoutes = new Hono<AppEnv>()
 
+/**
+ * Every response showing the login form goes through here: the form carries the Turnstile widget,
+ * so the response gets the policy that allows Turnstile's script, with the nonce on its tag.
+ */
+function loginPage(c: Context<AppEnv>, props: Omit<LoginPageProps, 'turnstile'>, status: 200 | 400 | 403 | 429 = 200) {
+  const nonce = newNonce()
+  c.header('Content-Security-Policy', turnstileCsp(nonce))
+  return c.html(<LoginPage {...props} turnstile={{ siteKey: c.env.TURNSTILE_SITE_KEY, nonce }} />, status)
+}
+
 // Every login form counts towards one per-IP budget (rate-limit.tsx).
 for (const path of ['/login', '/login/verify', '/auth/continue', '/auth/google']) authRoutes.use(path, limitLoginsByIp)
 
@@ -41,7 +53,7 @@ authRoutes.get('/login', (c) => {
   const next = safeNext(c.req.query('next'))
   if (c.var.user) return c.redirect(next)
   const notice = c.req.query('deleted') ? 'Your account has been deleted.' : undefined
-  return c.html(<LoginPage next={next} notice={notice} error={c.req.query('error') ? GOOGLE_ERROR : undefined} />)
+  return loginPage(c, { next, notice, error: c.req.query('error') ? GOOGLE_ERROR : undefined })
 })
 
 // Step 1: email → magic link (existing account) or code (new account, if allowed).
@@ -49,11 +61,23 @@ authRoutes.post('/login', async (c) => {
   const form = await c.req.parseBody()
   const next = safeNext(form.next)
   const email = formString(form.email)
-  if (!looksLikeEmail(email)) return c.html(<LoginPage next={next} email={email} error="Enter a valid email address." />, 400)
+  if (!looksLikeEmail(email)) return loginPage(c, { next, email, error: 'Enter a valid email address.' }, 400)
+  // The bot check comes before the per-address limit, so a bot can't use up someone's login emails.
+  const human = await verifyTurnstile({
+    secret: c.env.TURNSTILE_SECRET,
+    token: formString(form[TURNSTILE_FIELD]),
+    remoteIp: c.req.header('cf-connecting-ip'),
+    hostname: new URL(c.env.BETTER_AUTH_URL).hostname, // so production never accepts a localhost token
+    action: 'login',
+  })
+  if (!human) {
+    const error = "We couldn't confirm you're not a bot. Wait for the check above the button to finish, then try again."
+    return loginPage(c, { next, email, error }, 403)
+  }
   // Each address gets a few login emails a minute, whoever asks, so nobody can flood a friend's inbox.
   if (!(await underLimit(c, 'LOGIN_EMAIL_LIMITER', normalizeEmail(email)))) {
     c.header('Retry-After', '60')
-    return c.html(<LoginPage next={next} email={email} error="Too many login emails for that address. Wait a minute, then try again." />, 429)
+    return loginPage(c, { next, email, error: 'Too many login emails for that address. Wait a minute, then try again.' }, 429)
   }
 
   const result = await startLogin(
@@ -75,7 +99,7 @@ authRoutes.post('/login/verify', async (c) => {
   const name = formString(form.name).slice(0, 60)
 
   if ((await getCodeBinding(c)) !== email) {
-    return c.html(<LoginPage next={next} email={email} error="Please start again in this browser to get a new code." />, 400)
+    return loginPage(c, { next, email, error: 'Please start again in this browser to get a new code.' }, 400)
   }
   if (!/^\d{6}$/.test(otp) || !name) {
     return c.html(<CodePage email={email} next={next} error="Enter the 6-digit code and your name." />, 400)

@@ -36,13 +36,17 @@
 		"custom_domain": true
 	}],
 	"secrets": {
-		"required": ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "COOKIE_SECRET"]
+		"required": ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "COOKIE_SECRET", "TURNSTILE_SECRET"]
 	},
 	"vars": {
 		"BETTER_AUTH_URL": "https://santa.ahadchowdhury.com",
 		"PLATFORM_OWNER_EMAIL": "santa@ahadchowdhury.com",
 		"EMAIL_TRANSPORT": "cloudflare",
 		"EMAIL_FROM": "noreply@santa.ahadchowdhury.com",
-		"EMAIL_FROM_NAME": "Secret Santa"
+		"EMAIL_FROM_NAME": "Secret Santa",
+		// The Turnstile widget on the login form (public; the secret is TURNSTILE_SECRET). One widget
+		// serves production and localhost: each deployment only accepts tokens solved on its own
+		// hostname, taken from BETTER_AUTH_URL.
+		"TURNSTILE_SITE_KEY": "0x4AAAAAAGnz9ihRT8LgrSb7"
 	}
 }

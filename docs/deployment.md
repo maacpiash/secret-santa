@@ -35,6 +35,7 @@ Production runs at **https://santa.ahadchowdhury.com** as a Cloudflare Worker wi
 6. **Email:** Workers Paid plan active (see below), and `EMAIL_TRANSPORT` left as `cloudflare` (never `console`) in production.
 7. **Short link:** add `pia.sh/santa` → `https://santa.ahadchowdhury.com` in the pia.sh shortener's KV.
 8. **Rate limits:** the `ratelimits` in `wrangler.jsonc` use `namespace_id`s 5201–5203. A namespace is shared by every Worker on the account that names it, so no other Worker (pia.sh included) should use those numbers.
+9. **Turnstile:** one widget (Managed mode) with domains `santa.ahadchowdhury.com`, `localhost` and `127.0.0.1`. Its site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc`; its secret is `bunx wrangler secret put TURNSTILE_SECRET` (and `TURNSTILE_SECRET` in `.env` for dev). Each deployment accepts only tokens solved on its own hostname.
 
 ## Each deploy
 
@@ -59,4 +60,4 @@ Apply migrations **before** deploying code that depends on them (for example, `0
 
 ## Before the first real party
 
-Work through the "Hardening" section of [roadmap.md](roadmap.md): Turnstile and rate limiting on `/login`, layer rules in CI.
+Work through the "Hardening" section of [roadmap.md](roadmap.md): layer rules in CI.

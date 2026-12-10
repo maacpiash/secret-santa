@@ -23,6 +23,9 @@ export default defineConfig(async () => {
             GOOGLE_CLIENT_SECRET: 'test-google-client-secret',
             PLATFORM_OWNER_EMAIL: 'owner@example.test',
             EMAIL_TRANSPORT: 'console', // never send real email from tests
+            // Siteverify is faked in tests (fakeSiteverify in tests/fixtures.ts), so these are never sent.
+            TURNSTILE_SITE_KEY: 'test-turnstile-site-key',
+            TURNSTILE_SECRET: 'test-turnstile-secret',
           },
           // Every test request comes from the same "IP", so wrangler.jsonc's limits would trip across
           // tests. rate-limit.test.ts checks the limits themselves with stand-in limiters.

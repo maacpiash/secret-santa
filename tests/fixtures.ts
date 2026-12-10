@@ -12,6 +12,8 @@ import { rotateShareLink } from '../src/features/parties/rotate-share-link'
 import { sendInvites } from '../src/features/invites/send-invites'
 import type { Email, Mailer } from '../src/infrastructure/email'
 import { createAuth } from '../src/infrastructure/auth/create-auth'
+import { SITEVERIFY_URL } from '../src/infrastructure/security/turnstile'
+import { vi } from 'vitest'
 
 export const testDb = (): Db => getDb(env.DB)
 
@@ -103,4 +105,21 @@ export async function sessionCookie(email: string, name = 'Test User'): Promise<
   const cookies = res.headers.getSetCookie().map((c) => c.split(';')[0])
   if (!cookies.some((c) => c.includes('session_token='))) throw new Error(`login failed: ${res.status}`)
   return cookies.join('; ')
+}
+
+/** Turnstile's answer for a solved widget, on the test deployment (BETTER_AUTH_URL is localhost). */
+export const TURNSTILE_PASS = { success: true, hostname: 'localhost', action: 'login', 'error-codes': [] }
+
+/**
+ * Stands in for Turnstile's siteverify; other fetches go through. `answer` gets the form we sent
+ * and returns the JSON (or a Response) to answer with. Undo with vi.restoreAllMocks().
+ */
+export function fakeSiteverify(answer: (sent: URLSearchParams) => object | Response = () => TURNSTILE_PASS) {
+  const realFetch = globalThis.fetch
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url !== SITEVERIFY_URL) return realFetch(input, init)
+    const reply = answer(new URLSearchParams(String(init?.body)))
+    return reply instanceof Response ? reply : Response.json(reply)
+  })
 }

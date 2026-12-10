@@ -79,6 +79,7 @@ Local resources only: when Wrangler asks whether to connect to remote resources 
 - **Existing account:** `/login` again with the same email → magic link in terminal → open it → **Continue**.
 - **Friend sign-up:** needs a join cookie, which the share-link/invite pages will set (planned). Until then, insert a party with a known `join_token_hash` and set the cookie in a test.
 - **Google:** needs real `GOOGLE_CLIENT_ID`/`SECRET` in `.env`.
+- **Turnstile:** the email form needs `TURNSTILE_SECRET` in `.env` (the production widget, which lists `localhost`). Open the app at `http://localhost:8787`, not `127.0.0.1`: tokens must come from `BETTER_AUTH_URL`'s hostname. Cloudflare's test keys don't work here, because their answers have no `action` and the hostname `example.com`.
 
 ## Gotchas
 
