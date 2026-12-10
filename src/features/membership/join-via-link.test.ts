@@ -50,7 +50,7 @@ describe('joinViaLink', () => {
   })
 
   it('join racing a lock: exactly one wins', async () => {
-    // The lock statement from data-model.md (lockParty arrives in step 6). It refuses while
+    // The lock statement from data-model.md, as lockParty (features/draw) runs it, minus the access check. It refuses while
     // anyone is pending, so either the join lands first and blocks the lock, or the lock lands
     // first and the join finds the party closed. Never both.
     const lock = (partyId: PartyId) =>

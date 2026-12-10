@@ -55,6 +55,17 @@ export async function setPartyStatus(db: Db, partyId: PartyId, status: PartyStat
   await db.update(parties).set({ status }).where(eq(parties.id, partyId))
 }
 
+/**
+ * A party with `size` people in the draw: the owner plus guests named Guest 1, Guest 2, …
+ * Left open; lock it with lockParty (or setPartyStatus) to draw.
+ */
+export async function createPartyOf(db: Db, size: number, name = 'Office party') {
+  const party = await createTestParty(db, name)
+  const guests: Actor[] = []
+  for (let i = 1; i < size; i++) guests.push(await addMember(db, party.partyId, { name: `Guest ${i}` }))
+  return { ...party, guests, everyone: [party.owner, ...guests] }
+}
+
 /** A party with a known share-link token. */
 export async function createPartyWithShareLink(db: Db, name = 'Office party') {
   const party = await createTestParty(db, name)

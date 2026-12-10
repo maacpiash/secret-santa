@@ -1,0 +1,55 @@
+// Who the logged-in user is buying for, after the draw. The ONLY read of `assignments` in the
+// app, and it reads one row: the one where giver_id is the current user. No screen lists
+// pairings, not even for owners or the platform owner (AGENTS.md hard rule 2).
+import { and, eq } from 'drizzle-orm'
+import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
+import type { Actor, IsoDate, PartyId, Result } from '../../domain/types'
+import { user } from '../../infrastructure/data/auth-schema'
+import type { Db } from '../../infrastructure/data/client'
+import { assignments, parties, partyMembers } from '../../infrastructure/data/schema'
+
+export type MyRecipient = {
+  party: { id: PartyId; name: string; budgetCents: number | null; currency: string; swapDate: IsoDate | null }
+  /**
+   * `buying_for`: here's your recipient. `not_in_draw`: a host left you out of it.
+   * `no_recipient`: you were in the draw but your recipient has since gone (a manual fix for now).
+   */
+  outcome: { kind: 'buying_for'; name: string } | { kind: 'not_in_draw' } | { kind: 'no_recipient' }
+}
+
+export async function getMyRecipient(
+  { db }: { db: Db },
+  actor: Actor,
+  partyId: PartyId,
+): Promise<Result<MyRecipient, PartyAccessError | 'not_drawn'>> {
+  const access = await requirePartyRole(db, partyId, actor.id, 'guest')
+  if (!access.ok) return access
+  if (access.value.partyStatus !== 'drawn') return { ok: false, error: 'not_drawn' }
+
+  const [party, me, mine] = await Promise.all([
+    db
+      .select({ id: parties.id, name: parties.name, budgetCents: parties.budgetCents, currency: parties.currency, swapDate: parties.swapDate })
+      .from(parties)
+      .where(eq(parties.id, partyId))
+      .get(),
+    db
+      .select({ participates: partyMembers.participates })
+      .from(partyMembers)
+      .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, actor.id)))
+      .get(),
+    db
+      .select({ name: user.name })
+      .from(assignments)
+      .innerJoin(user, eq(user.id, assignments.recipientId))
+      .where(and(eq(assignments.partyId, partyId), eq(assignments.giverId, actor.id)))
+      .get(),
+  ])
+  if (!party || !me) return { ok: false, error: 'party_not_found' }
+
+  const outcome: MyRecipient['outcome'] = mine
+    ? { kind: 'buying_for', name: mine.name }
+    : me.participates
+      ? { kind: 'no_recipient' }
+      : { kind: 'not_in_draw' }
+  return { ok: true, value: { party, outcome } }
+}

@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
 import { authRoutes } from './features/auth/routes'
+import { drawRoutes } from './features/draw/routes'
 import { signUpPolicy } from './features/auth/sign-up-policy'
 import { inviteRoutes } from './features/invites/routes'
 import { membershipRoutes } from './features/membership/routes'
@@ -44,5 +45,6 @@ app.route('/', authRoutes)
 app.route('/', partyRoutes)
 app.route('/', membershipRoutes)
 app.route('/', inviteRoutes)
+app.route('/', drawRoutes)
 
 export default app

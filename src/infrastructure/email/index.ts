@@ -7,7 +7,7 @@ import { cloudflareMailer } from './cloudflare'
  * `kind` is what logs show: never log the subject, the body or the recipient (a code's subject holds the code).
  */
 export type Email = {
-  kind: 'code' | 'magic-link' | 'invite'
+  kind: 'code' | 'magic-link' | 'invite' | 'draw'
   to: string
   subject: string
   text: string
@@ -105,6 +105,23 @@ export const emails = {
       subject: `${p.inviterName} invited you to ${p.partyName} on Secret Santa`,
       text: `${intro}\n\nOpen this link to accept:\n\n${p.url}\n\n${outro}`,
       html: toHtml([intro, { link: p.url, label: 'Accept the invite' }, outro]),
+    }
+  },
+
+  /**
+   * The draw is done. Only a link: the recipient's name stays behind the login, so a forwarded
+   * email, a shared inbox or a phone's notification preview gives nothing away.
+   */
+  drawDone: (to: string, p: { partyName: string; url: string; from?: Email['from'] }): Email => {
+    const intro = `Names have been drawn for "${p.partyName}".`
+    const outro = "We don't put the name in emails, so nobody who sees this one can find out. Keep it to yourself!"
+    return {
+      kind: 'draw',
+      to,
+      from: p.from,
+      subject: `Names are drawn for ${p.partyName}`,
+      text: `${intro}\n\nLog in to see who you're buying for:\n\n${p.url}\n\n${outro}`,
+      html: toHtml([intro, { link: p.url, label: "See who you're buying for" }, outro]),
     }
   },
 

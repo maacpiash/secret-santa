@@ -1,5 +1,6 @@
 // The party page. Any non-removed member sees the party's details; owners also get the
-// management view (who's joined, share link state). No pairings here, ever.
+// management view (who's joined, share link state). No pairings here, ever: after the draw, each
+// person's recipient is on the draw feature's own page (/parties/:id/recipient).
 import { and, asc, desc, eq, isNotNull, ne } from 'drizzle-orm'
 import type { Actor, MemberRole, MemberStatus, PartyId, Result, UserId } from '../../domain/types'
 import { user } from '../../infrastructure/data/auth-schema'
@@ -30,6 +31,7 @@ async function loadPartyPage(db: Db, actor: Actor, partyId: PartyId) {
       shareLinkEnabled: isNotNull(parties.joinTokenHash),
       role: partyMembers.role,
       memberStatus: partyMembers.status,
+      participates: partyMembers.participates,
     })
     .from(partyMembers)
     .innerJoin(parties, eq(parties.id, partyMembers.partyId))
@@ -37,8 +39,13 @@ async function loadPartyPage(db: Db, actor: Actor, partyId: PartyId) {
     .get()
   if (!row) return null
 
-  const { shareLinkEnabled, role, memberStatus, ...party } = row
-  const viewer: { userId: UserId; role: MemberRole; status: MemberStatus } = { userId: actor.id, role, status: memberStatus }
+  const { shareLinkEnabled, role, memberStatus, participates, ...party } = row
+  const viewer: { userId: UserId; role: MemberRole; status: MemberStatus; participates: boolean } = {
+    userId: actor.id,
+    role,
+    status: memberStatus,
+    participates,
+  }
   const isOwner = role === 'owner' && memberStatus === 'approved'
 
   return {

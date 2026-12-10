@@ -1,0 +1,77 @@
+import { MIN_DRAW_PARTICIPANTS } from '../../domain/types'
+import { Layout } from '../../presentation/views/layout'
+import type { MyRecipient } from './get-my-recipient'
+import type { DrawPreview } from './preview-draw'
+
+const formatBudget = (cents: number, currency: string) =>
+  new Intl.NumberFormat('en-AU', { style: 'currency', currency, minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100)
+
+// UTC on both sides, so a calendar date never shifts a day with the server's time zone.
+const formatDate = (isoDate: string) =>
+  new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(`${isoDate}T00:00:00Z`),
+  )
+
+/** For browsers without the Popover API: the party page links here instead of opening its dialog. */
+export function DrawConfirmPage({ preview }: { preview: DrawPreview }) {
+  const back = `/parties/${preview.partyId}`
+  const enough = preview.participants >= MIN_DRAW_PARTICIPANTS
+  return (
+    <Layout title={`Draw names for ${preview.name}`}>
+      <h1>Draw names for {preview.name}?</h1>
+      {enough ? (
+        <>
+          <p>
+            {preview.participants} people are in the draw. Each of them gets an email saying names are drawn, and can then log in
+            to see who they're buying for.
+          </p>
+          <p>
+            <strong>This can't be undone.</strong> Nobody, not even the hosts, can see who drew whom.
+          </p>
+          <form method="post" action={`${back}/draw`}>
+            <button class="primary" type="submit">
+              Draw names
+            </button>
+          </form>
+        </>
+      ) : (
+        <p>
+          At least {MIN_DRAW_PARTICIPANTS} people need to be in the draw; there are {preview.participants}. Unlock the party to add
+          people.
+        </p>
+      )}
+      <p>
+        <a href={back}>Back to the party</a>
+      </p>
+    </Layout>
+  )
+}
+
+export function RecipientPage({ data }: { data: MyRecipient }) {
+  const { party, outcome } = data
+  return (
+    <Layout title={`${party.name}: your recipient`}>
+      <p>
+        <a href={`/parties/${party.id}`}>← Back to the party</a>
+      </p>
+      <h1>{party.name}</h1>
+      {outcome.kind === 'buying_for' ? (
+        <>
+          <p>You're buying a gift for</p>
+          <p class="recipient">{outcome.name}</p>
+          <dl>
+            <dt>Budget</dt>
+            <dd>{party.budgetCents === null ? 'Not set' : formatBudget(party.budgetCents, party.currency)}</dd>
+            <dt>Swap date</dt>
+            <dd>{party.swapDate ? formatDate(party.swapDate) : 'Not set'}</dd>
+          </dl>
+          <p class="muted">Keep it a secret! Only you can see this: not the hosts, not anyone.</p>
+        </>
+      ) : outcome.kind === 'not_in_draw' ? (
+        <p>You're not in the draw for this party, so you're not buying for anyone.</p>
+      ) : (
+        <p>The person you drew has left the party. Ask a host to sort it out.</p>
+      )}
+    </Layout>
+  )
+}

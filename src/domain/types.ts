@@ -25,6 +25,12 @@ export const canCreateParties = (role: PlatformRole) => role === 'admin' || role
 export const PARTY_STATUSES = ['open', 'locked', 'drawn'] as const
 export type PartyStatus = (typeof PARTY_STATUSES)[number]
 
+/**
+ * The fewest people a draw can have. With 2, each knows who drew them; 3 is the smallest party
+ * where it stays a secret. Shared: the draw enforces it, the party page explains it.
+ */
+export const MIN_DRAW_PARTICIPANTS = 3
+
 /** Role within one party. A party can have several owners (co-hosts). */
 export const MEMBER_ROLES = ['owner', 'guest'] as const
 export type MemberRole = (typeof MEMBER_ROLES)[number]

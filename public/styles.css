@@ -34,7 +34,8 @@ dialog[popover]::backdrop { background: #0006; }
 .with-popover { display: none; }
 @supports selector(:popover-open) {
   .with-popover { display: inline; }
-  .without-popover { display: none; }
+  /* a.button sets display too, and would win on specificity. */
+  .without-popover, a.button.without-popover { display: none; }
 }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
 dt { font-weight: 500; }
@@ -42,3 +43,4 @@ dd { margin: 0; }
 .email-name { display: flex; align-items: center; gap: .25rem; font-weight: 400; }
 .email-name input { flex: 1; min-width: 0; }
 input.share-link { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: .85rem; }
+.recipient { font-size: 2rem; font-weight: 700; margin: .25rem 0 1rem; }

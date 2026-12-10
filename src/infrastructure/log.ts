@@ -34,6 +34,10 @@ export type AuditEvent =
   | 'member.co_host_changed'
   | 'member.participation_changed'
   | 'member.left'
+  // The draw (never who drew whom)
+  | 'party.locked'
+  | 'party.unlocked'
+  | 'party.drawn'
 
 export type AuditFields = Record<string, string | number | boolean | null | undefined>
 

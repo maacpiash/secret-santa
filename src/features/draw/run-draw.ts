@@ -1,0 +1,91 @@
+// Owners run the draw on a locked party: one gift loop through everyone who's approved and in the
+// draw, written with the status change in ONE db.batch() (a transaction), then an email to each
+// participant. A double-click, a retry or two owners at once can't draw twice: the second batch
+// fails on the assignments' primary key, or on the trigger that only allows them while locked,
+// and nothing of it is written.
+import { and, eq } from 'drizzle-orm'
+import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
+import { MIN_DRAW_PARTICIPANTS, type Actor, type PartyId, type Result, type UserId } from '../../domain/types'
+import { user } from '../../infrastructure/data/auth-schema'
+import type { Db } from '../../infrastructure/data/client'
+import { assignments, parties, partyMembers } from '../../infrastructure/data/schema'
+import { emails, type Mailer } from '../../infrastructure/email'
+import { cryptoRandomInt } from '../../infrastructure/security/random'
+import { partyStatus } from './party-status'
+import { drawLoop, type RandomInt } from './shuffle'
+
+export type RunDrawError =
+  | PartyAccessError
+  | 'party_not_locked'
+  | 'already_drawn'
+  | 'not_enough_participants'
+  /** Someone in the draw deleted their account mid-draw. Nothing was written; drawing again works. */
+  | 'participants_changed'
+
+export type RunDrawDeps = { db: Db; mailer: Mailer; baseUrl: string; now?: () => Date; randomInt?: RandomInt }
+
+// D1 allows 100 bound parameters per statement; an assignment row has 4.
+const ROWS_PER_INSERT = 25
+
+export async function runDraw(
+  { db, mailer, baseUrl, now = () => new Date(), randomInt = cryptoRandomInt }: RunDrawDeps,
+  actor: Actor,
+  partyId: PartyId,
+): Promise<Result<{ participants: number }, RunDrawError>> {
+  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+  if (!access.ok) return access
+  if (access.value.partyStatus === 'drawn') return { ok: false, error: 'already_drawn' }
+  if (access.value.partyStatus !== 'locked') return { ok: false, error: 'party_not_locked' }
+
+  // The party is locked, so this list can't change (the triggers freeze it), except by someone
+  // deleting their account; then the batch fails and nothing is written.
+  const [party, people] = await Promise.all([
+    db.select({ name: parties.name, emailName: parties.emailName }).from(parties).where(eq(parties.id, partyId)).get(),
+    db
+      .select({ id: partyMembers.userId, email: user.email })
+      .from(partyMembers)
+      .innerJoin(user, eq(user.id, partyMembers.userId))
+      .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.status, 'approved'), eq(partyMembers.participates, true)))
+      .all(),
+  ])
+  if (!party) return { ok: false, error: 'party_not_found' }
+  if (people.length < MIN_DRAW_PARTICIPANTS) return { ok: false, error: 'not_enough_participants' }
+
+  const at = now()
+  const rows = drawLoop(
+    people.map((p) => p.id),
+    randomInt,
+  ).map(({ giver, recipient }) => ({ partyId, giverId: giver as UserId, recipientId: recipient as UserId, createdAt: at }))
+  const inserts = []
+  for (let i = 0; i < rows.length; i += ROWS_PER_INSERT) inserts.push(db.insert(assignments).values(rows.slice(i, i + ROWS_PER_INSERT)))
+
+  try {
+    // Assignments first: their trigger only accepts them while the party is still locked.
+    await db.batch([
+      ...(inserts as [(typeof inserts)[number], ...typeof inserts]),
+      db
+        .update(parties)
+        .set({ status: 'drawn', drawnAt: at, drawnBy: actor.id })
+        .where(and(eq(parties.id, partyId), eq(parties.status, 'locked'))),
+    ])
+  } catch (err) {
+    // Nothing was written. Someone else drew or unlocked first, or a participant's row went.
+    switch (await partyStatus(db, partyId)) {
+      case 'drawn':
+        return { ok: false, error: 'already_drawn' }
+      case 'open':
+        return { ok: false, error: 'party_not_locked' }
+      case 'locked':
+        console.error('Draw failed while locked', err)
+        return { ok: false, error: 'participants_changed' }
+      default:
+        return { ok: false, error: 'party_not_found' }
+    }
+  }
+
+  // Each email links to the reveal page, never names anyone (see emails.drawDone).
+  const url = new URL(`/parties/${partyId}/recipient`, baseUrl).toString()
+  const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
+  await Promise.all(people.map((p) => mailer.send(emails.drawDone(p.email, { partyName: party.name, url, from }))))
+  return { ok: true, value: { participants: people.length } }
+}

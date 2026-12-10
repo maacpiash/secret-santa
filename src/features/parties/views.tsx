@@ -1,4 +1,4 @@
-import type { MemberRole, MemberStatus, PartyStatus } from '../../domain/types'
+import { MIN_DRAW_PARTICIPANTS, type MemberRole, type MemberStatus, type PartyStatus } from '../../domain/types'
 import { Layout } from '../../presentation/views/layout'
 import type { MyParty } from './list-my-parties'
 import type { PartyPage as PartyPageData } from './get-party'
@@ -162,6 +162,7 @@ export function PartyPage(props: { page: PartyPageData; newShareLink?: string })
         <dd>{roleText(viewer.role, viewer.status)}</dd>
       </dl>
       {viewer.status === 'pending' && <p class="muted">A host needs to approve you before you're in the draw.</p>}
+      {viewer.status === 'approved' && <DrawStatus partyId={party.id} status={party.status} participates={viewer.participates} />}
 
       {management && (
         <>
@@ -187,6 +188,7 @@ export function PartyPage(props: { page: PartyPageData; newShareLink?: string })
             newLink={props.newShareLink}
           />
           <PeopleSection partyId={party.id} open={party.status === 'open'} viewerId={viewer.userId} members={management.members} />
+          <DrawSection partyId={party.id} partyName={party.name} status={party.status} members={management.members} />
         </>
       )}
 
@@ -233,6 +235,102 @@ function LeaveControl(props: { partyId: string; partyName: string; isOwner: bool
 }
 
 type Member = NonNullable<PartyPageData['management']>['members'][number]
+
+/** What everyone in the party sees about the draw; the recipient itself is on the draw feature's page. */
+function DrawStatus(props: { partyId: string; status: PartyStatus; participates: boolean }) {
+  if (props.status === 'locked') return <p class="muted">The hosts have locked the party, ready to draw names.</p>
+  if (props.status !== 'drawn') return null
+  if (!props.participates) return <p class="muted">Names have been drawn. You're not in the draw for this party.</p>
+  return (
+    <p>
+      {/* The draw feature's page: a separate step, so opening the party doesn't show the name to anyone nearby. */}
+      <a class="button primary" href={`/parties/${props.partyId}/recipient`}>
+        See who you're buying for
+      </a>
+    </p>
+  )
+}
+
+/**
+ * Hosts' controls for the lock and the draw, posting to the draw feature's routes. Locking needs
+ * nobody waiting; drawing needs a locked party with at least MIN_DRAW_PARTICIPANTS in the draw, and
+ * is confirmed in a popover (or, without the Popover API, on the draw feature's confirmation page).
+ */
+function DrawSection(props: { partyId: string; partyName: string; status: PartyStatus; members: Member[] }) {
+  const base = `/parties/${props.partyId}`
+  const pending = props.members.filter((m) => m.status === 'pending').length
+  const inDraw = props.members.filter((m) => m.status === 'approved' && m.participates).length
+
+  if (props.status === 'drawn') {
+    return (
+      <section>
+        <h2>The draw</h2>
+        <p class="muted">Names have been drawn, and everyone in the draw got an email. Nobody can see who drew whom, not even hosts.</p>
+      </section>
+    )
+  }
+
+  if (props.status === 'open') {
+    return (
+      <section>
+        <h2>The draw</h2>
+        <p class="muted">
+          When everyone's in, lock the party: nobody can then join, leave or change who's in the draw. You can unlock it again until
+          names are drawn.
+        </p>
+        {pending > 0 ? (
+          <p class="muted">Approve or decline everyone waiting to join first.</p>
+        ) : (
+          <form method="post" action={`${base}/lock`}>
+            <button type="submit">Lock the party</button>
+          </form>
+        )}
+      </section>
+    )
+  }
+
+  return (
+    <section>
+      <h2>The draw</h2>
+      {inDraw >= MIN_DRAW_PARTICIPANTS ? (
+        <>
+          <p class="muted">
+            {inDraw} people are in the draw. Drawing emails each of them; they log in to see who they're buying for.
+          </p>
+          <p>
+            <a class="button primary without-popover" href={`${base}/draw`}>
+              Draw names
+            </a>
+            <button type="button" class="primary with-popover" popovertarget="draw-dialog">
+              Draw names
+            </button>
+          </p>
+          <dialog id="draw-dialog" popover="auto" aria-labelledby="draw-dialog-title">
+            <h2 id="draw-dialog-title">Draw names for {props.partyName}?</h2>
+            <p>
+              {inDraw} people get an email. <strong>This can't be undone</strong>, and nobody, not even the hosts, can see who drew whom.
+            </p>
+            <form method="post" action={`${base}/draw`}>
+              <button class="primary" type="submit">
+                Draw names
+              </button>
+            </form>
+            <button type="button" popovertarget="draw-dialog" popovertargetaction="hide">
+              Not yet
+            </button>
+          </dialog>
+        </>
+      ) : (
+        <p class="muted">
+          At least {MIN_DRAW_PARTICIPANTS} people need to be in the draw; there are {inDraw}. Unlock the party to add people.
+        </p>
+      )}
+      <form method="post" action={`${base}/unlock`}>
+        <button type="submit">Unlock the party</button>
+      </form>
+    </section>
+  )
+}
 
 /**
  * Owners' list of who's joined, with the actions for each person. The forms post to the

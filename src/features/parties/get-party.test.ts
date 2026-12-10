@@ -14,7 +14,7 @@ describe('getParty', () => {
     const result = await getParty({ db }, owner, partyId)
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.value.viewer).toEqual({ userId: owner.id, role: 'owner', status: 'approved' })
+    expect(result.value.viewer).toEqual({ userId: owner.id, role: 'owner', status: 'approved', participates: true })
     expect(result.value.party).toMatchObject({ id: partyId, name: 'Office party', status: 'open', budgetCents: 5000 })
     expect(result.value.management?.shareLinkEnabled).toBe(false)
     expect(result.value.management?.members.map((m) => [m.name, m.role, m.status])).toEqual([
@@ -33,7 +33,7 @@ describe('getParty', () => {
     const asGuest = await getParty({ db }, guest, partyId)
     const asPending = await getParty({ db }, pending, partyId)
     expect(asGuest.ok && asGuest.value.management).toBe(null)
-    expect(asPending.ok && asPending.value.viewer).toEqual({ userId: pending.id, role: 'guest', status: 'pending' })
+    expect(asPending.ok && asPending.value.viewer).toEqual({ userId: pending.id, role: 'guest', status: 'pending', participates: true })
     expect(asPending.ok && asPending.value.management).toBe(null)
   })
 
