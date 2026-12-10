@@ -46,7 +46,11 @@ function ownerError(c: Ctx, error: PartyAccessError | 'party_not_open' | 'invite
   }
 }
 
-const count = (c: Ctx, name: string) => Number(c.req.query(name) ?? 0) || 0
+// The counts after sending, from our own redirect: a whole number no bigger than one send can be.
+const count = (c: Ctx, name: string) => {
+  const n = Number(c.req.query(name))
+  return Number.isInteger(n) && n > 0 ? Math.min(n, MAX_INVITES_PER_SEND) : 0
+}
 
 inviteRoutes.get('/parties/:id/invites', async (c) => {
   const partyId = partyIdParam(c)

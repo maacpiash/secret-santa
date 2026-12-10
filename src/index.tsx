@@ -1,5 +1,6 @@
 // Composition root: the only place that wires features into the app.
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
 import { authRoutes } from './features/auth/routes'
 import { signUpPolicy } from './features/auth/sign-up-policy'
@@ -10,12 +11,22 @@ import { createMailer } from './infrastructure/email'
 import type { AppEnv } from './presentation/app-env'
 import { services } from './presentation/middleware'
 import { baseSecurityHeaders, contentSecurityPolicy } from './presentation/security-headers'
+import { MessagePage } from './presentation/views/message-page'
+
+const MAX_BODY_BYTES = 64 * 1024 // not exported: named exports of a Worker's main module are entrypoints
 
 const app = new Hono<AppEnv>()
 
 app.use(baseSecurityHeaders) // HSTS, nosniff, Referrer-Policy, Permissions-Policy, ...
 app.use(contentSecurityPolicy) // no scripts, styles only from public/; the login page allows Turnstile's
 app.use(csrf()) // form POSTs must come from our own origin
+// Every form is small: the largest, 50 invite addresses, is about 13 KB. Refused before parsing.
+app.use(
+  bodyLimit({
+    maxSize: MAX_BODY_BYTES,
+    onError: (c) => c.html(<MessagePage title="Too much text" message="That form was too big to send. Try sending less at once." />, 413),
+  }),
+)
 app.use(
   services({
     mailer: createMailer, // Cloudflare Email Sending; the console locally (EMAIL_TRANSPORT)

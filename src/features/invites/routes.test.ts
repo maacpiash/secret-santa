@@ -1,7 +1,7 @@
 // HTTP checks for the invite landing page, logged out (the path a new invitee takes).
 import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { createTestParty, inviteByEmail, testDb } from '../../../tests/fixtures'
+import { createTestParty, emailOf, inviteByEmail, sessionCookie, testDb } from '../../../tests/fixtures'
 
 const BASE = 'http://localhost:8787'
 const get = (path: string) => exports.default.fetch(new Request(`${BASE}${path}`, { redirect: 'manual' }))
@@ -27,5 +27,20 @@ describe('GET /i/:token (logged out)', () => {
     const res = await get('/i/not-a-real-token')
     expect(res.status).toBe(404)
     expect(res.headers.getSetCookie()).toEqual([])
+  })
+})
+
+describe('GET /parties/:id/invites?sent=…', () => {
+  const db = testDb()
+
+  it('only shows whole, non-negative counts no bigger than one send', async () => {
+    const { owner, partyId } = await createTestParty(db)
+    const cookie = await sessionCookie(emailOf(owner))
+    const res = await exports.default.fetch(
+      new Request(`${BASE}/parties/${partyId}/invites?sent=1e9&members=-3&pending=1.5`, { headers: { cookie } }),
+    )
+    const html = await res.text()
+    expect(html).toContain('Sent 50 invites.')
+    expect(html).not.toContain('already')
   })
 })
