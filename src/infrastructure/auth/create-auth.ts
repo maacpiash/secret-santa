@@ -5,6 +5,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
+import { personName } from '../../domain/text'
 import * as authSchema from '../data/auth-schema'
 import { emails, sendAfterResponse, type Email, type Mailer } from '../email'
 import { logEvent } from '../log'
@@ -128,7 +129,9 @@ export function createAuthWithDb(
               logEvent('signup.refused', { reason: 'not_invited', via: hookCtx?.path, addressHash: await sha256Hex(email) })
               return false // Better Auth aborts the sign-up
             }
-            return { data: { ...user, email, role: isPlatformOwner ? 'admin' : 'user' } }
+            // Google's name gets the same cleaning as a typed one (code sign-ups are already clean).
+            const name = personName(user.name ?? '') || email.split('@')[0]
+            return { data: { ...user, email, name, role: isPlatformOwner ? 'admin' : 'user' } }
           },
           after: async (user, hookCtx) => {
             logEvent('signup.succeeded', { userId: user.id, via: hookCtx?.path })

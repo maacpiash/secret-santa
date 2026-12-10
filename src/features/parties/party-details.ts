@@ -1,5 +1,6 @@
 // The editable details of a party (name, budget, swap date, email name): validating what an owner
 // typed, and turning stored values back into form values. Pure, so it's shared by create and edit.
+import { charCount, oneLine } from '../../domain/text'
 import type { IsoDate } from '../../domain/types'
 
 export const MAX_NAME_LENGTH = 80
@@ -35,9 +36,9 @@ export function parsePartyDetails(form: PartyDetailsForm, reserved: readonly str
   const errors: PartyDetailsErrors = {}
   const taken = new Set([...RESERVED_EMAIL_NAMES, ...reserved.map((r) => r.toLowerCase())])
 
-  const name = form.name.trim().replace(/\s+/g, ' ')
+  const name = oneLine(form.name) // shown to every guest and in email subjects
   if (!name) errors.name = 'Give the party a name.'
-  else if (name.length > MAX_NAME_LENGTH) errors.name = `Keep the name under ${MAX_NAME_LENGTH} characters.`
+  else if (charCount(name) > MAX_NAME_LENGTH) errors.name = `Keep the name under ${MAX_NAME_LENGTH} characters.`
 
   const budgetCents = parseBudget(form.budget)
   if (budgetCents === undefined) errors.budget = 'Enter the budget as an amount, like 50 or 49.95.'

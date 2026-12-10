@@ -40,6 +40,15 @@ describe('parsePartyDetails', () => {
     if (!r.ok) expect(Object.keys(r.errors).sort()).toEqual(['budget', 'emailName', 'name', 'swapDate'])
   })
 
+  it('puts the name on one line, without control characters or bidi overrides', () => {
+    const r = parsePartyDetails({ name: 'Office\r\nBcc: x\u0000 \u202Eparty', budget: '', swapDate: '', emailName: '' })
+    expect(r.ok && r.value.name).toBe('Office Bcc: x party')
+  })
+
+  it('counts emoji as one character each', () => {
+    expect(parsePartyDetails({ name: '🎄'.repeat(80), budget: '', swapDate: '', emailName: '' }).ok).toBe(true)
+  })
+
   it('rejects overlong names and absurd budgets', () => {
     const r = parsePartyDetails({ name: 'x'.repeat(81), budget: '100000.01', swapDate: '', emailName: '' })
     expect(r.ok).toBe(false)
