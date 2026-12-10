@@ -2,6 +2,8 @@ import { Hono, type Context } from 'hono'
 import type { PartyId, UserId } from '../../domain/types'
 import type { AppEnv } from '../../presentation/app-env'
 import { clearJoinContext, setJoinContext } from '../../presentation/cookies'
+import { audit } from '../../presentation/audit'
+import type { AuditEvent, AuditFields } from '../../infrastructure/log'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { MessagePage } from '../../presentation/views/message-page'
 import { approveMember, type MemberActionInput } from './approve-member'
@@ -55,6 +57,7 @@ membershipRoutes.get('/p/:token', async (c) => {
 membershipRoutes.post('/p/:token', requireUser, async (c) => {
   const result = await joinViaLink({ db: c.var.db }, currentActor(c), c.req.param('token'))
   if (!result.ok) return linkError(c, result.error)
+  audit(c, 'party.joined_by_link', { partyId: result.value.partyId })
   clearJoinContext(c) // done with it: they're in (or were already)
   return c.redirect(`/parties/${result.value.partyId}`, 303)
 })
@@ -91,7 +94,13 @@ const MESSAGES: Record<Exclude<MemberActionError, 'not_pending'>, [status: 403 |
   last_owner: [409, 'A party needs a host', 'Make someone else a host first.'],
 }
 
-function respond(c: Ctx, { partyId }: MemberActionInput, result: { ok: true } | { ok: false; error: MemberActionError }) {
+function respond(
+  c: Ctx,
+  { partyId, userId }: MemberActionInput,
+  result: { ok: true } | { ok: false; error: MemberActionError },
+  logged: [AuditEvent, AuditFields?],
+) {
+  if (result.ok) audit(c, logged[0], { partyId, memberId: userId, ...logged[1] })
   const back = `/parties/${partyId}`
   // 'not_pending' means they're already approved (e.g. a double-click): nothing to report.
   if (result.ok || result.error === 'not_pending') return c.redirect(back, 303)
@@ -100,21 +109,24 @@ function respond(c: Ctx, { partyId }: MemberActionInput, result: { ok: true } | 
 }
 
 membershipRoutes.post('/parties/:id/members/:userId/approve', async (c) =>
-  respond(c, target(c), await approveMember({ db: c.var.db }, currentActor(c), target(c))),
+  respond(c, target(c), await approveMember({ db: c.var.db }, currentActor(c), target(c)), ['member.approved']),
 )
 
 membershipRoutes.post('/parties/:id/members/:userId/remove', async (c) =>
-  respond(c, target(c), await removeMember({ db: c.var.db }, currentActor(c), target(c))),
+  respond(c, target(c), await removeMember({ db: c.var.db }, currentActor(c), target(c)), ['member.removed']),
 )
 
 membershipRoutes.post('/parties/:id/members/:userId/co-host', async (c) => {
   const coHost = await flag(c, 'coHost')
-  return respond(c, target(c), await setCoHost({ db: c.var.db }, currentActor(c), { ...target(c), coHost }))
+  return respond(c, target(c), await setCoHost({ db: c.var.db }, currentActor(c), { ...target(c), coHost }), ['member.co_host_changed', { coHost }])
 })
 
 membershipRoutes.post('/parties/:id/members/:userId/participates', async (c) => {
   const participates = await flag(c, 'participates')
-  return respond(c, target(c), await setParticipates({ db: c.var.db }, currentActor(c), { ...target(c), participates }))
+  return respond(c, target(c), await setParticipates({ db: c.var.db }, currentActor(c), { ...target(c), participates }), [
+    'member.participation_changed',
+    { participates },
+  ])
 })
 
 // ─── Leaving ────────────────────────────────────────────────────────────────
@@ -150,5 +162,6 @@ membershipRoutes.post('/parties/:id/leave', async (c) => {
   const partyId = c.req.param('id') as PartyId
   const result = await leaveParty({ db: c.var.db }, currentActor(c), partyId)
   if (!result.ok) return leaveError(c, result.error, partyId)
+  audit(c, 'member.left', { partyId })
   return c.redirect('/', 303)
 })

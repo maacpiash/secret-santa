@@ -24,11 +24,13 @@ src/
     email/cloudflare.ts          Mailer over the `send_email` binding (Cloudflare Email Sending)
     security/tokens.ts           randomToken(), sha256Hex()
     security/turnstile.ts        verifyTurnstile(): siteverify, failing closed
+    log.ts                       logEvent(): audit events as JSON lines (docs/logging.md)
   presentation/
     app-env.ts                   Hono env type: Bindings + Variables (db, auth, email, user)
     middleware.ts                services (per-request db/auth + session), requireUser, requirePlatformRole, currentActor
     cookies.ts                   our signed cookies: code-to-browser binding, join context
     http.ts                      safeNext, forwardCookies, form helpers
+    audit.ts                     audit() / auditRefusal(): route events with the user id (and IP on refusals)
     rate-limit.tsx               Workers Rate Limiting bindings: per-IP login, per-address email, per-host invite limits
     security-headers.ts          HSTS, nosniff, Permissions-Policy; the CSP: strict (no scripts), turnstileCsp(nonce) for the login form
     views/layout.tsx             page shell

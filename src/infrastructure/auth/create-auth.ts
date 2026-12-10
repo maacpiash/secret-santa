@@ -7,6 +7,8 @@ import { drizzle } from 'drizzle-orm/d1'
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 import * as authSchema from '../data/auth-schema'
 import { emails, sendAfterResponse, type Email, type Mailer } from '../email'
+import { logEvent } from '../log'
+import { sha256Hex } from '../security/tokens'
 import { createAuthOptions } from './options'
 
 /** What auth needs from the Worker's env. CloudflareBindings satisfies this. */
@@ -112,7 +114,10 @@ export function createAuthWithDb(
             // Codes verify the address before the account exists. A Google account whose address
             // Google hasn't verified could belong to anyone, e.g. someone using a share link to
             // sign up as a friend's address before the friend does.
-            if (user.emailVerified !== true) return false
+            if (user.emailVerified !== true) {
+              logEvent('signup.refused', { reason: 'unverified_email', via: hookCtx?.path, addressHash: await sha256Hex(normalizeEmail(user.email)) })
+              return false
+            }
             const email = normalizeEmail(user.email)
             // Only a confirmed inbox can become platform owner. The unique index in the
             // invariants migration stops a second one regardless.
@@ -120,9 +125,28 @@ export function createAuthWithDb(
             // Browser requests (Google callback) carry `request`; server-side auth.api calls carry `headers`.
             const headers = new Headers(hookCtx?.request?.headers ?? hookCtx?.headers ?? undefined)
             if (!isPlatformOwner && !(await canSignUp({ email, headers }))) {
+              logEvent('signup.refused', { reason: 'not_invited', via: hookCtx?.path, addressHash: await sha256Hex(email) })
               return false // Better Auth aborts the sign-up
             }
             return { data: { ...user, email, role: isPlatformOwner ? 'admin' : 'user' } }
+          },
+          after: async (user, hookCtx) => {
+            logEvent('signup.succeeded', { userId: user.id, via: hookCtx?.path })
+          },
+        },
+      },
+      // Every login, however it happened: `via` is Better Auth's endpoint (email code, magic link, Google).
+      session: {
+        create: {
+          after: async (session, hookCtx) => {
+            logEvent('login.succeeded', { userId: session.userId, via: hookCtx?.path })
+          },
+        },
+      },
+      account: {
+        create: {
+          after: async (account, hookCtx) => {
+            logEvent('account.google_added', { userId: account.userId, provider: account.providerId, via: hookCtx?.path })
           },
         },
       },

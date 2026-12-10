@@ -9,6 +9,7 @@ Secret Santa app on Cloudflare Workers: Hono + server-rendered `hono/jsx`, D1 vi
 | Roles, party lifecycle, privacy | [docs/product-rules.md](docs/product-rules.md) |
 | Tables, triggers, migrations | [docs/data-model.md](docs/data-model.md) |
 | Login and sign-up | [docs/auth.md](docs/auth.md) |
+| Audit events, what logs may hold | [docs/logging.md](docs/logging.md) |
 | Setup, env, scripts, gotchas | [docs/development.md](docs/development.md) |
 | Tests | [docs/testing.md](docs/testing.md) |
 | Deploying | [docs/deployment.md](docs/deployment.md) |

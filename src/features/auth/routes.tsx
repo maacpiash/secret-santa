@@ -3,6 +3,7 @@ import { GOOGLE_EMAIL_HAS_ACCOUNT, normalizeEmail } from '../../infrastructure/a
 import { TURNSTILE_FIELD, verifyTurnstile } from '../../infrastructure/security/turnstile'
 import type { AppEnv } from '../../presentation/app-env'
 import { bindCodeToBrowser, clearCodeBinding, getCodeBinding, getJoinContext } from '../../presentation/cookies'
+import { addressHash, audit, auditRefusal } from '../../presentation/audit'
 import { formString, forwardCookies, looksLikeEmail, safeNext } from '../../presentation/http'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { limitLoginsByIp, underLimit } from '../../presentation/rate-limit'
@@ -73,6 +74,7 @@ authRoutes.post('/login', async (c) => {
     action: 'login',
   })
   if (!human) {
+    auditRefusal(c, 'login.refused', { reason: 'bot_check', addressHash: await addressHash(email) })
     const error = "We couldn't confirm you're not a bot. Wait for the check above the button to finish, then try again."
     return loginPage(c, { next, email, error }, 403)
   }
@@ -84,6 +86,7 @@ authRoutes.post('/login', async (c) => {
   // And a few a day (login-email-cap.ts): counted whether or not an email goes out, so hitting
   // the cap doesn't reveal whether the address has an account.
   if (!(await claimLoginEmail({ db: c.var.db }, email))) {
+    auditRefusal(c, 'login.refused', { reason: 'daily_cap', addressHash: await addressHash(email) })
     const error = 'Too many login emails for that address today. Try again tomorrow, or continue with Google.'
     return loginPage(c, { next, email, error }, 429)
   }
@@ -92,6 +95,8 @@ authRoutes.post('/login', async (c) => {
     { db: c.var.db, auth: c.var.auth, platformOwnerEmail: c.env.PLATFORM_OWNER_EMAIL, headers: c.req.raw.headers },
     { email, join: await getJoinContext(c), next },
   )
+  // `method` says magic link (has an account) or code (new: sent only if allowed to sign up).
+  audit(c, 'login.email_requested', { method: result.method, addressHash: await addressHash(email) })
   if (result.method === 'magic-link') return c.html(<CheckEmailPage email={result.email} />)
 
   await bindCodeToBrowser(c, result.email)
@@ -107,6 +112,7 @@ authRoutes.post('/login/verify', async (c) => {
   const name = readName(formString(form.name))
 
   if ((await getCodeBinding(c)) !== email) {
+    auditRefusal(c, 'login.code_failed', { reason: 'other_browser', addressHash: await addressHash(email) })
     return loginPage(c, { next, email, error: 'Please start again in this browser to get a new code.' }, 400)
   }
   if (!/^\d{6}$/.test(otp) || !name) {
@@ -117,6 +123,7 @@ authRoutes.post('/login/verify', async (c) => {
     .signInEmailOTP({ body: { email, otp, name }, headers: c.req.raw.headers, asResponse: true })
     .catch(() => null)
   if (!res?.ok) {
+    auditRefusal(c, 'login.code_failed', { reason: 'wrong_code', addressHash: await addressHash(email) })
     return c.html(<CodePage email={email} next={next} error="That code didn't work. Check it, or start again for a new one." />, 400)
   }
 
@@ -138,7 +145,10 @@ authRoutes.post('/auth/continue', async (c) => {
     ? await c.var.auth.api.magicLinkVerify({ query: { token }, headers: c.req.raw.headers, asResponse: true }).catch(() => null)
     : null
   const signedIn = res?.headers.getSetCookie().some((cookie) => cookie.includes('session_token='))
-  if (!res || !signedIn) return c.html(<LinkExpiredPage />, 400)
+  if (!res || !signedIn) {
+    auditRefusal(c, 'login.link_failed')
+    return c.html(<LinkExpiredPage />, 400)
+  }
 
   forwardCookies(res, c)
   return c.redirect(safeNext(form.next), 303)
@@ -198,7 +208,10 @@ authRoutes.post('/account/google/unlink', requireUser, async (c) => {
   const res = await c.var.auth.api
     .unlinkAccount({ body: { accountId: google.rowId }, headers: c.req.raw.headers, asResponse: true })
     .catch(() => null)
-  if (res?.ok) return c.redirect('/account?google=unlinked', 303)
+  if (res?.ok) {
+    audit(c, 'account.google_unlinked')
+    return c.redirect('/account?google=unlinked', 303)
+  }
   // Better Auth wants a session from the last day for this (`freshAge`).
   const code = res ? ((await res.json<{ code?: string }>().catch(() => null))?.code ?? '') : ''
   return c.redirect(`/account?error=${code === 'SESSION_NOT_FRESH' ? 'not_fresh' : 'unlink_failed'}`, 303)
@@ -234,6 +247,7 @@ authRoutes.post('/account/delete', requireUser, async (c) => {
 
   const result = await deleteAccount({ db: c.var.db }, actor)
   if (!result.ok) return PLATFORM_OWNER_KEPT(c)
+  audit(c, 'account.deleted')
 
   // The session row went with the user; this clears the cookie.
   const res = await c.var.auth.api.signOut({ headers: c.req.raw.headers, asResponse: true }).catch(() => null)
@@ -243,6 +257,7 @@ authRoutes.post('/account/delete', requireUser, async (c) => {
 
 authRoutes.post('/logout', async (c) => {
   const next = safeNext((await c.req.parseBody()).next, '')
+  if (c.var.user) audit(c, 'logout')
   const res = await c.var.auth.api.signOut({ headers: c.req.raw.headers, asResponse: true })
   forwardCookies(res, c)
   // `next`: e.g. an invite opened while logged in as someone else; log in again, then go back to it.

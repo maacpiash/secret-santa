@@ -4,6 +4,7 @@
 // code is Better Auth's 3 tries per code.
 import type { Context, MiddlewareHandler } from 'hono'
 import type { AppEnv } from './app-env'
+import { auditRefusal } from './audit'
 import { MessagePage } from './views/message-page'
 
 type Limiter = 'AUTH_IP_LIMITER' | 'LOGIN_EMAIL_LIMITER' | 'INVITE_LIMITER'
@@ -13,12 +14,15 @@ export const clientIp = (c: Context<AppEnv>) => c.req.header('cf-connecting-ip')
 
 /** True while `key` is within the limiter's budget. Fails closed: if the limiter errors, it's over. */
 export async function underLimit(c: Context<AppEnv>, limiter: Limiter, key: string): Promise<boolean> {
+  let allowed = false
   try {
-    return (await c.env[limiter].limit({ key })).success
+    allowed = (await c.env[limiter].limit({ key })).success
   } catch (err) {
     console.error('Rate limiter failed', limiter, err)
-    return false
   }
+  // Not the key: for LOGIN_EMAIL_LIMITER it's an email address.
+  if (!allowed) auditRefusal(c, 'rate_limit.hit', { limiter, path: c.req.path })
+  return allowed
 }
 
 export function tooManyRequests(c: Context<AppEnv>, message: string, backTo?: string) {

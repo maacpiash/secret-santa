@@ -1,0 +1,42 @@
+// Security and audit events: one JSON object per line in Workers Logs (`observability` in
+// wrangler.jsonc), searchable by `event`. The catalogue is in docs/logging.md.
+//
+// Ids only: user, party and invite ids, a hash of an email address (`addressHash`), and the
+// caller's IP on refusals. Never an email address, a name, a code, a token, a link or a cookie.
+
+export type AuditEvent =
+  // Logging in and signing up
+  | 'login.email_requested'
+  | 'login.refused'
+  | 'login.code_failed'
+  | 'login.link_failed'
+  | 'login.succeeded'
+  | 'logout'
+  | 'signup.succeeded'
+  | 'signup.refused'
+  | 'rate_limit.hit'
+  // Your account
+  | 'account.google_added'
+  | 'account.google_unlinked'
+  | 'account.deleted'
+  // Hosts and guests
+  | 'party.created'
+  | 'party.updated'
+  | 'share_link.created'
+  | 'share_link.disabled'
+  | 'invites.sent'
+  | 'invite.resent'
+  | 'invite.revoked'
+  | 'invite.accepted'
+  | 'party.joined_by_link'
+  | 'member.approved'
+  | 'member.removed'
+  | 'member.co_host_changed'
+  | 'member.participation_changed'
+  | 'member.left'
+
+export type AuditFields = Record<string, string | number | boolean | null | undefined>
+
+export function logEvent(event: AuditEvent, fields: AuditFields = {}): void {
+  console.log({ event, ...fields })
+}

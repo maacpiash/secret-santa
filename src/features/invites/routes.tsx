@@ -4,6 +4,7 @@ import type { InviteId, MemberRole, PartyId } from '../../domain/types'
 import type { AppEnv } from '../../presentation/app-env'
 import { clearJoinContext, setJoinContext } from '../../presentation/cookies'
 import { formString } from '../../presentation/http'
+import { audit } from '../../presentation/audit'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { limitInviteSends } from '../../presentation/rate-limit'
 import { MessagePage } from '../../presentation/views/message-page'
@@ -83,6 +84,7 @@ inviteRoutes.post('/parties/:id/invites', async (c) => {
   const result = await sendInvites(inviteDeps(c), actor, { partyId, emails: list.emails, role })
   if (!result.ok) return ownerError(c, result.error, partyId)
   const { invited, alreadyMembers, alreadyInvited } = result.value
+  audit(c, 'invites.sent', { partyId, role, sent: invited.length })
   const q = new URLSearchParams({ sent: `${invited.length}`, members: `${alreadyMembers.length}`, pending: `${alreadyInvited.length}` })
   return c.redirect(`/parties/${partyId}/invites?${q}`, 303)
 })
@@ -92,6 +94,7 @@ inviteRoutes.post('/parties/:id/invites/:inviteId/resend', async (c) => {
   const inviteId = c.req.param('inviteId') as InviteId
   const result = await resendInvite(inviteDeps(c), currentActor(c), { partyId, inviteId })
   if (!result.ok) return ownerError(c, result.error, partyId)
+  audit(c, 'invite.resent', { partyId, inviteId })
   return c.redirect(`/parties/${partyId}/invites?resent=1`, 303)
 })
 
@@ -100,6 +103,7 @@ inviteRoutes.post('/parties/:id/invites/:inviteId/revoke', async (c) => {
   const inviteId = c.req.param('inviteId') as InviteId
   const result = await revokeInvite({ db: c.var.db }, currentActor(c), { partyId, inviteId })
   if (!result.ok) return ownerError(c, result.error, partyId)
+  audit(c, 'invite.revoked', { partyId, inviteId })
   return c.redirect(`/parties/${partyId}/invites`, 303)
 })
 
@@ -136,6 +140,7 @@ inviteRoutes.get('/i/:token', async (c) => {
 inviteRoutes.post('/i/:token', requireUser, async (c) => {
   const result = await acceptInvite({ db: c.var.db }, currentActor(c), c.req.param('token'))
   if (!result.ok) return inviteError(c, result.error)
+  audit(c, 'invite.accepted', { partyId: result.value.partyId })
   clearJoinContext(c)
   return c.redirect(`/parties/${result.value.partyId}`, 303)
 })

@@ -28,6 +28,9 @@
 	// Only the custom domain serves this Worker: workers.dev is already off because of the route,
 	// and preview URLs would be a second way in.
 	"preview_urls": false,
+	// Workers Logs: keeps what the Worker logs, and Cloudflare's request logs. Query strings are
+	// dropped from logged URLs: magic links carry their token in one.
+	"observability": { "enabled": true, "head_sampling_rate": 1, "redact_query_string": true },
 	// Static files (the stylesheet). Cloudflare serves a request that matches a file without
 	// running the Worker; everything else goes to the Worker.
 	"assets": { "directory": "./public" },

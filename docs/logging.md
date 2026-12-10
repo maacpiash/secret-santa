@@ -1,0 +1,47 @@
+# Logging
+
+Security and audit events go to **Workers Logs** as one JSON object per line (`observability` in `wrangler.jsonc`). Search them in the Cloudflare dashboard → Workers → `secret-santa` → Logs, by `event` (for example `event = "login.refused"`). Retention is Cloudflare's (7 days on Workers Paid).
+
+## What a line may hold
+
+**Ids only**: `userId` (the logged-in user, or `null`), `partyId`, `memberId`, `inviteId`, counts and flags, and on refusals the caller's `ip` (`cf-connecting-ip`), to trace abuse.
+
+**Never**: an email address, a name, a code, a token, a link or a cookie. Where attempts on one address need following, log `addressHash`: SHA-256 of the normalised address, the same value `login_email_requests` stores. `audit-log.test.ts` checks this for a full sign-up, login and host flow.
+
+Request logs (Cloudflare's own, one per request) are kept too, with **query strings redacted** (`redact_query_string`), because magic links carry their token in the query. Paths are kept, so share and invite links (`/p/…`, `/i/…`) do appear there; using one still needs a login, and a share-link join needs a host's approval.
+
+## How to log
+
+- In a route: `audit(c, event, fields)` (`presentation/audit.ts`) adds `userId`; `auditRefusal(...)` also adds `ip`. Log after the action succeeded.
+- Elsewhere (Better Auth hooks): `logEvent(event, fields)` (`infrastructure/log.ts`).
+- New event? Add it to the `AuditEvent` union and to the table below.
+- Errors stay `console.error`, also without secrets (see [conventions.md](conventions.md#style)).
+
+## Events
+
+| Event | Fields | Logged by |
+|---|---|---|
+| `login.email_requested` | `method` (`magic-link`: has an account; `code`: new, sent only if allowed to sign up), `addressHash` | `POST /login` |
+| `login.refused` | `reason` (`bot_check`, `daily_cap`), `addressHash`, `ip` | `POST /login` |
+| `login.code_failed` | `reason` (`other_browser`, `wrong_code`), `addressHash`, `ip` | `POST /login/verify` |
+| `login.link_failed` | `ip` | `POST /auth/continue` |
+| `login.succeeded` | `userId`, `via` (Better Auth endpoint: `/sign-in/email-otp`, `/magic-link/verify`, `/callback/:id`) | Better Auth session hook |
+| `logout` | `userId` | `POST /logout` |
+| `signup.succeeded` | `userId`, `via` | Better Auth user hook |
+| `signup.refused` | `reason` (`not_invited`, `unverified_email`), `via`, `addressHash` | Better Auth user hook |
+| `rate_limit.hit` | `limiter`, `path`, `ip` (never the key: for `LOGIN_EMAIL_LIMITER` it's an address) | every rate limiter |
+| `account.google_added` | `userId`, `provider`, `via` (Google sign-up or linking) | Better Auth account hook |
+| `account.google_unlinked` | `userId` | `POST /account/google/unlink` |
+| `account.deleted` | `userId` | `POST /account/delete` |
+| `party.created`, `party.updated` | `partyId` | party routes |
+| `share_link.created`, `share_link.disabled` | `partyId` | share-link routes |
+| `invites.sent` | `partyId`, `role`, `sent` (count) | `POST /parties/:id/invites` |
+| `invite.resent`, `invite.revoked` | `partyId`, `inviteId` | invite routes |
+| `invite.accepted` | `partyId` | `POST /i/:token` |
+| `party.joined_by_link` | `partyId` | `POST /p/:token` |
+| `member.approved`, `member.removed` | `partyId`, `memberId` | member routes |
+| `member.co_host_changed` | `partyId`, `memberId`, `coHost` | member routes |
+| `member.participation_changed` | `partyId`, `memberId`, `participates` | member routes |
+| `member.left` | `partyId` | `POST /parties/:id/leave` |
+
+Lock and draw events come with step 6.

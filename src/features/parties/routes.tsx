@@ -4,6 +4,7 @@ import { canCreateParties, type PartyId } from '../../domain/types'
 import type { AppEnv } from '../../presentation/app-env'
 import { defaultLocalPart, sendingDomain } from '../../infrastructure/email'
 import { formString } from '../../presentation/http'
+import { audit } from '../../presentation/audit'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { MessagePage } from '../../presentation/views/message-page'
 import { createParty } from './create-party'
@@ -79,6 +80,7 @@ partyRoutes.post('/parties', async (c) => {
 
   const result = await createParty({ db: c.var.db }, currentActor(c), parsed.value)
   if (!result.ok) return notFound(c)
+  audit(c, 'party.created', { partyId: result.value.partyId })
   return c.redirect(`/parties/${result.value.partyId}`, 303)
 })
 
@@ -108,6 +110,7 @@ partyRoutes.post('/parties/:id', async (c) => {
 
   const result = await updateParty({ db: c.var.db }, currentActor(c), { partyId, details: parsed.value })
   if (!result.ok) return accessError(c, result.error, partyId)
+  audit(c, 'party.updated', { partyId })
   return c.redirect(`/parties/${partyId}`, 303)
 })
 
@@ -120,6 +123,7 @@ partyRoutes.post('/parties/:id/share-link', async (c) => {
   const actor = currentActor(c)
   const result = await rotateShareLink({ db: c.var.db }, actor, partyId)
   if (!result.ok) return accessError(c, result.error, partyId)
+  audit(c, 'share_link.created', { partyId })
 
   const page = await getParty({ db: c.var.db }, actor, partyId)
   if (!page.ok) return notFound(c)
@@ -132,5 +136,6 @@ partyRoutes.post('/parties/:id/share-link/disable', async (c) => {
   const partyId = partyIdParam(c)
   const result = await disableShareLink({ db: c.var.db }, currentActor(c), partyId)
   if (!result.ok) return accessError(c, result.error, partyId)
+  audit(c, 'share_link.disabled', { partyId })
   return c.redirect(`/parties/${partyId}`, 303)
 })
