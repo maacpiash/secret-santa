@@ -1,0 +1,49 @@
+# Abuse protection by route
+
+What limits floods, bots and guessing on each route. Details of the login limits are in [auth.md](auth.md#rate-limiting-and-bots); the reasons are in [decisions.md](decisions.md) (#39–#41).
+
+## Everywhere, before any app code
+
+- **Cloudflare's DDoS protection**: always on for the proxied custom domain. This is what absorbs floods; nothing in the app does.
+- **CSRF**: `csrf()` refuses form POSTs from other origins.
+- **Security headers**: strict CSP and Permissions-Policy (`presentation/security-headers.ts`). They protect browsers, not against floods.
+- **`/styles.css`**: a static asset (`public/`), served by Cloudflare without running the Worker.
+
+## Login (no session needed)
+
+| Route | Protection |
+| --- | --- |
+| `GET /login` | None needed: renders the form, which carries the Turnstile widget. |
+| `POST /login` (sends a code or magic link) | In order: **per-IP limit** (`AUTH_IP_LIMITER`, 10 POSTs a minute, shared with the three routes below) → **Turnstile**, failing closed → **3 emails a minute per address** (`LOGIN_EMAIL_LIMITER`) → **5 emails a day per address** (`claimLoginEmail`, D1, counted whether or not an email goes out). |
+| `POST /login/verify` (code + name) | **Per-IP limit**, plus the code is **tied to the browser that asked for it**, allows **3 tries**, **expires in 5 minutes** and is single-use. Each new code needs a `POST /login`, so it passes Turnstile and both per-address limits. |
+| `GET /auth/continue` (magic-link landing) | None needed: shows a button and doesn't use up the token. |
+| `POST /auth/continue` | **Per-IP limit**, plus an unguessable, **single-use, 15-minute** token that can't create accounts. |
+| `POST /auth/google` | **Per-IP limit**; Google runs its own bot checks. |
+| `/api/auth/callback/google` | No limit of ours: Better Auth checks OAuth state and PKCE, and the flow can only start from `POST /auth/google`. |
+| Every other `/api/auth/*` | **Closed (404)**; no work is done. |
+
+## Links that work without a session
+
+| Route | Protection |
+| --- | --- |
+| `GET /p/:token` (share link), `GET /i/:token` (invite) | No rate limit. Tokens are 43 random characters, stored hashed, so they can't be guessed. Joining still goes through login, and a share-link join needs a host's approval. |
+| `POST /p/:token`, `POST /i/:token` | Need a session. |
+
+## Logged in
+
+| Route | Protection |
+| --- | --- |
+| `POST /parties/:id/invites`, `POST /parties/:id/invites/:inviteId/resend` | **5 sends a minute per host** (per account, `INVITE_LIMITER`). |
+| Parties, members, leave, share-link changes, account, logout | **Session only.** Getting one means passing the login limits above. Every action checks the user's role in that party. |
+
+The invite limit counts **form submissions, not addresses**: one send holds up to 50 addresses (`MAX_INVITES_PER_SEND`), so a host can invite 16 friends in one send, and up to 250 people a minute. A resend covers one invite, so resending to many people at once hits the limit after 5.
+
+## Failures
+
+Every limiter and the Turnstile check **fail closed**: if the check itself errors or times out, the request is refused.
+
+## Known gaps
+
+- **GET pages have no app-level limit.** A flood of GETs from many IPs is left to Cloudflare's DDoS protection, and the Worker requests are billed. If that becomes a concern, a WAF rate-limiting rule on the zone (the free plan includes one) can cap requests per IP before the Worker runs.
+- **Logged-in POSTs other than invites have no limit.** They need an account and don't send email.
+- **Code guessing is bounded, not zero**: 5 codes × 3 tries = 15 guesses a day per address, about 0.5% over a year of nonstop attack against one invited address that hasn't signed up.
