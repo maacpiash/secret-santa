@@ -33,6 +33,7 @@ Non-secret values are `vars` in `wrangler.jsonc` (committed). Secrets are listed
 | `GOOGLE_CLIENT_ID` | secret | from Google Cloud | Google sign-in |
 | `GOOGLE_CLIENT_SECRET` | secret | from Google Cloud | Google sign-in |
 | `EMAIL_TRANSPORT` | var | `console` | `console` prints emails (codes, links) to the terminal; production: `cloudflare` |
+| `TURNSTILE_SITEVERIFY_URL` | var | (leave unset) | Empty: the login check asks Cloudflare. Only the end-to-end tests set it, to a fake on localhost; any other value is ignored |
 | `EMAIL_FROM`, `EMAIL_FROM_NAME` | var | (from `wrangler.jsonc`) | Sender of account emails; its domain is also where party addresses live, and its local part is reserved |
 | `DB` | D1 binding | local SQLite in `.wrangler/` | Database |
 | `EMAIL` | `send_email` binding | simulated | Cloudflare Email Sending |

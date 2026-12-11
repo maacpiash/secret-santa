@@ -97,6 +97,24 @@ describe('POST /login checks the Turnstile token', () => {
 		})
 	})
 
+	it('asks the fake siteverify that TURNSTILE_SITEVERIFY_URL names on this machine (end-to-end tests)', async () => {
+		const fake = 'http://localhost:8789/siteverify'
+		const realFetch = globalThis.fetch
+		const asked: string[] = []
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = String(input instanceof Request ? input.url : input)
+			if (url !== fake && url !== SITEVERIFY_URL) return realFetch(input, init)
+			asked.push(url)
+			return Response.json(TURNSTILE_PASS)
+		})
+		const me = await createUser(db)
+		const form = { email: emailOf(me), [TURNSTILE_FIELD]: 'solved-token' }
+		const res = await request('/login', form, { TURNSTILE_SITEVERIFY_URL: fake })
+		expect(res.status).toBe(200)
+		await request('/login', form, { TURNSTILE_SITEVERIFY_URL: 'https://evil.test/siteverify' }) // ignored
+		expect(asked).toEqual([fake, SITEVERIFY_URL])
+	})
+
 	it('refuses a form without a token, without asking siteverify', async () => {
 		const spy = fakeSiteverify()
 		const res = await request('/login', { email: 'someone@example.test' })

@@ -61,5 +61,8 @@
 		// serves production and localhost: each deployment only accepts tokens solved on its own
 		// hostname, taken from BETTER_AUTH_URL.
 		"TURNSTILE_SITE_KEY": "0x4AAAAAAGnz9ihRT8LgrSb7",
+		// Empty: the login check asks Cloudflare. End-to-end tests (tests/e2e/) point it at a fake
+		// siteverify on localhost; any other value is ignored (siteverifyUrl in turnstile.ts).
+		"TURNSTILE_SITEVERIFY_URL": "",
 	},
 }

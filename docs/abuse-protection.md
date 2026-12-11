@@ -44,6 +44,8 @@ The invite limit counts **form submissions, not addresses**: one send holds up t
 
 Every limiter and the Turnstile check **fail closed**: if the check itself errors or times out, the request is refused.
 
+The Turnstile check always asks Cloudflare's siteverify, except that `TURNSTILE_SITEVERIFY_URL` can point it at a fake on **localhost**, for the end-to-end tests (decision #65). Any other value is ignored, and a deployed Worker can't reach localhost, so the setting can't switch the check off in production.
+
 ## Known gaps
 
 - **GET pages have no app-level limit.** A flood of GETs from many IPs is left to Cloudflare's DDoS protection, and the Worker requests are billed. If that becomes a concern, a WAF rate-limiting rule on the zone (the free plan includes one) can cap requests per IP before the Worker runs.

@@ -99,6 +99,7 @@ authRoutes.post('/login', async (c) => {
 		remoteIp: c.req.header('cf-connecting-ip'),
 		hostname: new URL(c.env.BETTER_AUTH_URL).hostname, // so production never accepts a localhost token
 		action: 'login',
+		siteverifyOverride: c.env.TURNSTILE_SITEVERIFY_URL,
 	})
 	if (!human) {
 		auditRefusal(c, 'login.refused', { reason: 'bot_check', addressHash: await addressHash(email) })

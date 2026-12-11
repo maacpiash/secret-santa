@@ -3,6 +3,22 @@
 export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 export const TURNSTILE_FIELD = 'cf-turnstile-response'
 
+/**
+ * Where to send the check: Cloudflare's siteverify, unless `override` (TURNSTILE_SITEVERIFY_URL)
+ * is a fake on this machine, which end-to-end tests run (tests/e2e/). Anything else is ignored, so
+ * a deployed Worker only ever asks Cloudflare: it couldn't reach this machine anyway.
+ */
+export function siteverifyUrl(override: string | undefined): string {
+	if (!override) return SITEVERIFY_URL
+	try {
+		const url = new URL(override)
+		const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+		if (local && url.protocol === 'http:') return url.href
+	} catch {}
+	console.warn('TURNSTILE_SITEVERIFY_URL ignored: only a http://localhost URL can stand in for Cloudflare')
+	return SITEVERIFY_URL
+}
+
 export type TurnstileCheck = {
 	secret: string
 	token: string
@@ -12,18 +28,31 @@ export type TurnstileCheck = {
 	hostname: string
 	/** The widget's `data-action`, so a token from another form can't be reused here. */
 	action: string
+	/** TURNSTILE_SITEVERIFY_URL: empty except in end-to-end tests (siteverifyUrl). */
+	siteverifyOverride?: string
 }
 
 /**
  * True only if Cloudflare confirms the token was solved on `hostname` for `action`.
  * Fails closed: a missing token, a refusal, an error or a timeout are all false.
  */
-export async function verifyTurnstile({ secret, token, remoteIp, hostname, action }: TurnstileCheck): Promise<boolean> {
+export async function verifyTurnstile({
+	secret,
+	token,
+	remoteIp,
+	hostname,
+	action,
+	siteverifyOverride,
+}: TurnstileCheck): Promise<boolean> {
 	if (!token || token.length > 2048) return false
 	try {
 		const body = new URLSearchParams({ secret, response: token })
 		if (remoteIp) body.set('remoteip', remoteIp)
-		const res = await fetch(SITEVERIFY_URL, { method: 'POST', body, signal: AbortSignal.timeout(10_000) })
+		const res = await fetch(siteverifyUrl(siteverifyOverride), {
+			method: 'POST',
+			body,
+			signal: AbortSignal.timeout(10_000),
+		})
 		if (!res.ok) throw new Error(`siteverify answered ${res.status}`)
 		const result = await res.json<{
 			success?: unknown
