@@ -43,9 +43,55 @@ dd { margin: 0; }
 .email-address { overflow-wrap: anywhere; }
 input.share-link { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: .85rem; }
 .recipient { font-size: 2rem; font-weight: 700; margin: .25rem 0 1rem; }
+code { font-size: .85em; }
+.field { display: grid; gap: .25rem; }
+.field > label { font-weight: 500; }
 
-/* A host's note on the reveal page. Spaced like the emails. */
+/* The party message editor: Trix (public/vendor/trix/) with our own toolbar of words, so none of
+   trix.css, whose icons are data: images the CSP blocks. Trix adds the few rules it needs itself. */
+.message-editor { display: grid; gap: .5rem; position: relative; }
+.message-editor textarea { width: 100%; box-sizing: border-box; }
+trix-toolbar .trix-button-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+trix-toolbar .trix-button-group { display: flex; gap: .25rem; }
+trix-toolbar .trix-button { padding: .3rem .6rem; font-size: .85rem; background: none; color: inherit; }
+trix-toolbar .trix-button.trix-active { background: #b3261e26; border-color: #b3261e; }
+trix-toolbar .trix-button:disabled { opacity: .4; cursor: default; }
+trix-toolbar .trix-dialog { margin-top: .5rem; padding: .5rem; border: 1px solid #8886; border-radius: .5rem; }
+trix-toolbar .trix-dialog__link-fields { display: flex; flex-wrap: wrap; gap: .25rem; }
+trix-toolbar .trix-dialog__link-fields .trix-input { flex: 1; min-width: 10rem; }
+trix-editor { min-height: 10rem; padding: .6rem .75rem; border: 1px solid #8886; border-radius: .5rem; overflow-wrap: anywhere; }
+trix-editor:focus { outline: 2px solid #b3261e; outline-offset: 1px; }
+trix-editor:empty::before { opacity: .6; }
+/* Placeholders are content attachments: show them as chips in the line, without Trix's file furniture. */
+trix-editor figure.attachment { display: inline; margin: 0; }
+trix-editor .attachment__caption, trix-editor .attachment__toolbar, trix-editor .attachment__metadata-container { display: none; }
+.placeholder-chip { display: inline-block; padding: 0 .4rem; border-radius: 1rem; background: #b3261e26; font-size: .9em; white-space: nowrap; }
+trix-editor [data-trix-mutable] .placeholder-chip { outline: 2px solid #b3261e; }
+trix-editor ul, trix-editor ol, .host-message ul, .host-message ol { margin: 0; padding-left: 1.5rem; }
+/* The Insert field menu, and what typing {{ offers: lists that float over the page. */
+.field-menu { position: relative; }
+.field-menu-list, .field-suggestions { position: absolute; z-index: 2; display: grid; min-width: 11rem; margin: 0; padding: .25rem;
+  list-style: none; background: Canvas; color: CanvasText; border: 1px solid #8886; border-radius: .5rem; box-shadow: 0 4px 16px #0003; }
+.field-menu-list { top: 100%; left: 0; margin-top: .25rem; }
+.field-menu-list[hidden], .field-suggestions[hidden] { display: none; }
+.field-menu-list button, .field-suggestions li { padding: .35rem .6rem; border: none; border-radius: .35rem; background: none;
+  color: inherit; font-weight: normal; text-align: left; cursor: pointer; }
+.field-menu-list button:hover, .field-menu-list button:focus, .field-suggestions li:hover, .field-suggestions li[aria-selected="true"] {
+  background: #b3261e26; outline: none; }
+
+/* A host's message, on the reveal page and in the editor's preview. Spaced like the emails. */
 .host-message { margin: 1rem 0; padding: .75rem 1rem; border-left: 3px solid #b3261e; background: #8881; overflow-wrap: anywhere; }
 .host-message > * { margin: 0 0 1rem; }
 .host-message > :last-child { margin-bottom: 0; }
-.host-message ul, .host-message ol { margin: 0; padding-left: 1.5rem; }
+.message-preview { padding: 1rem; border: 1px solid #8886; border-radius: .5rem; }
+.message-preview .host-message { margin-top: 0; }
+.message-preview span.button { display: inline-block; padding: .6rem .75rem; border-radius: .5rem; background: #b3261e; color: white; font-weight: 500; }
+pre.plain-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+/* The editor's Preview: a modal dialog (public/js/message-editor.js). The padding is on its content,
+   so a click on the dialog itself is a click on the backdrop, which closes it. */
+dialog.preview-dialog { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; overflow: auto;
+  border-radius: .75rem; border: 1px solid #8886; }
+dialog.preview-dialog::backdrop { background: #0006; }
+.preview-dialog-content { padding: 1.25rem; }
+.preview-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .5rem; }
+.preview-dialog-header h2 { margin: 0; }

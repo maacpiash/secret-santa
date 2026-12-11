@@ -1,9 +1,10 @@
 // Security headers: the Content-Security-Policy, and (at the bottom) Hono's defaults plus a
 // Permissions-Policy. Pages have no inline styles, and almost none have scripts, so by default a
-// page allows no scripts at all and styles only from this site (public/styles.css). Two kinds of
+// page allows no scripts at all and styles only from this site (public/styles.css). Three kinds of
 // page set their own policy, each allowing scripts only by a nonce fresh for that response: the
-// login form (turnstileCsp: Turnstile's script and iframe), and the new/edit party form
-// (inlineScriptCsp: its own small inline script).
+// login form (turnstileCsp: Turnstile's script and iframe), the new/edit party form
+// (inlineScriptCsp: its own small inline script), and the party message editor (editorCsp: Trix,
+// and fetching its preview from this site).
 import type { MiddlewareHandler } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 
@@ -37,6 +38,20 @@ export const turnstileCsp = (nonce: string) =>
 
 /** For a page with a small inline script of our own: that script only, by its nonce. */
 export const inlineScriptCsp = (nonce: string) => serialize({ ...STRICT, 'script-src': [`'nonce-${nonce}'`] })
+
+/**
+ * For the party message editor: its scripts (Trix and ours, both files from this site, in
+ * public/) by nonce, and the <style> elements Trix adds for its own basics, by the same nonce
+ * (Trix reads it from `<meta name="trix-csp-nonce">`). Still no inline style attributes. Our
+ * script fetches its Preview from this site, and nowhere else.
+ */
+export const editorCsp = (nonce: string) =>
+  serialize({
+    ...STRICT,
+    'script-src': [`'nonce-${nonce}'`],
+    'style-src': ["'self'", `'nonce-${nonce}'`],
+    'connect-src': ["'self'"],
+  })
 
 /** A fresh, unguessable nonce for one response. */
 export function newNonce(): string {

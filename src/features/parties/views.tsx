@@ -181,6 +181,9 @@ export function EditPartyPage(props: { partyId: string; values: PartyDetailsForm
           Save
         </button>
       </form>
+      <p class="muted">
+        To change what the invite and draw emails say, see <a href={`/parties/${props.partyId}/messages`}>party messages</a>.
+      </p>
     </Layout>
   )
 }
@@ -226,6 +229,11 @@ export function PartyPage(props: { page: PartyPageData; newShareLink?: string })
               </a>
             </p>
           )}
+          <p>
+            <a class="button" href={`/parties/${party.id}/messages`}>
+              Party messages
+            </a>
+          </p>
           <ShareLinkSection
             partyId={party.id}
             open={party.status === 'open'}

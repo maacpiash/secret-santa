@@ -1,6 +1,7 @@
 import type { Child } from 'hono/jsx'
 
-export function Layout({ title, children }: { title?: string; children: Child }) {
+/** `head`: anything a page adds to <head>, e.g. the editor's scripts. */
+export function Layout({ title, head, children }: { title?: string; head?: Child; children: Child }) {
   return (
     <html lang="en">
       <head>
@@ -10,6 +11,7 @@ export function Layout({ title, children }: { title?: string; children: Child })
         <title>{title ? `${title} · Secret Santa` : 'Secret Santa'}</title>
         {/* A static asset (public/), not an inline <style>: the CSP only allows styles from this site. */}
         <link rel="stylesheet" href="/styles.css" />
+        {head}
       </head>
       <body>
         <main>{children}</main>
