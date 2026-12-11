@@ -58,6 +58,9 @@ export function RecipientPage({ data }: { data: MyRecipient }) {
       </p>
       <h1>{party.name}</h1>
       {outcome.kind === 'buying_for' ? (
+        data.message ? (
+          <>{raw(data.message)}</>
+        ) : (
         <>
           <p>You're buying a gift for</p>
           <p class="recipient">{outcome.name}</p>
