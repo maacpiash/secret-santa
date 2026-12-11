@@ -55,6 +55,13 @@ export type JoinContext = { kind: 'link' | 'invite'; token: string }
 export const INVITE_KINDS = ['party', 'organiser'] as const
 export type InviteKind = (typeof INVITE_KINDS)[number]
 
+/**
+ * Messages a party's hosts can write in their own words (domain/party-messages.ts): the invite
+ * email, the email that says names are drawn, and a note on the page that shows who you're buying for.
+ */
+export const PARTY_MESSAGE_KINDS = ['invite_email', 'draw_email', 'reveal_page'] as const
+export type PartyMessageKind = (typeof PARTY_MESSAGE_KINDS)[number]
+
 /** The logged-in user, as use cases see them. Built from the session at the HTTP boundary. */
 export type Actor = { id: UserId; role: PlatformRole }
 
