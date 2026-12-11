@@ -11,33 +11,39 @@ export type AddExclusionError = PartyAccessError | 'party_not_open' | 'same_pers
 
 /** `added` is false when the pair was already there. */
 export async function addExclusion(
-  { db, now = () => new Date() }: { db: Db; now?: () => Date },
-  actor: Actor,
-  { partyId, a, b }: ExclusionInput,
+	{ db, now = () => new Date() }: { db: Db; now?: () => Date },
+	actor: Actor,
+	{ partyId, a, b }: ExclusionInput
 ): Promise<Result<{ added: boolean }, AddExclusionError>> {
-  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
-  if (!access.ok) return access
-  if (access.value.partyStatus !== 'open') return { ok: false, error: 'party_not_open' }
-  if (a === b) return { ok: false, error: 'same_person' }
+	const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+	if (!access.ok) return access
+	if (access.value.partyStatus !== 'open') return { ok: false, error: 'party_not_open' }
+	if (a === b) return { ok: false, error: 'same_person' }
 
-  const members = await db
-    .select({ userId: partyMembers.userId })
-    .from(partyMembers)
-    .where(and(eq(partyMembers.partyId, partyId), inArray(partyMembers.userId, [a, b]), eq(partyMembers.status, 'approved')))
-    .all()
-  if (members.length !== 2) return { ok: false, error: 'member_not_found' }
+	const members = await db
+		.select({ userId: partyMembers.userId })
+		.from(partyMembers)
+		.where(
+			and(
+				eq(partyMembers.partyId, partyId),
+				inArray(partyMembers.userId, [a, b]),
+				eq(partyMembers.status, 'approved')
+			)
+		)
+		.all()
+	if (members.length !== 2) return { ok: false, error: 'member_not_found' }
 
-  const [userA, userB] = a < b ? [a, b] : [b, a] // stored smaller id first, so it works both ways
-  try {
-    const inserted = await db
-      .insert(exclusions)
-      .values({ partyId, userA, userB, createdAt: now() })
-      .onConflictDoNothing()
-      .returning({ partyId: exclusions.partyId })
-    return { ok: true, value: { added: inserted.length > 0 } }
-  } catch (err) {
-    // Locked since the check above: the trigger only allows new pairs while the party is open.
-    if (hasDbErrorCode(err, 'party_not_open')) return { ok: false, error: 'party_not_open' }
-    throw err
-  }
+	const [userA, userB] = a < b ? [a, b] : [b, a] // stored smaller id first, so it works both ways
+	try {
+		const inserted = await db
+			.insert(exclusions)
+			.values({ partyId, userA, userB, createdAt: now() })
+			.onConflictDoNothing()
+			.returning({ partyId: exclusions.partyId })
+		return { ok: true, value: { added: inserted.length > 0 } }
+	} catch (err) {
+		// Locked since the check above: the trigger only allows new pairs while the party is open.
+		if (hasDbErrorCode(err, 'party_not_open')) return { ok: false, error: 'party_not_open' }
+		throw err
+	}
 }

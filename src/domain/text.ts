@@ -12,8 +12,8 @@ const BREAKS = /[\p{Cc}\p{Z}\s]+/gu
  * cut to that many characters (code points, so an emoji isn't split in half).
  */
 export function oneLine(value: string, max = Infinity): string {
-  const line = value.normalize('NFC').replace(BIDI_CONTROLS, '').replace(BREAKS, ' ').trim()
-  return Number.isFinite(max) ? [...line].slice(0, max).join('').trim() : line
+	const line = value.normalize('NFC').replace(BIDI_CONTROLS, '').replace(BREAKS, ' ').trim()
+	return Number.isFinite(max) ? [...line].slice(0, max).join('').trim() : line
 }
 
 /** Length in characters as people count them (code points), not UTF-16 units. */

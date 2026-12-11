@@ -9,31 +9,36 @@ import type { Db } from '../../infrastructure/data/client'
 import { invites } from '../../infrastructure/data/schema'
 
 export type OrganisersPageData = {
-  organisers: { id: UserId; name: string; email: string }[]
-  invites: { id: InviteId; email: string; expiresAt: Date; expired: boolean }[]
+	organisers: { id: UserId; name: string; email: string }[]
+	invites: { id: InviteId; email: string; expiresAt: Date; expired: boolean }[]
 }
 
 export async function listOrganisers(
-  { db, now = () => new Date() }: { db: Db; now?: () => Date },
-  actor: Actor,
+	{ db, now = () => new Date() }: { db: Db; now?: () => Date },
+	actor: Actor
 ): Promise<Result<OrganisersPageData, 'forbidden'>> {
-  if (!isPlatformOwner(actor.role)) return { ok: false, error: 'forbidden' }
+	if (!isPlatformOwner(actor.role)) return { ok: false, error: 'forbidden' }
 
-  const [organisers, pending] = await Promise.all([
-    db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.role, 'organiser')).orderBy(asc(user.name)).all(),
-    db
-      .select({ id: invites.id, email: invites.email, expiresAt: invites.expiresAt })
-      .from(invites)
-      .where(and(eq(invites.kind, 'organiser'), isNull(invites.acceptedAt), isNull(invites.revokedAt)))
-      .orderBy(desc(invites.createdAt))
-      .all(),
-  ])
-  const at = now()
-  return {
-    ok: true,
-    value: {
-      organisers: organisers.map((o) => ({ ...o, id: o.id as UserId })),
-      invites: pending.map((i) => ({ ...i, expired: isExpired(i.expiresAt, at) })),
-    },
-  }
+	const [organisers, pending] = await Promise.all([
+		db
+			.select({ id: user.id, name: user.name, email: user.email })
+			.from(user)
+			.where(eq(user.role, 'organiser'))
+			.orderBy(asc(user.name))
+			.all(),
+		db
+			.select({ id: invites.id, email: invites.email, expiresAt: invites.expiresAt })
+			.from(invites)
+			.where(and(eq(invites.kind, 'organiser'), isNull(invites.acceptedAt), isNull(invites.revokedAt)))
+			.orderBy(desc(invites.createdAt))
+			.all(),
+	])
+	const at = now()
+	return {
+		ok: true,
+		value: {
+			organisers: organisers.map((o) => ({ ...o, id: o.id as UserId })),
+			invites: pending.map((i) => ({ ...i, expired: isExpired(i.expiresAt, at) })),
+		},
+	}
 }

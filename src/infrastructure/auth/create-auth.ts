@@ -14,12 +14,12 @@ import { createAuthOptions } from './options'
 
 /** What auth needs from the Worker's env. CloudflareBindings satisfies this. */
 export interface AuthEnv {
-  DB: D1Database
-  BETTER_AUTH_URL: string
-  BETTER_AUTH_SECRET: string
-  GOOGLE_CLIENT_ID: string
-  GOOGLE_CLIENT_SECRET: string
-  PLATFORM_OWNER_EMAIL: string
+	DB: D1Database
+	BETTER_AUTH_URL: string
+	BETTER_AUTH_SECRET: string
+	GOOGLE_CLIENT_ID: string
+	GOOGLE_CLIENT_SECRET: string
+	PLATFORM_OWNER_EMAIL: string
 }
 
 /**
@@ -33,9 +33,9 @@ export type SignUpRefusal = 'not_invited' | 'not_invited_address'
 export type SignUpPolicy = (args: { email: string; headers: Headers }) => Promise<true | SignUpRefusal>
 
 export type AuthDeps = {
-  ctx: Pick<ExecutionContext, 'waitUntil'>
-  mailer: Mailer
-  canSignUp: SignUpPolicy
+	ctx: Pick<ExecutionContext, 'waitUntil'>
+	mailer: Mailer
+	canSignUp: SignUpPolicy
 }
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase()
@@ -44,121 +44,133 @@ export const normalizeEmail = (email: string) => email.trim().toLowerCase()
 export const GOOGLE_EMAIL_HAS_ACCOUNT = 'google_email_has_account'
 
 export function createAuth(env: AuthEnv, deps: AuthDeps) {
-  return createAuthWithDb(drizzle(env.DB), env, deps)
+	return createAuthWithDb(drizzle(env.DB), env, deps)
 }
 
 /** Split out so tests can pass a different SQLite driver. */
 export function createAuthWithDb(
-  db: BaseSQLiteDatabase<'sync' | 'async', unknown>,
-  env: Omit<AuthEnv, 'DB'>,
-  { ctx, mailer, canSignUp }: AuthDeps,
+	db: BaseSQLiteDatabase<'sync' | 'async', unknown>,
+	env: Omit<AuthEnv, 'DB'>,
+	{ ctx, mailer, canSignUp }: AuthDeps
 ) {
-  const baseURL = env.BETTER_AUTH_URL
-  const platformOwnerEmail = normalizeEmail(env.PLATFORM_OWNER_EMAIL)
+	const baseURL = env.BETTER_AUTH_URL
+	const platformOwnerEmail = normalizeEmail(env.PLATFORM_OWNER_EMAIL)
 
-  // Send after the response, so response time doesn't reveal whether an email was sent.
-  const later = sendAfterResponse(mailer, ctx)
-  const sendLater = (email: Email) => later.send(email)
+	// Send after the response, so response time doesn't reveal whether an email was sent.
+	const later = sendAfterResponse(mailer, ctx)
+	const sendLater = (email: Email) => later.send(email)
 
-  const options = createAuthOptions({
-    sendCode: async ({ email, otp }) => sendLater(emails.code(email, otp)),
-    sendMagicLink: async ({ email, token, next }) => {
-      const url = new URL('/auth/continue', baseURL)
-      url.searchParams.set('token', token)
-      if (next !== '/') url.searchParams.set('next', next) // validated again with safeNext() on arrival
-      sendLater(emails.magicLink(email, url.toString()))
-    },
-  })
+	const options = createAuthOptions({
+		sendCode: async ({ email, otp }) => sendLater(emails.code(email, otp)),
+		sendMagicLink: async ({ email, token, next }) => {
+			const url = new URL('/auth/continue', baseURL)
+			url.searchParams.set('token', token)
+			if (next !== '/') url.searchParams.set('next', next) // validated again with safeNext() on arrival
+			sendLater(emails.magicLink(email, url.toString()))
+		},
+	})
 
-  return betterAuth({
-    ...options,
-    baseURL,
-    secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [baseURL],
-    database: drizzleAdapter(db, { provider: 'sqlite', schema: authSchema }),
+	return betterAuth({
+		...options,
+		baseURL,
+		secret: env.BETTER_AUTH_SECRET,
+		trustedOrigins: [baseURL],
+		database: drizzleAdapter(db, { provider: 'sqlite', schema: authSchema }),
 
-    user: {
-      ...options.user,
-      // Refuse to link a Google account whose address is another account's email. Otherwise
-      // that address would open one account through Google and another through the email box.
-      // Runs on every link (Better Auth's `link-account` action); for links made by matching
-      // emails, the owner is the same user, so they pass.
-      validateUserInfo: async ({ user: info, source }) => {
-        if (source.action !== 'link-account' || !info.email || !info.id) return
-        const owner = await db
-          .select({ id: authSchema.user.id })
-          .from(authSchema.user)
-          .where(eq(authSchema.user.email, normalizeEmail(info.email)))
-          .get()
-        if (owner && owner.id !== info.id) {
-          return { error: GOOGLE_EMAIL_HAS_ACCOUNT } // the account page has the explanation
-        }
-      },
-    },
+		user: {
+			...options.user,
+			// Refuse to link a Google account whose address is another account's email. Otherwise
+			// that address would open one account through Google and another through the email box.
+			// Runs on every link (Better Auth's `link-account` action); for links made by matching
+			// emails, the owner is the same user, so they pass.
+			validateUserInfo: async ({ user: info, source }) => {
+				if (source.action !== 'link-account' || !info.email || !info.id) return
+				const owner = await db
+					.select({ id: authSchema.user.id })
+					.from(authSchema.user)
+					.where(eq(authSchema.user.email, normalizeEmail(info.email)))
+					.get()
+				if (owner && owner.id !== info.id) {
+					return { error: GOOGLE_EMAIL_HAS_ACCOUNT } // the account page has the explanation
+				}
+			},
+		},
 
-    socialProviders: {
-      google: {
-        clientId: env.GOOGLE_CLIENT_ID,
-        clientSecret: env.GOOGLE_CLIENT_SECRET,
-        prompt: 'select_account', // let friends pick which Google account
-      },
-    },
+		socialProviders: {
+			google: {
+				clientId: env.GOOGLE_CLIENT_ID,
+				clientSecret: env.GOOGLE_CLIENT_SECRET,
+				prompt: 'select_account', // let friends pick which Google account
+			},
+		},
 
-    advanced: {
-      useSecureCookies: baseURL.startsWith('https://'),
-      // Cloudflare sets this; X-Forwarded-For (the default) is whatever the client sends.
-      ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
-    },
+		advanced: {
+			useSecureCookies: baseURL.startsWith('https://'),
+			// Cloudflare sets this; X-Forwarded-For (the default) is whatever the client sends.
+			ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
+		},
 
-    databaseHooks: {
-      user: {
-        create: {
-          // Runs for every new account: email code or Google.
-          before: async (user, hookCtx) => {
-            // Codes verify the address before the account exists. A Google account whose address
-            // Google hasn't verified could belong to anyone, e.g. someone using a share link to
-            // sign up as a friend's address before the friend does.
-            if (user.emailVerified !== true) {
-              logEvent('signup.refused', { reason: 'unverified_email', via: hookCtx?.path, addressHash: await sha256Hex(normalizeEmail(user.email)) })
-              return false
-            }
-            const email = normalizeEmail(user.email)
-            // Only a confirmed inbox can become platform owner. The unique index in the
-            // invariants migration stops a second one regardless.
-            const isPlatformOwner = user.emailVerified === true && email === platformOwnerEmail
-            // Browser requests (Google callback) carry `request`; server-side auth.api calls carry `headers`.
-            const headers = new Headers(hookCtx?.request?.headers ?? hookCtx?.headers ?? undefined)
-            const verdict = isPlatformOwner || (await canSignUp({ email, headers }))
-            if (verdict !== true) {
-              logEvent('signup.refused', { reason: verdict, via: hookCtx?.path, addressHash: await sha256Hex(email) })
-              return false // Better Auth aborts the sign-up
-            }
-            // Google's name gets the same cleaning as a typed one (code sign-ups are already clean).
-            const name = personName(user.name ?? '') || email.split('@')[0]
-            return { data: { ...user, email, name, role: isPlatformOwner ? 'admin' : 'user' } }
-          },
-          after: async (user, hookCtx) => {
-            logEvent('signup.succeeded', { userId: user.id, via: hookCtx?.path })
-          },
-        },
-      },
-      // Every login, however it happened: `via` is Better Auth's endpoint (email code, magic link, Google).
-      session: {
-        create: {
-          after: async (session, hookCtx) => {
-            logEvent('login.succeeded', { userId: session.userId, via: hookCtx?.path })
-          },
-        },
-      },
-      account: {
-        create: {
-          after: async (account, hookCtx) => {
-            logEvent('account.google_added', { userId: account.userId, provider: account.providerId, via: hookCtx?.path })
-          },
-        },
-      },
-    },
-  })
+		databaseHooks: {
+			user: {
+				create: {
+					// Runs for every new account: email code or Google.
+					before: async (user, hookCtx) => {
+						// Codes verify the address before the account exists. A Google account whose address
+						// Google hasn't verified could belong to anyone, e.g. someone using a share link to
+						// sign up as a friend's address before the friend does.
+						if (user.emailVerified !== true) {
+							logEvent('signup.refused', {
+								reason: 'unverified_email',
+								via: hookCtx?.path,
+								addressHash: await sha256Hex(normalizeEmail(user.email)),
+							})
+							return false
+						}
+						const email = normalizeEmail(user.email)
+						// Only a confirmed inbox can become platform owner. The unique index in the
+						// invariants migration stops a second one regardless.
+						const isPlatformOwner = user.emailVerified === true && email === platformOwnerEmail
+						// Browser requests (Google callback) carry `request`; server-side auth.api calls carry `headers`.
+						const headers = new Headers(hookCtx?.request?.headers ?? hookCtx?.headers ?? undefined)
+						const verdict = isPlatformOwner || (await canSignUp({ email, headers }))
+						if (verdict !== true) {
+							logEvent('signup.refused', {
+								reason: verdict,
+								via: hookCtx?.path,
+								addressHash: await sha256Hex(email),
+							})
+							return false // Better Auth aborts the sign-up
+						}
+						// Google's name gets the same cleaning as a typed one (code sign-ups are already clean).
+						const name = personName(user.name ?? '') || email.split('@')[0]
+						return { data: { ...user, email, name, role: isPlatformOwner ? 'admin' : 'user' } }
+					},
+					after: async (user, hookCtx) => {
+						logEvent('signup.succeeded', { userId: user.id, via: hookCtx?.path })
+					},
+				},
+			},
+			// Every login, however it happened: `via` is Better Auth's endpoint (email code, magic link, Google).
+			session: {
+				create: {
+					after: async (session, hookCtx) => {
+						logEvent('login.succeeded', { userId: session.userId, via: hookCtx?.path })
+					},
+				},
+			},
+			account: {
+				create: {
+					after: async (account, hookCtx) => {
+						logEvent('account.google_added', {
+							userId: account.userId,
+							provider: account.providerId,
+							via: hookCtx?.path,
+						})
+					},
+				},
+			},
+		},
+	})
 }
 
 export type Auth = ReturnType<typeof createAuth>

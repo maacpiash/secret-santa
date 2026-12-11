@@ -11,26 +11,32 @@ import type { MemberActionInput } from './approve-member'
 import { findMember } from './find-member'
 
 export async function setCoHost(
-  { db }: { db: Db },
-  actor: Actor,
-  { partyId, userId, coHost }: MemberActionInput & { coHost: boolean },
+	{ db }: { db: Db },
+	actor: Actor,
+	{ partyId, userId, coHost }: MemberActionInput & { coHost: boolean }
 ): Promise<Result<null, PartyAccessError | 'member_not_found' | 'not_approved' | 'last_owner'>> {
-  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
-  if (!access.ok) return access
+	const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+	if (!access.ok) return access
 
-  const member = await findMember(db, partyId, userId)
-  if (!member || member.status === 'removed') return { ok: false, error: 'member_not_found' }
-  if (member.status !== 'approved') return { ok: false, error: 'not_approved' } // owners must be approved (CHECK)
-  if (member.role === (coHost ? 'owner' : 'guest')) return { ok: true, value: null } // already so
+	const member = await findMember(db, partyId, userId)
+	if (!member || member.status === 'removed') return { ok: false, error: 'member_not_found' }
+	if (member.status !== 'approved') return { ok: false, error: 'not_approved' } // owners must be approved (CHECK)
+	if (member.role === (coHost ? 'owner' : 'guest')) return { ok: true, value: null } // already so
 
-  try {
-    await db
-      .update(partyMembers)
-      .set({ role: coHost ? 'owner' : 'guest' })
-      .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, userId), eq(partyMembers.status, 'approved')))
-  } catch (err) {
-    if (hasDbErrorCode(err, 'last_owner')) return { ok: false, error: 'last_owner' }
-    throw err
-  }
-  return { ok: true, value: null }
+	try {
+		await db
+			.update(partyMembers)
+			.set({ role: coHost ? 'owner' : 'guest' })
+			.where(
+				and(
+					eq(partyMembers.partyId, partyId),
+					eq(partyMembers.userId, userId),
+					eq(partyMembers.status, 'approved')
+				)
+			)
+	} catch (err) {
+		if (hasDbErrorCode(err, 'last_owner')) return { ok: false, error: 'last_owner' }
+		throw err
+	}
+	return { ok: true, value: null }
 }

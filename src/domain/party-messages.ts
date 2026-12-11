@@ -15,13 +15,13 @@ const ALL_KINDS = ['invite_email', 'draw_email', 'reveal_page'] as const satisfi
  * the reveal page, which only its reader sees: emails never name who someone is buying for.
  */
 export const PLACEHOLDERS = {
-  party_name: { label: 'Party name', kinds: ALL_KINDS },
-  host_names: { label: 'Host names', kinds: ALL_KINDS },
-  budget: { label: 'Budget', kinds: ALL_KINDS },
-  swap_date: { label: 'Swap date', kinds: ALL_KINDS },
-  inviter_name: { label: "Inviter's name", kinds: ['invite_email'] },
-  guest_name: { label: "Guest's name", kinds: ['draw_email', 'reveal_page'] },
-  recipient_name: { label: "Recipient's name", kinds: ['reveal_page'] },
+	party_name: { label: 'Party name', kinds: ALL_KINDS },
+	host_names: { label: 'Host names', kinds: ALL_KINDS },
+	budget: { label: 'Budget', kinds: ALL_KINDS },
+	swap_date: { label: 'Swap date', kinds: ALL_KINDS },
+	inviter_name: { label: "Inviter's name", kinds: ['invite_email'] },
+	guest_name: { label: "Guest's name", kinds: ['draw_email', 'reveal_page'] },
+	recipient_name: { label: "Recipient's name", kinds: ['reveal_page'] },
 } as const satisfies Record<string, { label: string; kinds: readonly PartyMessageKind[] }>
 
 export type PlaceholderName = keyof typeof PLACEHOLDERS
@@ -31,31 +31,37 @@ export const isPlaceholderName = (name: string): name is PlaceholderName => Obje
 
 /** The placeholders `kind` can use, in the order the editor offers them. */
 export const placeholdersFor = (kind: PartyMessageKind): PlaceholderName[] =>
-  (Object.keys(PLACEHOLDERS) as PlaceholderName[]).filter((name) => (PLACEHOLDERS[name].kinds as readonly string[]).includes(kind))
+	(Object.keys(PLACEHOLDERS) as PlaceholderName[]).filter((name) =>
+		(PLACEHOLDERS[name].kinds as readonly string[]).includes(kind)
+	)
 
 export const canUsePlaceholder = (kind: PartyMessageKind, name: string) =>
-  isPlaceholderName(name) && (PLACEHOLDERS[name].kinds as readonly string[]).includes(kind)
+	isPlaceholderName(name) && (PLACEHOLDERS[name].kinds as readonly string[]).includes(kind)
 
 /** `{{name}}`: a placeholder as written in a subject, a button label or a stored body. */
 export const PLACEHOLDER_TOKEN = /\{\{([a-z_]{1,40})\}\}/g
 export const placeholderToken = (name: string) => `{{${name}}}`
 
 /** The names in a text's `{{name}}` tokens, known or not, each once. */
-export const placeholderNamesIn = (text: string): string[] => [...new Set(Array.from(text.matchAll(PLACEHOLDER_TOKEN), (m) => m[1]))]
+export const placeholderNamesIn = (text: string): string[] => [
+	...new Set(Array.from(text.matchAll(PLACEHOLDER_TOKEN), (m) => m[1])),
+]
 
 /**
  * Fills in the `{{name}}` tokens of a subject or a button label: plain text, on one line (a value
  * can't break it, and add an email header). A name without a value comes out empty.
  */
 export const fillPlaceholders = (text: string, values: PlaceholderValues): string =>
-  oneLine(text.replace(PLACEHOLDER_TOKEN, (_, name: string) => (isPlaceholderName(name) ? values[name] : undefined) ?? ''))
+	oneLine(
+		text.replace(PLACEHOLDER_TOKEN, (_, name: string) => (isPlaceholderName(name) ? values[name] : undefined) ?? '')
+	)
 
 /**
  * Only the values `kind` can use. Saving checks a message's placeholders; this makes sure, however
  * a message was written, that one that isn't allowed in it comes out empty, not filled in.
  */
 export const valuesFor = (kind: PartyMessageKind, values: PlaceholderValues): PlaceholderValues =>
-  Object.fromEntries(Object.entries(values).filter(([name]) => canUsePlaceholder(kind, name)))
+	Object.fromEntries(Object.entries(values).filter(([name]) => canUsePlaceholder(kind, name)))
 
 // ─── When a message can change ──────────────────────────────────────────────
 
@@ -64,9 +70,9 @@ export const valuesFor = (kind: PartyMessageKind, values: PlaceholderValues): Pl
  * page's note is read after the draw, so it can change any time.
  */
 const EDITABLE_WHILE: Record<PartyMessageKind, readonly PartyStatus[]> = {
-  invite_email: ['open'],
-  draw_email: ['open', 'locked'],
-  reveal_page: ['open', 'locked', 'drawn'],
+	invite_email: ['open'],
+	draw_email: ['open', 'locked'],
+	reveal_page: ['open', 'locked', 'drawn'],
 }
 
 export const editableStatuses = (kind: PartyMessageKind) => EDITABLE_WHILE[kind]
@@ -82,61 +88,74 @@ export const isEmailKind = (kind: PartyMessageKind) => kind !== 'reveal_page'
 export const MESSAGE_LIMITS = { bodyText: 5_000, bodyHtml: 20_000, subject: 120, buttonLabel: 60 } as const
 
 /** In URLs: /parties/:id/messages/invite. */
-export const MESSAGE_SLUGS: Record<PartyMessageKind, string> = { invite_email: 'invite', draw_email: 'draw', reveal_page: 'reveal' }
+export const MESSAGE_SLUGS: Record<PartyMessageKind, string> = {
+	invite_email: 'invite',
+	draw_email: 'draw',
+	reveal_page: 'reveal',
+}
 
 export const kindFromSlug = (slug: string): PartyMessageKind | null =>
-  (Object.keys(MESSAGE_SLUGS) as PartyMessageKind[]).find((kind) => MESSAGE_SLUGS[kind] === slug) ?? null
+	(Object.keys(MESSAGE_SLUGS) as PartyMessageKind[]).find((kind) => MESSAGE_SLUGS[kind] === slug) ?? null
 
 // ─── Until a host writes their own ──────────────────────────────────────────
 
 export type MessageTemplate = { subject: string | null; buttonLabel: string | null; bodyHtml: string }
 
 export const DEFAULT_MESSAGES: Record<PartyMessageKind, MessageTemplate> = {
-  invite_email: {
-    subject: '{{inviter_name}} invited you to {{party_name}} on Secret Santa',
-    buttonLabel: 'Accept the invite',
-    bodyHtml: '<p>{{inviter_name}} has invited you to join "{{party_name}}" on Secret Santa.</p>',
-  },
-  // Only a link, never a name: see emails.drawDone.
-  draw_email: {
-    subject: 'Names are drawn for {{party_name}}',
-    buttonLabel: "See who you're buying for",
-    bodyHtml:
-      '<p>Names have been drawn for "{{party_name}}".</p>' +
-      "<p>We don't put the name in emails, so nobody who sees this one can find out. Keep it to yourself!</p>",
-  },
-  // Nothing: the page says who you're buying for on its own.
-  reveal_page: { subject: null, buttonLabel: null, bodyHtml: '' },
+	invite_email: {
+		subject: '{{inviter_name}} invited you to {{party_name}} on Secret Santa',
+		buttonLabel: 'Accept the invite',
+		bodyHtml: '<p>{{inviter_name}} has invited you to join "{{party_name}}" on Secret Santa.</p>',
+	},
+	// Only a link, never a name: see emails.drawDone.
+	draw_email: {
+		subject: 'Names are drawn for {{party_name}}',
+		buttonLabel: "See who you're buying for",
+		bodyHtml:
+			'<p>Names have been drawn for "{{party_name}}".</p>' +
+			"<p>We don't put the name in emails, so nobody who sees this one can find out. Keep it to yourself!</p>",
+	},
+	// Nothing: the page says who you're buying for on its own.
+	reveal_page: { subject: null, buttonLabel: null, bodyHtml: '' },
 }
 
 // ─── Filling in ─────────────────────────────────────────────────────────────
 
 export const formatBudget = (cents: number, currency: string) =>
-  new Intl.NumberFormat('en-AU', { style: 'currency', currency, minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100)
+	new Intl.NumberFormat('en-AU', {
+		style: 'currency',
+		currency,
+		minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+	}).format(cents / 100)
 
 /** "Sunday 20 December 2026". UTC on both sides, so a calendar date never shifts a day. */
 export const formatSwapDate = (date: IsoDate) =>
-  new Intl.DateTimeFormat('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-    new Date(`${date}T00:00:00Z`),
-  )
+	new Intl.DateTimeFormat('en-AU', {
+		weekday: 'long',
+		day: 'numeric',
+		month: 'long',
+		year: 'numeric',
+		timeZone: 'UTC',
+	}).format(new Date(`${date}T00:00:00Z`))
 
 /** "Ann", "Ann and Bob", "Ann, Bob and Cat". */
-export const formatNames = (names: readonly string[]) => new Intl.ListFormat('en-AU', { type: 'conjunction' }).format(names)
+export const formatNames = (names: readonly string[]) =>
+	new Intl.ListFormat('en-AU', { type: 'conjunction' }).format(names)
 
 /** The placeholders every kind can use, from the party itself. Budget and swap date are empty until set. */
 export function partyPlaceholderValues(party: {
-  name: string
-  hostNames: readonly string[]
-  budgetCents: number | null
-  currency: string
-  swapDate: IsoDate | null
+	name: string
+	hostNames: readonly string[]
+	budgetCents: number | null
+	currency: string
+	swapDate: IsoDate | null
 }): PlaceholderValues {
-  return {
-    party_name: party.name,
-    host_names: formatNames(party.hostNames),
-    budget: party.budgetCents === null ? '' : formatBudget(party.budgetCents, party.currency),
-    swap_date: party.swapDate ? formatSwapDate(party.swapDate) : '',
-  }
+	return {
+		party_name: party.name,
+		host_names: formatNames(party.hostNames),
+		budget: party.budgetCents === null ? '' : formatBudget(party.budgetCents, party.currency),
+		swap_date: party.swapDate ? formatSwapDate(party.swapDate) : '',
+	}
 }
 
 /**
@@ -147,8 +166,8 @@ export function partyPlaceholderValues(party: {
 export const EXAMPLE_RECIPIENT_NAME = 'Your recipient'
 
 export const sampleValues = (party: PlaceholderValues, hostName: string): PlaceholderValues => ({
-  ...party,
-  inviter_name: hostName,
-  guest_name: hostName,
-  recipient_name: EXAMPLE_RECIPIENT_NAME,
+	...party,
+	inviter_name: hostName,
+	guest_name: hostName,
+	recipient_name: EXAMPLE_RECIPIENT_NAME,
 })

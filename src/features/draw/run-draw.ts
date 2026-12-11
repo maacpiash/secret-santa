@@ -18,14 +18,14 @@ import { partyStatus } from './party-status'
 import { drawLoopAvoiding, type RandomInt } from './shuffle'
 
 export type RunDrawError =
-  | PartyAccessError
-  | 'party_not_locked'
-  | 'already_drawn'
-  | 'not_enough_participants'
-  /** Someone in the draw deleted their account mid-draw. Nothing was written; drawing again works. */
-  | 'participants_changed'
-  /** The exclusions leave no way to draw everyone. */
-  | 'no_valid_draw'
+	| PartyAccessError
+	| 'party_not_locked'
+	| 'already_drawn'
+	| 'not_enough_participants'
+	/** Someone in the draw deleted their account mid-draw. Nothing was written; drawing again works. */
+	| 'participants_changed'
+	/** The exclusions leave no way to draw everyone. */
+	| 'no_valid_draw'
 
 export type RunDrawDeps = { db: Db; mailer: Mailer; baseUrl: string; now?: () => Date; randomInt?: RandomInt }
 
@@ -33,75 +33,104 @@ export type RunDrawDeps = { db: Db; mailer: Mailer; baseUrl: string; now?: () =>
 const ROWS_PER_INSERT = 25
 
 export async function runDraw(
-  { db, mailer, baseUrl, now = () => new Date(), randomInt = cryptoRandomInt }: RunDrawDeps,
-  actor: Actor,
-  partyId: PartyId,
+	{ db, mailer, baseUrl, now = () => new Date(), randomInt = cryptoRandomInt }: RunDrawDeps,
+	actor: Actor,
+	partyId: PartyId
 ): Promise<Result<{ participants: number }, RunDrawError>> {
-  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
-  if (!access.ok) return access
-  if (access.value.partyStatus === 'drawn') return { ok: false, error: 'already_drawn' }
-  if (access.value.partyStatus !== 'locked') return { ok: false, error: 'party_not_locked' }
+	const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+	if (!access.ok) return access
+	if (access.value.partyStatus === 'drawn') return { ok: false, error: 'already_drawn' }
+	if (access.value.partyStatus !== 'locked') return { ok: false, error: 'party_not_locked' }
 
-  // The party is locked, so this list can't change (the triggers freeze it), except by someone
-  // deleting their account; then the batch fails and nothing is written.
-  // Exclusions can't change either: they're only added while the party is open.
-  const [party, people, excluded] = await Promise.all([
-    db.select({ name: parties.name, emailName: parties.emailName }).from(parties).where(eq(parties.id, partyId)).get(),
-    db
-      .select({ id: partyMembers.userId, email: user.email, name: user.name })
-      .from(partyMembers)
-      .innerJoin(user, eq(user.id, partyMembers.userId))
-      .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.status, 'approved'), eq(partyMembers.participates, true)))
-      .all(),
-    db.select({ userA: exclusions.userA, userB: exclusions.userB }).from(exclusions).where(eq(exclusions.partyId, partyId)).all(),
-  ])
-  if (!party) return { ok: false, error: 'party_not_found' }
-  if (people.length < MIN_DRAW_PARTICIPANTS) return { ok: false, error: 'not_enough_participants' }
+	// The party is locked, so this list can't change (the triggers freeze it), except by someone
+	// deleting their account; then the batch fails and nothing is written.
+	// Exclusions can't change either: they're only added while the party is open.
+	const [party, people, excluded] = await Promise.all([
+		db
+			.select({ name: parties.name, emailName: parties.emailName })
+			.from(parties)
+			.where(eq(parties.id, partyId))
+			.get(),
+		db
+			.select({ id: partyMembers.userId, email: user.email, name: user.name })
+			.from(partyMembers)
+			.innerJoin(user, eq(user.id, partyMembers.userId))
+			.where(
+				and(
+					eq(partyMembers.partyId, partyId),
+					eq(partyMembers.status, 'approved'),
+					eq(partyMembers.participates, true)
+				)
+			)
+			.all(),
+		db
+			.select({ userA: exclusions.userA, userB: exclusions.userB })
+			.from(exclusions)
+			.where(eq(exclusions.partyId, partyId))
+			.all(),
+	])
+	if (!party) return { ok: false, error: 'party_not_found' }
+	if (people.length < MIN_DRAW_PARTICIPANTS) return { ok: false, error: 'not_enough_participants' }
 
-  const loop = drawLoopAvoiding(
-    people.map((p) => p.id),
-    randomInt,
-    notExcluded(excluded),
-  )
-  if (!loop) return { ok: false, error: 'no_valid_draw' }
+	const loop = drawLoopAvoiding(
+		people.map((p) => p.id),
+		randomInt,
+		notExcluded(excluded)
+	)
+	if (!loop) return { ok: false, error: 'no_valid_draw' }
 
-  const at = now()
-  const rows = loop.map(({ giver, recipient }) => ({ partyId, giverId: giver as UserId, recipientId: recipient as UserId, createdAt: at }))
-  const inserts = []
-  for (let i = 0; i < rows.length; i += ROWS_PER_INSERT) inserts.push(db.insert(assignments).values(rows.slice(i, i + ROWS_PER_INSERT)))
+	const at = now()
+	const rows = loop.map(({ giver, recipient }) => ({
+		partyId,
+		giverId: giver as UserId,
+		recipientId: recipient as UserId,
+		createdAt: at,
+	}))
+	const inserts = []
+	for (let i = 0; i < rows.length; i += ROWS_PER_INSERT)
+		inserts.push(db.insert(assignments).values(rows.slice(i, i + ROWS_PER_INSERT)))
 
-  try {
-    // Assignments first: their trigger only accepts them while the party is still locked.
-    await db.batch([
-      ...(inserts as [(typeof inserts)[number], ...typeof inserts]),
-      db
-        .update(parties)
-        .set({ status: 'drawn', drawnAt: at, drawnBy: actor.id })
-        .where(and(eq(parties.id, partyId), eq(parties.status, 'locked'))),
-    ])
-  } catch (err) {
-    // Nothing was written. Someone else drew or unlocked first, or a participant's row went.
-    switch (await partyStatus(db, partyId)) {
-      case 'drawn':
-        return { ok: false, error: 'already_drawn' }
-      case 'open':
-        return { ok: false, error: 'party_not_locked' }
-      case 'locked':
-        console.error('Draw failed while locked', err)
-        return { ok: false, error: 'participants_changed' }
-      default:
-        return { ok: false, error: 'party_not_found' }
-    }
-  }
+	try {
+		// Assignments first: their trigger only accepts them while the party is still locked.
+		await db.batch([
+			...(inserts as [(typeof inserts)[number], ...typeof inserts]),
+			db
+				.update(parties)
+				.set({ status: 'drawn', drawnAt: at, drawnBy: actor.id })
+				.where(and(eq(parties.id, partyId), eq(parties.status, 'locked'))),
+		])
+	} catch (err) {
+		// Nothing was written. Someone else drew or unlocked first, or a participant's row went.
+		switch (await partyStatus(db, partyId)) {
+			case 'drawn':
+				return { ok: false, error: 'already_drawn' }
+			case 'open':
+				return { ok: false, error: 'party_not_locked' }
+			case 'locked':
+				console.error('Draw failed while locked', err)
+				return { ok: false, error: 'participants_changed' }
+			default:
+				return { ok: false, error: 'party_not_found' }
+		}
+	}
 
-  // Each email links to the reveal page, and names only the person it's to (see emails.drawDone).
-  const [message, values] = await Promise.all([loadPartyMessage(db, partyId, 'draw_email'), loadPartyValues(db, partyId)])
-  const url = new URL(`/parties/${partyId}/recipient`, baseUrl).toString()
-  const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
-  await Promise.all(
-    people.map((p) =>
-      mailer.send(emails.drawDone(p.email, { message: renderEmailMessage(message, { ...values, guest_name: p.name }), url, from })),
-    ),
-  )
-  return { ok: true, value: { participants: people.length } }
+	// Each email links to the reveal page, and names only the person it's to (see emails.drawDone).
+	const [message, values] = await Promise.all([
+		loadPartyMessage(db, partyId, 'draw_email'),
+		loadPartyValues(db, partyId),
+	])
+	const url = new URL(`/parties/${partyId}/recipient`, baseUrl).toString()
+	const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
+	await Promise.all(
+		people.map((p) =>
+			mailer.send(
+				emails.drawDone(p.email, {
+					message: renderEmailMessage(message, { ...values, guest_name: p.name }),
+					url,
+					from,
+				})
+			)
+		)
+	)
+	return { ok: true, value: { participants: people.length } }
 }

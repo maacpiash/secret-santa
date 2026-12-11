@@ -7,34 +7,47 @@ import { parties, partyMembers } from '../../infrastructure/data/schema'
 import { createParty } from './create-party'
 
 describe('createParty', () => {
-  const db = testDb()
-  const details = { name: 'Office party', budgetCents: 5000, swapDate: null, emailName: 'office-party' }
+	const db = testDb()
+	const details = { name: 'Office party', budgetCents: 5000, swapDate: null, emailName: 'office-party' }
 
-  it.each(['admin', 'organiser'] as const)('lets an %s create a party and makes them its owner', async (role) => {
-    // There's only one admin allowed; reuse it if an earlier test already made it.
-    const actor = role === 'admin' ? await adminActor() : await createUser(db, role)
-    const now = new Date('2026-12-01T10:00:00Z')
-    const result = await createParty({ db, now: () => now }, actor, details)
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
+	it.each(['admin', 'organiser'] as const)('lets an %s create a party and makes them its owner', async (role) => {
+		// There's only one admin allowed; reuse it if an earlier test already made it.
+		const actor = role === 'admin' ? await adminActor() : await createUser(db, role)
+		const now = new Date('2026-12-01T10:00:00Z')
+		const result = await createParty({ db, now: () => now }, actor, details)
+		expect(result.ok).toBe(true)
+		if (!result.ok) return
 
-    const party = await db.select().from(parties).where(eq(parties.id, result.value.partyId)).get()
-    expect(party).toMatchObject({ ...details, status: 'open', currency: 'AUD', createdBy: actor.id, joinTokenHash: null, createdAt: now })
+		const party = await db.select().from(parties).where(eq(parties.id, result.value.partyId)).get()
+		expect(party).toMatchObject({
+			...details,
+			status: 'open',
+			currency: 'AUD',
+			createdBy: actor.id,
+			joinTokenHash: null,
+			createdAt: now,
+		})
 
-    const members = await db.select().from(partyMembers).where(eq(partyMembers.partyId, result.value.partyId)).all()
-    expect(members).toEqual([
-      expect.objectContaining({ userId: actor.id, role: 'owner', status: 'approved', source: 'creator', approvedBy: actor.id }),
-    ])
-  })
+		const members = await db.select().from(partyMembers).where(eq(partyMembers.partyId, result.value.partyId)).all()
+		expect(members).toEqual([
+			expect.objectContaining({
+				userId: actor.id,
+				role: 'owner',
+				status: 'approved',
+				source: 'creator',
+				approvedBy: actor.id,
+			}),
+		])
+	})
 
-  it('refuses plain users and writes nothing', async () => {
-    const actor = await createUser(db, 'user')
-    expect(await createParty({ db }, actor, details)).toEqual({ ok: false, error: 'forbidden' })
-    expect(await db.select().from(parties).where(eq(parties.createdBy, actor.id)).all()).toEqual([])
-  })
+	it('refuses plain users and writes nothing', async () => {
+		const actor = await createUser(db, 'user')
+		expect(await createParty({ db }, actor, details)).toEqual({ ok: false, error: 'forbidden' })
+		expect(await db.select().from(parties).where(eq(parties.createdBy, actor.id)).all()).toEqual([])
+	})
 
-  async function adminActor(): Promise<Actor> {
-    const existing = await db.select({ id: user.id }).from(user).where(eq(user.role, 'admin')).get()
-    return existing ? { id: existing.id as UserId, role: 'admin' } : createUser(db, 'admin')
-  }
+	async function adminActor(): Promise<Actor> {
+		const existing = await db.select({ id: user.id }).from(user).where(eq(user.role, 'admin')).get()
+		return existing ? { id: existing.id as UserId, role: 'admin' } : createUser(db, 'admin')
+	}
 })

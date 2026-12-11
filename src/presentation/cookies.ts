@@ -13,22 +13,22 @@ const isHttps = (url: string) => new URL(url).protocol === 'https:'
 const cookieName = (name: string, https: boolean) => (https ? `__Host-${name}` : name)
 
 async function setCookie(c: Ctx, name: string, value: string, maxAge: number) {
-  const base = { httpOnly: true, sameSite: 'Lax' as const, maxAge }
-  if (isHttps(c.req.url)) await setSignedCookie(c, name, value, c.env.COOKIE_SECRET, { ...base, prefix: 'host' })
-  else await setSignedCookie(c, name, value, c.env.COOKIE_SECRET, { ...base, path: '/' })
+	const base = { httpOnly: true, sameSite: 'Lax' as const, maxAge }
+	if (isHttps(c.req.url)) await setSignedCookie(c, name, value, c.env.COOKIE_SECRET, { ...base, prefix: 'host' })
+	else await setSignedCookie(c, name, value, c.env.COOKIE_SECRET, { ...base, path: '/' })
 }
 
 async function getCookie(c: Ctx, name: string): Promise<string | null> {
-  const https = isHttps(c.req.url)
-  const value = https
-    ? await getSignedCookie(c, c.env.COOKIE_SECRET, name, 'host')
-    : await getSignedCookie(c, c.env.COOKIE_SECRET, name)
-  return typeof value === 'string' ? value : null
+	const https = isHttps(c.req.url)
+	const value = https
+		? await getSignedCookie(c, c.env.COOKIE_SECRET, name, 'host')
+		: await getSignedCookie(c, c.env.COOKIE_SECRET, name)
+	return typeof value === 'string' ? value : null
 }
 
 function clearCookie(c: Ctx, name: string) {
-  if (isHttps(c.req.url)) deleteCookie(c, name, { prefix: 'host' })
-  else deleteCookie(c, name, { path: '/' })
+	if (isHttps(c.req.url)) deleteCookie(c, name, { prefix: 'host' })
+	else deleteCookie(c, name, { path: '/' })
 }
 
 // ─── Sign-up code ↔ browser binding ────────────────────────────────────────
@@ -51,23 +51,23 @@ export const setJoinContext = (c: Ctx, join: JoinContext) => setCookie(c, JOIN, 
 export const clearJoinContext = (c: Ctx) => clearCookie(c, JOIN)
 
 export async function getJoinContext(c: Ctx): Promise<JoinContext | null> {
-  return parseJoin(await getCookie(c, JOIN))
+	return parseJoin(await getCookie(c, JOIN))
 }
 
 /** For code that only has request headers (Better Auth's sign-up hook). */
 export async function readJoinContext(headers: Headers, url: string, secret: string): Promise<JoinContext | null> {
-  const name = cookieName(JOIN, isHttps(url))
-  const cookies = await parseSigned(headers.get('cookie') ?? '', secret, name)
-  const value = cookies[name]
-  return parseJoin(typeof value === 'string' ? value : null)
+	const name = cookieName(JOIN, isHttps(url))
+	const cookies = await parseSigned(headers.get('cookie') ?? '', secret, name)
+	const value = cookies[name]
+	return parseJoin(typeof value === 'string' ? value : null)
 }
 
 function parseJoin(raw: string | null): JoinContext | null {
-  if (!raw) return null
-  try {
-    const v = JSON.parse(raw)
-    return (v?.kind === 'link' || v?.kind === 'invite') && typeof v.token === 'string' ? v : null
-  } catch {
-    return null
-  }
+	if (!raw) return null
+	try {
+		const v = JSON.parse(raw)
+		return (v?.kind === 'link' || v?.kind === 'invite') && typeof v.token === 'string' ? v : null
+	} catch {
+		return null
+	}
 }

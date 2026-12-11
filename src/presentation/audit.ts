@@ -6,7 +6,7 @@ import type { AppEnv } from './app-env'
 
 /** Logs `event` with the current user's id (null when logged out). */
 export function audit(c: Context<AppEnv>, event: AuditEvent, fields: AuditFields = {}): void {
-  logEvent(event, { userId: c.var.user?.id ?? null, ...fields })
+	logEvent(event, { userId: c.var.user?.id ?? null, ...fields })
 }
 
 /**
@@ -14,17 +14,17 @@ export function audit(c: Context<AppEnv>, event: AuditEvent, fields: AuditFields
  * draw. Never who took over or for whom: that would put a pairing in the logs.
  */
 export function auditDropOut(
-  c: Context<AppEnv>,
-  dropOut: { kind: 'none' | 'takeover' | 'repair' | 'cancel' | 'detach'; partyId: string; reason?: string },
+	c: Context<AppEnv>,
+	dropOut: { kind: 'none' | 'takeover' | 'repair' | 'cancel' | 'detach'; partyId: string; reason?: string }
 ): void {
-  if (dropOut.kind === 'takeover') audit(c, 'draw.santa_took_over', { partyId: dropOut.partyId })
-  if (dropOut.kind === 'repair') audit(c, 'draw.loop_repaired', { partyId: dropOut.partyId })
-  if (dropOut.kind === 'cancel') audit(c, 'draw.cancelled', { partyId: dropOut.partyId, reason: dropOut.reason })
+	if (dropOut.kind === 'takeover') audit(c, 'draw.santa_took_over', { partyId: dropOut.partyId })
+	if (dropOut.kind === 'repair') audit(c, 'draw.loop_repaired', { partyId: dropOut.partyId })
+	if (dropOut.kind === 'cancel') audit(c, 'draw.cancelled', { partyId: dropOut.partyId, reason: dropOut.reason })
 }
 
 /** For refusals: also the caller's IP, to trace abuse. */
 export function auditRefusal(c: Context<AppEnv>, event: AuditEvent, fields: AuditFields = {}): void {
-  audit(c, event, { ip: c.req.header('cf-connecting-ip') ?? null, ...fields })
+	audit(c, event, { ip: c.req.header('cf-connecting-ip') ?? null, ...fields })
 }
 
 /**

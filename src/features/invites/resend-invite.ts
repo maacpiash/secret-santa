@@ -10,25 +10,32 @@ import { inviteExpiresAt } from '../../domain/invite-expiry'
 import type { InviteDeps } from './send-invites'
 
 export async function resendInvite(
-  { db, mailer, baseUrl, now = () => new Date(), newToken = randomToken }: InviteDeps,
-  actor: Actor,
-  { partyId, inviteId }: { partyId: PartyId; inviteId: InviteId },
+	{ db, mailer, baseUrl, now = () => new Date(), newToken = randomToken }: InviteDeps,
+	actor: Actor,
+	{ partyId, inviteId }: { partyId: PartyId; inviteId: InviteId }
 ): Promise<Result<null, PartyAccessError | 'party_not_open' | 'invite_not_found'>> {
-  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
-  if (!access.ok) return access
-  if (access.value.partyStatus !== 'open') return { ok: false, error: 'party_not_open' }
+	const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+	if (!access.ok) return access
+	if (access.value.partyStatus !== 'open') return { ok: false, error: 'party_not_open' }
 
-  const token = newToken()
-  const expiresAt = inviteExpiresAt(now())
-  const [updated] = await db
-    .update(invites)
-    .set({ tokenHash: await sha256Hex(token), expiresAt, invitedBy: actor.id })
-    .where(and(eq(invites.id, inviteId), eq(invites.partyId, partyId), isNull(invites.acceptedAt), isNull(invites.revokedAt)))
-    .returning({ email: invites.email, role: invites.role })
-  if (!updated) return { ok: false, error: 'invite_not_found' }
+	const token = newToken()
+	const expiresAt = inviteExpiresAt(now())
+	const [updated] = await db
+		.update(invites)
+		.set({ tokenHash: await sha256Hex(token), expiresAt, invitedBy: actor.id })
+		.where(
+			and(
+				eq(invites.id, inviteId),
+				eq(invites.partyId, partyId),
+				isNull(invites.acceptedAt),
+				isNull(invites.revokedAt)
+			)
+		)
+		.returning({ email: invites.email, role: invites.role })
+	if (!updated) return { ok: false, error: 'invite_not_found' }
 
-  const inviteEmail = await prepareInviteEmails(db, { partyId, inviterId: actor.id, baseUrl })
-  if (!inviteEmail) return { ok: false, error: 'party_not_found' } // deleted since: the new link goes nowhere anyway
-  await mailer.send(inviteEmail(updated.email, { token, role: updated.role ?? 'guest', expiresAt }))
-  return { ok: true, value: null }
+	const inviteEmail = await prepareInviteEmails(db, { partyId, inviterId: actor.id, baseUrl })
+	if (!inviteEmail) return { ok: false, error: 'party_not_found' } // deleted since: the new link goes nowhere anyway
+	await mailer.send(inviteEmail(updated.email, { token, role: updated.role ?? 'guest', expiresAt }))
+	return { ok: true, value: null }
 }

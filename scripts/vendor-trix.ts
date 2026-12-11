@@ -19,4 +19,6 @@ mkdirSync(to, { recursive: true })
 // The UMD build defines window.Trix for public/js/message-editor.js. Its header keeps the copyright line.
 copyFileSync(join(from, 'dist/trix.umd.min.js'), join(to, 'trix.umd.min.js'))
 copyFileSync(join(from, 'LICENSE'), join(to, 'LICENSE'))
-console.log(`Copied Trix ${(await import(join(from, 'package.json'), { with: { type: 'json' } })).default.version} to public/vendor/trix/`)
+console.log(
+	`Copied Trix ${(await import(join(from, 'package.json'), { with: { type: 'json' } })).default.version} to public/vendor/trix/`
+)

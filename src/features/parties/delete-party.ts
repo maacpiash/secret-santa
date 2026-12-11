@@ -7,25 +7,35 @@ import type { Actor, PartyId, Result } from '../../domain/types'
 import type { Db } from '../../infrastructure/data/client'
 import { parties, partyMembers } from '../../infrastructure/data/schema'
 
-export async function deleteParty({ db }: { db: Db }, actor: Actor, partyId: PartyId): Promise<Result<null, PartyAccessError>> {
-  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
-  if (!access.ok) return access
+export async function deleteParty(
+	{ db }: { db: Db },
+	actor: Actor,
+	partyId: PartyId
+): Promise<Result<null, PartyAccessError>> {
+	const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+	if (!access.ok) return access
 
-  // Guarded: deletes only while they're still a host (not demoted since the check above).
-  const deleted = await db
-    .delete(parties)
-    .where(
-      and(
-        eq(parties.id, partyId),
-        inArray(
-          parties.id,
-          db
-            .select({ id: partyMembers.partyId })
-            .from(partyMembers)
-            .where(and(eq(partyMembers.userId, actor.id), eq(partyMembers.role, 'owner'), eq(partyMembers.status, 'approved'))),
-        ),
-      ),
-    )
-    .returning({ id: parties.id })
-  return deleted.length > 0 ? { ok: true, value: null } : { ok: false, error: 'party_not_found' } // gone already, or they stopped being a host
+	// Guarded: deletes only while they're still a host (not demoted since the check above).
+	const deleted = await db
+		.delete(parties)
+		.where(
+			and(
+				eq(parties.id, partyId),
+				inArray(
+					parties.id,
+					db
+						.select({ id: partyMembers.partyId })
+						.from(partyMembers)
+						.where(
+							and(
+								eq(partyMembers.userId, actor.id),
+								eq(partyMembers.role, 'owner'),
+								eq(partyMembers.status, 'approved')
+							)
+						)
+				)
+			)
+		)
+		.returning({ id: parties.id })
+	return deleted.length > 0 ? { ok: true, value: null } : { ok: false, error: 'party_not_found' } // gone already, or they stopped being a host
 }

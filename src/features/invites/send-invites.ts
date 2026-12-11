@@ -16,78 +16,95 @@ export type InviteDeps = { db: Db; mailer: Mailer; baseUrl: string; now?: () => 
 export type SendInvitesOutcome = { invited: string[]; alreadyMembers: string[]; alreadyInvited: string[] }
 
 export async function sendInvites(
-  { db, mailer, baseUrl, now = () => new Date(), newToken = randomToken }: InviteDeps,
-  actor: Actor,
-  /** `emails` must already be normalised (normalizeEmail) and de-duplicated. */
-  input: { partyId: PartyId; emails: string[]; role: MemberRole },
+	{ db, mailer, baseUrl, now = () => new Date(), newToken = randomToken }: InviteDeps,
+	actor: Actor,
+	/** `emails` must already be normalised (normalizeEmail) and de-duplicated. */
+	input: { partyId: PartyId; emails: string[]; role: MemberRole }
 ): Promise<Result<SendInvitesOutcome, PartyAccessError | 'party_not_open'>> {
-  const { partyId, emails, role } = input
-  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
-  if (!access.ok) return access
-  if (access.value.partyStatus !== 'open') return { ok: false, error: 'party_not_open' }
+	const { partyId, emails, role } = input
+	const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+	if (!access.ok) return access
+	if (access.value.partyStatus !== 'open') return { ok: false, error: 'party_not_open' }
 
-  const outcome: SendInvitesOutcome = { invited: [], alreadyMembers: [], alreadyInvited: [] }
-  if (emails.length === 0) return { ok: true, value: outcome }
+	const outcome: SendInvitesOutcome = { invited: [], alreadyMembers: [], alreadyInvited: [] }
+	if (emails.length === 0) return { ok: true, value: outcome }
 
-  const [inviteEmail, members, open] = await Promise.all([
-    prepareInviteEmails(db, { partyId, inviterId: actor.id, baseUrl }),
-    // People who left or were removed are NOT here: inviting them is how they come back.
-    db
-      .select({ email: user.email })
-      .from(partyMembers)
-      .innerJoin(user, eq(user.id, partyMembers.userId))
-      .where(and(eq(partyMembers.partyId, partyId), ne(partyMembers.status, 'removed'), inArray(user.email, emails)))
-      .all(),
-    db
-      .select({ id: invites.id, email: invites.email, expiresAt: invites.expiresAt })
-      .from(invites)
-      .where(
-        and(eq(invites.partyId, partyId), inArray(invites.email, emails), isNull(invites.acceptedAt), isNull(invites.revokedAt)),
-      )
-      .all(),
-  ])
-  if (!inviteEmail) return { ok: false, error: 'party_not_found' }
-  const memberEmails = new Set(members.map((m) => m.email))
-  const openByEmail = new Map(open.map((i) => [i.email, i]))
+	const [inviteEmail, members, open] = await Promise.all([
+		prepareInviteEmails(db, { partyId, inviterId: actor.id, baseUrl }),
+		// People who left or were removed are NOT here: inviting them is how they come back.
+		db
+			.select({ email: user.email })
+			.from(partyMembers)
+			.innerJoin(user, eq(user.id, partyMembers.userId))
+			.where(
+				and(eq(partyMembers.partyId, partyId), ne(partyMembers.status, 'removed'), inArray(user.email, emails))
+			)
+			.all(),
+		db
+			.select({ id: invites.id, email: invites.email, expiresAt: invites.expiresAt })
+			.from(invites)
+			.where(
+				and(
+					eq(invites.partyId, partyId),
+					inArray(invites.email, emails),
+					isNull(invites.acceptedAt),
+					isNull(invites.revokedAt)
+				)
+			)
+			.all(),
+	])
+	if (!inviteEmail) return { ok: false, error: 'party_not_found' }
+	const memberEmails = new Set(members.map((m) => m.email))
+	const openByEmail = new Map(open.map((i) => [i.email, i]))
 
-  const at = now()
-  const expiresAt = inviteExpiresAt(at)
-  for (const email of emails) {
-    if (memberEmails.has(email)) {
-      outcome.alreadyMembers.push(email)
-      continue
-    }
-    const existing = openByEmail.get(email)
-    if (existing && !isExpired(existing.expiresAt, at)) {
-      outcome.alreadyInvited.push(email) // "Resend" is the way to send it again
-      continue
-    }
+	const at = now()
+	const expiresAt = inviteExpiresAt(at)
+	for (const email of emails) {
+		if (memberEmails.has(email)) {
+			outcome.alreadyMembers.push(email)
+			continue
+		}
+		const existing = openByEmail.get(email)
+		if (existing && !isExpired(existing.expiresAt, at)) {
+			outcome.alreadyInvited.push(email) // "Resend" is the way to send it again
+			continue
+		}
 
-    const token = newToken()
-    const tokenHash = await sha256Hex(token)
-    let issued: unknown[]
-    if (existing) {
-      // Expired but never accepted or revoked: it still holds the one-live-invite slot, so renew it.
-      issued = await db
-        .update(invites)
-        .set({ tokenHash, role, invitedBy: actor.id, createdAt: at, expiresAt })
-        .where(and(eq(invites.id, existing.id), isNull(invites.acceptedAt), isNull(invites.revokedAt)))
-        .returning({ id: invites.id })
-    } else {
-      // DO NOTHING on the one-live-invite index: a parallel send got there first.
-      issued = await db
-        .insert(invites)
-        .values({ id: newInviteId(), kind: 'party', partyId, role, email, tokenHash, invitedBy: actor.id, createdAt: at, expiresAt })
-        .onConflictDoNothing()
-        .returning({ id: invites.id })
-    }
-    if (issued.length === 0) {
-      outcome.alreadyInvited.push(email)
-      continue
-    }
+		const token = newToken()
+		const tokenHash = await sha256Hex(token)
+		let issued: unknown[]
+		if (existing) {
+			// Expired but never accepted or revoked: it still holds the one-live-invite slot, so renew it.
+			issued = await db
+				.update(invites)
+				.set({ tokenHash, role, invitedBy: actor.id, createdAt: at, expiresAt })
+				.where(and(eq(invites.id, existing.id), isNull(invites.acceptedAt), isNull(invites.revokedAt)))
+				.returning({ id: invites.id })
+		} else {
+			// DO NOTHING on the one-live-invite index: a parallel send got there first.
+			issued = await db
+				.insert(invites)
+				.values({
+					id: newInviteId(),
+					kind: 'party',
+					partyId,
+					role,
+					email,
+					tokenHash,
+					invitedBy: actor.id,
+					createdAt: at,
+					expiresAt,
+				})
+				.onConflictDoNothing()
+				.returning({ id: invites.id })
+		}
+		if (issued.length === 0) {
+			outcome.alreadyInvited.push(email)
+			continue
+		}
 
-    await mailer.send(inviteEmail(email, { token, role, expiresAt }))
-    outcome.invited.push(email)
-  }
-  return { ok: true, value: outcome }
+		await mailer.send(inviteEmail(email, { token, role, expiresAt }))
+		outcome.invited.push(email)
+	}
+	return { ok: true, value: outcome }
 }

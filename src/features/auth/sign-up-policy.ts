@@ -7,11 +7,11 @@ import { readJoinContext } from '../../presentation/cookies'
 import { invitedAddress, isEligibleToSignUp } from './sign-up-eligibility'
 
 export const signUpPolicy =
-  (env: CloudflareBindings, db: Db): SignUpPolicy =>
-  async ({ email, headers }) => {
-    const join = await readJoinContext(headers, env.BETTER_AUTH_URL, env.COOKIE_SECRET)
-    if (await isEligibleToSignUp(db, email, join)) return true
-    // A live invite for another address (Google with a different account): logged apart, because
-    // the login page then tells them which address the invite is for.
-    return (await invitedAddress(db, join)) ? 'not_invited_address' : 'not_invited'
-  }
+	(env: CloudflareBindings, db: Db): SignUpPolicy =>
+	async ({ email, headers }) => {
+		const join = await readJoinContext(headers, env.BETTER_AUTH_URL, env.COOKIE_SECRET)
+		if (await isEligibleToSignUp(db, email, join)) return true
+		// A live invite for another address (Google with a different account): logged apart, because
+		// the login page then tells them which address the invite is for.
+		return (await invitedAddress(db, join)) ? 'not_invited_address' : 'not_invited'
+	}

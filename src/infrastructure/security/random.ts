@@ -8,13 +8,13 @@ const RANGE = 2 ** 32
  * because taking them modulo `maxExclusive` would favour the smaller results.
  */
 export function cryptoRandomInt(maxExclusive: number): number {
-  if (!Number.isInteger(maxExclusive) || maxExclusive < 1 || maxExclusive > RANGE) {
-    throw new RangeError(`maxExclusive must be a whole number from 1 to 2^32, not ${maxExclusive}`)
-  }
-  const limit = RANGE - (RANGE % maxExclusive) // the largest multiple of maxExclusive that fits
-  const buffer = new Uint32Array(1)
-  for (;;) {
-    crypto.getRandomValues(buffer)
-    if (buffer[0] < limit) return buffer[0] % maxExclusive
-  }
+	if (!Number.isInteger(maxExclusive) || maxExclusive < 1 || maxExclusive > RANGE) {
+		throw new RangeError(`maxExclusive must be a whole number from 1 to 2^32, not ${maxExclusive}`)
+	}
+	const limit = RANGE - (RANGE % maxExclusive) // the largest multiple of maxExclusive that fits
+	const buffer = new Uint32Array(1)
+	for (;;) {
+		crypto.getRandomValues(buffer)
+		if (buffer[0] < limit) return buffer[0] % maxExclusive
+	}
 }

@@ -8,10 +8,10 @@ export const isExpired = (expiresAt: Date, now: Date) => expiresAt.getTime() <= 
 
 /** e.g. "Tue 22 December 2026". Sydney time: the parties are Australian (AUD budgets). */
 export const formatExpiry = (expiresAt: Date) =>
-  new Intl.DateTimeFormat('en-AU', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'Australia/Sydney',
-  }).format(expiresAt)
+	new Intl.DateTimeFormat('en-AU', {
+		weekday: 'short',
+		day: 'numeric',
+		month: 'long',
+		year: 'numeric',
+		timeZone: 'Australia/Sydney',
+	}).format(expiresAt)

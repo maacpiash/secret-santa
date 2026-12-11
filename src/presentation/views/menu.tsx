@@ -11,14 +11,20 @@ import type { Child } from 'hono/jsx'
  * the text alone doesn't ("⋯"). Items: `<a>`s, and `<form>`s holding one submit `<button>`.
  */
 export function Menu(props: { id: string; label: Child; title?: string; children: Child }) {
-  return (
-    <span class="menu">
-      <button type="button" class="menu-button" popovertarget={props.id} aria-label={props.title} title={props.title}>
-        {props.label}
-      </button>
-      <div id={props.id} popover="auto" class="menu-list">
-        {props.children}
-      </div>
-    </span>
-  )
+	return (
+		<span class="menu">
+			<button
+				type="button"
+				class="menu-button"
+				popovertarget={props.id}
+				aria-label={props.title}
+				title={props.title}
+			>
+				{props.label}
+			</button>
+			<div id={props.id} popover="auto" class="menu-list">
+				{props.children}
+			</div>
+		</span>
+	)
 }

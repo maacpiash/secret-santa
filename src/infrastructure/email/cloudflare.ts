@@ -10,26 +10,37 @@ export type Sender = { email: string; name: string }
  * host names, which users type.
  */
 export const headerValue = (value: string) =>
-  value
-    .replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
-    .replace(/ {2,}/g, ' ')
-    .trim()
+	value
+		.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+		.replace(/ {2,}/g, ' ')
+		.trim()
 
 /** `domain`: where per-email senders live (`<localPart>@domain`); onboarded, so any local part can send. */
 export function cloudflareMailer(binding: SendEmail, defaultSender: Sender, domain: string): Mailer {
-  return {
-    async send(email) {
-      const sender = email.from ? { email: `${email.from.localPart}@${domain}`, name: email.from.name } : defaultSender
-      const from = { email: sender.email, name: headerValue(sender.name) }
-      try {
-        await binding.send({ from, to: email.to, subject: headerValue(email.subject), text: email.text, html: email.html })
-      } catch (err) {
-        // Email Service errors carry a code (E_RECIPIENT_SUPPRESSED, E_RATE_LIMIT_EXCEEDED, …): keep it in the logs.
-        const code = err instanceof Error && 'code' in err ? String(err.code) : undefined
-        throw new Error(`Email Sending failed${code ? ` (${code})` : ''}: ${err instanceof Error ? err.message : String(err)}`, {
-          cause: err,
-        })
-      }
-    },
-  }
+	return {
+		async send(email) {
+			const sender = email.from
+				? { email: `${email.from.localPart}@${domain}`, name: email.from.name }
+				: defaultSender
+			const from = { email: sender.email, name: headerValue(sender.name) }
+			try {
+				await binding.send({
+					from,
+					to: email.to,
+					subject: headerValue(email.subject),
+					text: email.text,
+					html: email.html,
+				})
+			} catch (err) {
+				// Email Service errors carry a code (E_RECIPIENT_SUPPRESSED, E_RATE_LIMIT_EXCEEDED, …): keep it in the logs.
+				const code = err instanceof Error && 'code' in err ? String(err.code) : undefined
+				throw new Error(
+					`Email Sending failed${code ? ` (${code})` : ''}: ${err instanceof Error ? err.message : String(err)}`,
+					{
+						cause: err,
+					}
+				)
+			}
+		},
+	}
 }

@@ -17,33 +17,33 @@ import { escapeHtml } from './escape-html'
 export type MessageTag = 'p' | 'h2' | 'br' | 'strong' | 'em' | 'a' | 'ul' | 'ol' | 'li'
 
 export type MessageNode =
-  | { type: 'text'; text: string }
-  /** `{{name}}` in text, or a placeholder chip from the editor. Any name: whether it may be used is checked separately. */
-  | { type: 'placeholder'; name: string }
-  | { type: 'element'; tag: MessageTag; href?: string; children: MessageNode[] }
+	| { type: 'text'; text: string }
+	/** `{{name}}` in text, or a placeholder chip from the editor. Any name: whether it may be used is checked separately. */
+	| { type: 'placeholder'; name: string }
+	| { type: 'element'; tag: MessageTag; href?: string; children: MessageNode[] }
 
 /** The content type of the editor's placeholder chips (Trix content attachments). */
 export const PLACEHOLDER_CONTENT_TYPE = 'application/vnd.santa.placeholder'
 
 const KEPT: Record<string, MessageTag> = {
-  p: 'p',
-  div: 'p',
-  // Any heading, pasted from elsewhere, is our one heading.
-  h1: 'h2',
-  h2: 'h2',
-  h3: 'h2',
-  h4: 'h2',
-  h5: 'h2',
-  h6: 'h2',
-  br: 'br',
-  strong: 'strong',
-  b: 'strong',
-  em: 'em',
-  i: 'em',
-  a: 'a',
-  ul: 'ul',
-  ol: 'ol',
-  li: 'li',
+	p: 'p',
+	div: 'p',
+	// Any heading, pasted from elsewhere, is our one heading.
+	h1: 'h2',
+	h2: 'h2',
+	h3: 'h2',
+	h4: 'h2',
+	h5: 'h2',
+	h6: 'h2',
+	br: 'br',
+	strong: 'strong',
+	b: 'strong',
+	em: 'em',
+	i: 'em',
+	a: 'a',
+	ul: 'ul',
+	ol: 'ol',
+	li: 'li',
 }
 const BLOCKS = new Set<MessageTag>(['p', 'h2', 'ul', 'ol', 'li'])
 /** Blocks that hold only text (and inline tags): another block starting closes them, as in a browser. */
@@ -55,7 +55,21 @@ const DROPPED = new Set([
   'textarea', 'title', 'head', 'svg', 'math', 'select', 'option', 'xmp', 'plaintext', 'canvas', 'audio', 'video',
   'picture', 'figure', 'button', 'form', 'img', 'input',
 ]) // prettier-ignore
-const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
+const VOID = new Set([
+	'area',
+	'base',
+	'br',
+	'col',
+	'embed',
+	'hr',
+	'img',
+	'input',
+	'link',
+	'meta',
+	'source',
+	'track',
+	'wbr',
+])
 
 const MAX_HREF_LENGTH = 2_000
 const PLACEHOLDER_NAME = /^[a-z_]{1,40}$/
@@ -65,40 +79,40 @@ const PLACEHOLDER_IN_TEXT = /\{\{([a-z_]{1,40})\}\}/g
 
 /** Each start tag gets an id, and its end tag (if there is one) the same id. */
 type Token =
-  | { kind: 'start'; id: number; tag: string; attrs: Map<string, string>; hasEnd: boolean }
-  | { kind: 'end'; id: number }
-  | { kind: 'text'; text: string }
+	| { kind: 'start'; id: number; tag: string; attrs: Map<string, string>; hasEnd: boolean }
+	| { kind: 'end'; id: number }
+	| { kind: 'text'; text: string }
 
 async function tokenize(html: string): Promise<Token[]> {
-  const tokens: Token[] = []
-  let nextId = 0
-  const rewriter = new HTMLRewriter()
-    .on('*', {
-      element(el) {
-        const id = nextId++
-        const tag = el.tagName.toLowerCase()
-        const start: Token = { kind: 'start', id, tag, attrs: new Map(), hasEnd: false }
-        for (const [name, value] of el.attributes) start.attrs.set(name.toLowerCase(), value)
-        tokens.push(start)
-        if (VOID.has(tag)) return
-        try {
-          el.onEndTag(() => void tokens.push({ kind: 'end', id }))
-          start.hasEnd = true
-        } catch {
-          // lol-html refuses for an element that can't have an end tag (`<div/>`): nothing to wait for.
-        }
-      },
-    })
-    .onDocument({
-      text(chunk) {
-        if (!chunk.text) return
-        const last = tokens.at(-1)
-        if (last?.kind === 'text') last.text += chunk.text
-        else tokens.push({ kind: 'text', text: chunk.text })
-      },
-    })
-  await rewriter.transform(new Response(html)).arrayBuffer()
-  return tokens
+	const tokens: Token[] = []
+	let nextId = 0
+	const rewriter = new HTMLRewriter()
+		.on('*', {
+			element(el) {
+				const id = nextId++
+				const tag = el.tagName.toLowerCase()
+				const start: Token = { kind: 'start', id, tag, attrs: new Map(), hasEnd: false }
+				for (const [name, value] of el.attributes) start.attrs.set(name.toLowerCase(), value)
+				tokens.push(start)
+				if (VOID.has(tag)) return
+				try {
+					el.onEndTag(() => void tokens.push({ kind: 'end', id }))
+					start.hasEnd = true
+				} catch {
+					// lol-html refuses for an element that can't have an end tag (`<div/>`): nothing to wait for.
+				}
+			},
+		})
+		.onDocument({
+			text(chunk) {
+				if (!chunk.text) return
+				const last = tokens.at(-1)
+				if (last?.kind === 'text') last.text += chunk.text
+				else tokens.push({ kind: 'text', text: chunk.text })
+			},
+		})
+	await rewriter.transform(new Response(html)).arrayBuffer()
+	return tokens
 }
 
 // ─── Text ───────────────────────────────────────────────────────────────────
@@ -110,11 +124,17 @@ const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quo
  * and numeric ones. Any other named entity stays as written: it then shows as typed, which is safe.
  */
 export function decodeEntities(value: string): string {
-  return value.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+));?/gi, (whole, hex?: string, dec?: string, name?: string) => {
-    if (name !== undefined) return whole.endsWith(';') && Object.hasOwn(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name] : whole
-    const code = hex !== undefined ? parseInt(hex, 16) : Number(dec)
-    return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? '\ufffd' : String.fromCodePoint(code)
-  })
+	return value.replace(
+		/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+));?/gi,
+		(whole, hex?: string, dec?: string, name?: string) => {
+			if (name !== undefined)
+				return whole.endsWith(';') && Object.hasOwn(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name] : whole
+			const code = hex !== undefined ? parseInt(hex, 16) : Number(dec)
+			return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
+				? '\ufffd'
+				: String.fromCodePoint(code)
+		}
+	)
 }
 
 // Bidi embeddings, overrides and isolates (they can make text display as something else), and
@@ -122,19 +142,23 @@ export function decodeEntities(value: string): string {
 const UNWANTED = /[\u202a-\u202e\u2066-\u2069\u0000-\u0008\u000b\u000e-\u001f\u007f-\u009f]/g
 
 /** As a browser shows it: runs of whitespace are one space. Non-breaking spaces stay. */
-const cleanText = (raw: string) => decodeEntities(raw).normalize('NFC').replace(UNWANTED, '').replace(/[\t\n\f\r ]+/g, ' ')
+const cleanText = (raw: string) =>
+	decodeEntities(raw)
+		.normalize('NFC')
+		.replace(UNWANTED, '')
+		.replace(/[\t\n\f\r ]+/g, ' ')
 
 /** Text, with each `{{name}}` in it split out as a placeholder. */
 function textNodes(text: string): MessageNode[] {
-  const nodes: MessageNode[] = []
-  let at = 0
-  for (const m of text.matchAll(PLACEHOLDER_IN_TEXT)) {
-    if (m.index > at) nodes.push({ type: 'text', text: text.slice(at, m.index) })
-    nodes.push({ type: 'placeholder', name: m[1] })
-    at = m.index + m[0].length
-  }
-  if (at < text.length) nodes.push({ type: 'text', text: text.slice(at) })
-  return nodes
+	const nodes: MessageNode[] = []
+	let at = 0
+	for (const m of text.matchAll(PLACEHOLDER_IN_TEXT)) {
+		if (m.index > at) nodes.push({ type: 'text', text: text.slice(at, m.index) })
+		nodes.push({ type: 'placeholder', name: m[1] })
+		at = m.index + m[0].length
+	}
+	if (at < text.length) nodes.push({ type: 'text', text: text.slice(at) })
+	return nodes
 }
 
 // ─── Attributes ─────────────────────────────────────────────────────────────
@@ -144,30 +168,32 @@ function textNodes(text: string): MessageNode[] {
  * one with `{{` in it: placeholders are filled in text only, never in a link.
  */
 function safeHref(value: string | undefined): string | null {
-  if (value === undefined) return null
-  const href = decodeEntities(value).trim()
-  if (href.length > MAX_HREF_LENGTH || href.includes('{{')) return null
-  let url: URL
-  try {
-    url = new URL(href)
-  } catch {
-    return null
-  }
-  return url.protocol === 'https:' ? url.href : null
+	if (value === undefined) return null
+	const href = decodeEntities(value).trim()
+	if (href.length > MAX_HREF_LENGTH || href.includes('{{')) return null
+	let url: URL
+	try {
+		url = new URL(href)
+	} catch {
+		return null
+	}
+	return url.protocol === 'https:' ? url.href : null
 }
 
 /** The field of an editor placeholder chip: a figure whose Trix attachment JSON says it's one. */
 function placeholderOf(attrs: Map<string, string>): string | null {
-  const json = attrs.get('data-trix-attachment')
-  if (json === undefined) return null
-  try {
-    const attachment: unknown = JSON.parse(decodeEntities(json))
-    if (typeof attachment !== 'object' || attachment === null) return null
-    const { contentType, field } = attachment as Record<string, unknown>
-    return contentType === PLACEHOLDER_CONTENT_TYPE && typeof field === 'string' && PLACEHOLDER_NAME.test(field) ? field : null
-  } catch {
-    return null
-  }
+	const json = attrs.get('data-trix-attachment')
+	if (json === undefined) return null
+	try {
+		const attachment: unknown = JSON.parse(decodeEntities(json))
+		if (typeof attachment !== 'object' || attachment === null) return null
+		const { contentType, field } = attachment as Record<string, unknown>
+		return contentType === PLACEHOLDER_CONTENT_TYPE && typeof field === 'string' && PLACEHOLDER_NAME.test(field)
+			? field
+			: null
+	} catch {
+		return null
+	}
 }
 
 // ─── The tree ───────────────────────────────────────────────────────────────
@@ -182,87 +208,88 @@ type Open = { node: ElementNode; id: number | null }
  * headings never hold another block (one starting closes them, as in a browser).
  */
 export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
-  const root: MessageNode[] = []
-  const stack: Open[] = []
-  const children = () => stack.at(-1)?.node.children ?? root
-  const inside = (tag: MessageTag) => stack.some((o) => o.node.tag === tag)
-  const inInline = () => stack.some((o) => !BLOCKS.has(o.node.tag))
-  // Inline content straight in the root gets a <p>, closed again when a block starts.
-  const ensureBlock = () => {
-    if (stack.length > 0) return
-    const p: Open = { node: { type: 'element', tag: 'p', children: [] }, id: null }
-    root.push(p.node)
-    stack.push(p)
-  }
+	const root: MessageNode[] = []
+	const stack: Open[] = []
+	const children = () => stack.at(-1)?.node.children ?? root
+	const inside = (tag: MessageTag) => stack.some((o) => o.node.tag === tag)
+	const inInline = () => stack.some((o) => !BLOCKS.has(o.node.tag))
+	// Inline content straight in the root gets a <p>, closed again when a block starts.
+	const ensureBlock = () => {
+		if (stack.length > 0) return
+		const p: Open = { node: { type: 'element', tag: 'p', children: [] }, id: null }
+		root.push(p.node)
+		stack.push(p)
+	}
 
-  let skipUntil: number | null = null // the id of a dropped element we're inside
-  for (const token of await tokenize(html)) {
-    if (skipUntil !== null) {
-      if (token.kind === 'end' && token.id === skipUntil) skipUntil = null
-      continue
-    }
+	let skipUntil: number | null = null // the id of a dropped element we're inside
+	for (const token of await tokenize(html)) {
+		if (skipUntil !== null) {
+			if (token.kind === 'end' && token.id === skipUntil) skipUntil = null
+			continue
+		}
 
-    if (token.kind === 'text') {
-      const text = cleanText(token.text)
-      if (!text) continue
-      const parent = stack.at(-1)?.node.tag
-      if ((parent === undefined || parent === 'ul' || parent === 'ol') && !text.trim()) continue // whitespace between blocks
-      ensureBlock()
-      children().push(...textNodes(text))
-      continue
-    }
+		if (token.kind === 'text') {
+			const text = cleanText(token.text)
+			if (!text) continue
+			const parent = stack.at(-1)?.node.tag
+			if ((parent === undefined || parent === 'ul' || parent === 'ol') && !text.trim()) continue // whitespace between blocks
+			ensureBlock()
+			children().push(...textNodes(text))
+			continue
+		}
 
-    if (token.kind === 'end') {
-      const at = stack.findLastIndex((o) => o.id === token.id)
-      if (at !== -1) stack.length = at // closes it, and anything left open inside it
-      continue
-    }
+		if (token.kind === 'end') {
+			const at = stack.findLastIndex((o) => o.id === token.id)
+			if (at !== -1) stack.length = at // closes it, and anything left open inside it
+			continue
+		}
 
-    if (token.tag === 'figure') {
-      const name = placeholderOf(token.attrs)
-      if (name) {
-        ensureBlock()
-        children().push({ type: 'placeholder', name })
-      }
-      if (token.hasEnd) skipUntil = token.id
-      continue
-    }
-    if (DROPPED.has(token.tag)) {
-      if (token.hasEnd) skipUntil = token.id
-      continue
-    }
+		if (token.tag === 'figure') {
+			const name = placeholderOf(token.attrs)
+			if (name) {
+				ensureBlock()
+				children().push({ type: 'placeholder', name })
+			}
+			if (token.hasEnd) skipUntil = token.id
+			continue
+		}
+		if (DROPPED.has(token.tag)) {
+			if (token.hasEnd) skipUntil = token.id
+			continue
+		}
 
-    let tag: MessageTag | undefined = KEPT[token.tag]
-    if (tag === undefined) continue // unwrapped: its content stays, in whatever is open
-    if (tag === 'li' && stack.at(-1)?.node.tag === 'li') stack.pop() // a new item ends the last one, as in a browser
-    if (tag === 'li' && !['ul', 'ol'].includes(stack.at(-1)?.node.tag ?? '')) tag = 'p'
+		let tag: MessageTag | undefined = KEPT[token.tag]
+		if (tag === undefined) continue // unwrapped: its content stays, in whatever is open
+		if (tag === 'li' && stack.at(-1)?.node.tag === 'li') stack.pop() // a new item ends the last one, as in a browser
+		if (tag === 'li' && !['ul', 'ol'].includes(stack.at(-1)?.node.tag ?? '')) tag = 'p'
 
-    if (tag === 'br') {
-      ensureBlock()
-      children().push({ type: 'element', tag: 'br', children: [] })
-      continue
-    }
+		if (tag === 'br') {
+			ensureBlock()
+			children().push({ type: 'element', tag: 'br', children: [] })
+			continue
+		}
 
-    let href: string | undefined
-    if (tag === 'a') {
-      const safe = safeHref(token.attrs.get('href'))
-      if (!safe || inside('a')) continue // a link without a usable address, or inside another: just its text
-      href = safe
-    }
-    if (BLOCKS.has(tag)) {
-      if (inInline()) continue // a block inside bold or a link: its content stays inline
-      const textBlock = stack.findLastIndex((o) => TEXT_BLOCKS.has(o.node.tag))
-      if (tag !== 'li' && textBlock !== -1) stack.length = textBlock // closes it
-    } else {
-      ensureBlock()
-    }
+		let href: string | undefined
+		if (tag === 'a') {
+			const safe = safeHref(token.attrs.get('href'))
+			if (!safe || inside('a')) continue // a link without a usable address, or inside another: just its text
+			href = safe
+		}
+		if (BLOCKS.has(tag)) {
+			if (inInline()) continue // a block inside bold or a link: its content stays inline
+			const textBlock = stack.findLastIndex((o) => TEXT_BLOCKS.has(o.node.tag))
+			if (tag !== 'li' && textBlock !== -1) stack.length = textBlock // closes it
+		} else {
+			ensureBlock()
+		}
 
-    const node: ElementNode = href === undefined ? { type: 'element', tag, children: [] } : { type: 'element', tag, href, children: [] }
-    children().push(node)
-    if (token.hasEnd) stack.push({ node, id: token.id })
-    else if (!VOID.has(token.tag)) stack.push({ node, id: null }) // `<div/>`: open until its parent closes
-  }
-  return prune(root)
+		const node: ElementNode =
+			href === undefined ? { type: 'element', tag, children: [] } : { type: 'element', tag, href, children: [] }
+		children().push(node)
+		if (token.hasEnd) stack.push({ node, id: token.id })
+		else if (!VOID.has(token.tag)) stack.push({ node, id: null }) // `<div/>`: open until its parent closes
+	}
+	return prune(root)
 }
 
 /**
@@ -271,30 +298,30 @@ export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
  * `{{guest_<b></b>name}}` is a placeholder once stored, so it must be one now, when it's checked.
  */
 function prune(nodes: MessageNode[]): MessageNode[] {
-  const kept: MessageNode[] = []
-  let text = ''
-  const flush = () => {
-    // Each piece had its spaces collapsed; where two meet (across a tag that went), they could double.
-    if (text) kept.push(...textNodes(text.replace(/ {2,}/g, ' ')))
-    text = ''
-  }
-  for (const node of nodes) {
-    if (node.type === 'text') {
-      text += node.text
-      continue
-    }
-    if (node.type === 'placeholder') {
-      flush()
-      kept.push(node)
-      continue
-    }
-    const children = prune(node.children)
-    if (children.length === 0 && ['strong', 'em', 'a', 'p', 'h2'].includes(node.tag)) continue
-    flush()
-    kept.push({ ...node, children })
-  }
-  flush()
-  return kept
+	const kept: MessageNode[] = []
+	let text = ''
+	const flush = () => {
+		// Each piece had its spaces collapsed; where two meet (across a tag that went), they could double.
+		if (text) kept.push(...textNodes(text.replace(/ {2,}/g, ' ')))
+		text = ''
+	}
+	for (const node of nodes) {
+		if (node.type === 'text') {
+			text += node.text
+			continue
+		}
+		if (node.type === 'placeholder') {
+			flush()
+			kept.push(node)
+			continue
+		}
+		const children = prune(node.children)
+		if (children.length === 0 && ['strong', 'em', 'a', 'p', 'h2'].includes(node.tag)) continue
+		flush()
+		kept.push({ ...node, children })
+	}
+	flush()
+	return kept
 }
 
 // ─── Writing it out ─────────────────────────────────────────────────────────
@@ -305,29 +332,30 @@ function prune(nodes: MessageNode[]): MessageNode[] {
  * given how deep it is (0: top level). `tagName`: what to call a tag (the editor's <div>s).
  */
 export type WriteOptions = {
-  placeholder: (name: string) => string
-  attrs?: (node: ElementNode, depth: number) => string
-  tagName?: (tag: MessageTag) => string
+	placeholder: (name: string) => string
+	attrs?: (node: ElementNode, depth: number) => string
+	tagName?: (tag: MessageTag) => string
 }
 
 /** The tree as HTML, every element closed, every text and attribute escaped. */
 export function writeHtml(nodes: readonly MessageNode[], options: WriteOptions, depth = 0): string {
-  let out = ''
-  for (const node of nodes) {
-    if (node.type === 'text') out += escapeHtml(node.text)
-    else if (node.type === 'placeholder') out += options.placeholder(node.name)
-    else if (node.tag === 'br') out += '<br>'
-    else {
-      const tag = options.tagName?.(node.tag) ?? node.tag
-      const href = node.href === undefined ? '' : ` href="${escapeHtml(node.href)}"`
-      out += `<${tag}${href}${options.attrs?.(node, depth) ?? ''}>${writeHtml(node.children, options, depth + 1)}</${tag}>`
-    }
-  }
-  return out
+	let out = ''
+	for (const node of nodes) {
+		if (node.type === 'text') out += escapeHtml(node.text)
+		else if (node.type === 'placeholder') out += options.placeholder(node.name)
+		else if (node.tag === 'br') out += '<br>'
+		else {
+			const tag = options.tagName?.(node.tag) ?? node.tag
+			const href = node.href === undefined ? '' : ` href="${escapeHtml(node.href)}"`
+			out += `<${tag}${href}${options.attrs?.(node, depth) ?? ''}>${writeHtml(node.children, options, depth + 1)}</${tag}>`
+		}
+	}
+	return out
 }
 
 /** What's stored: placeholders as `{{name}}`. Parsing it again gives the same tree. */
-export const toStoredHtml = (nodes: readonly MessageNode[]) => writeHtml(nodes, { placeholder: (name) => `{{${name}}}` })
+export const toStoredHtml = (nodes: readonly MessageNode[]) =>
+	writeHtml(nodes, { placeholder: (name) => `{{${name}}}` })
 
 /**
  * For the editor: paragraphs as Trix's <div>s, and placeholders as Trix content attachments
@@ -335,17 +363,17 @@ export const toStoredHtml = (nodes: readonly MessageNode[]) => writeHtml(nodes, 
  * know stays as `{{name}}` text.
  */
 export function toEditorHtml(nodes: readonly MessageNode[], label: (name: string) => string | null): string {
-  return writeHtml(nodes, {
-    tagName: (tag) => (tag === 'p' ? 'div' : tag),
-    placeholder: (name) => {
-      const text = label(name)
-      if (text === null) return escapeHtml(`{{${name}}}`)
-      const attachment = { content: placeholderChip(text), contentType: PLACEHOLDER_CONTENT_TYPE, field: name }
-      // Angle brackets escaped inside the JSON, as Trix writes it, so its paste sanitiser keeps it.
-      const json = JSON.stringify(attachment).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
-      return `<figure data-trix-attachment="${escapeHtml(json)}" data-trix-content-type="${PLACEHOLDER_CONTENT_TYPE}"></figure>`
-    },
-  })
+	return writeHtml(nodes, {
+		tagName: (tag) => (tag === 'p' ? 'div' : tag),
+		placeholder: (name) => {
+			const text = label(name)
+			if (text === null) return escapeHtml(`{{${name}}}`)
+			const attachment = { content: placeholderChip(text), contentType: PLACEHOLDER_CONTENT_TYPE, field: name }
+			// Angle brackets escaped inside the JSON, as Trix writes it, so its paste sanitiser keeps it.
+			const json = JSON.stringify(attachment).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+			return `<figure data-trix-attachment="${escapeHtml(json)}" data-trix-content-type="${PLACEHOLDER_CONTENT_TYPE}"></figure>`
+		},
+	})
 }
 
 /** A chip's content in the editor. public/js/message-editor.js builds the same. */
@@ -356,42 +384,46 @@ export const placeholderChip = (label: string) => `<span class="placeholder-chip
  * line breaks stay line breaks. Returns HTML for parseMessageHtml.
  */
 export function textToMessageHtml(text: string): string {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .split(/\n[ \t]*\n\s*/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .map((paragraph) => `<p>${paragraph.split('\n').map(escapeHtml).join('<br>')}</p>`)
-    .join('')
+	return text
+		.replace(/\r\n?/g, '\n')
+		.split(/\n[ \t]*\n\s*/)
+		.map((paragraph) => paragraph.trim())
+		.filter(Boolean)
+		.map((paragraph) => `<p>${paragraph.split('\n').map(escapeHtml).join('<br>')}</p>`)
+		.join('')
 }
 
 // ─── Reading it ─────────────────────────────────────────────────────────────
 
 /** Every placeholder name in the tree, each once. */
 export function placeholderNames(nodes: readonly MessageNode[]): string[] {
-  const names = new Set<string>()
-  const walk = (list: readonly MessageNode[]) => {
-    for (const node of list) {
-      if (node.type === 'placeholder') names.add(node.name)
-      else if (node.type === 'element') walk(node.children)
-    }
-  }
-  walk(nodes)
-  return [...names]
+	const names = new Set<string>()
+	const walk = (list: readonly MessageNode[]) => {
+		for (const node of list) {
+			if (node.type === 'placeholder') names.add(node.name)
+			else if (node.type === 'element') walk(node.children)
+		}
+	}
+	walk(nodes)
+	return [...names]
 }
 
 /** The text people read, without formatting or placeholders, in characters (code points). */
 export function textLength(nodes: readonly MessageNode[]): number {
-  let length = 0
-  for (const node of nodes) {
-    if (node.type === 'text') length += [...node.text].length
-    else if (node.type === 'element') length += textLength(node.children)
-  }
-  return length
+	let length = 0
+	for (const node of nodes) {
+		if (node.type === 'text') length += [...node.text].length
+		else if (node.type === 'element') length += textLength(node.children)
+	}
+	return length
 }
 
 /** True when there's nothing to read: no words and no placeholders. */
 export const isBlank = (nodes: readonly MessageNode[]): boolean =>
-  nodes.every((node) =>
-    node.type === 'text' ? !node.text.replace(/\u00a0/g, ' ').trim() : node.type === 'element' ? isBlank(node.children) : false,
-  )
+	nodes.every((node) =>
+		node.type === 'text'
+			? !node.text.replace(/\u00a0/g, ' ').trim()
+			: node.type === 'element'
+				? isBlank(node.children)
+				: false
+	)

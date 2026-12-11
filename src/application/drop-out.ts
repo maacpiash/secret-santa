@@ -28,184 +28,231 @@ import { cryptoRandomInt } from '../infrastructure/security/random'
 export type DropOutDeps = { db: Db; mailer: Mailer; baseUrl: string; now?: () => Date }
 
 export type DropOutPlan =
-  /** Not drawn, or they weren't in the draw: nothing to change. */
-  | { kind: 'none'; partyId: PartyId }
-  /** `santaId` now buys for `recipientId`. */
-  | { kind: 'takeover'; partyId: PartyId; leaverId: UserId; santaId: UserId; recipientId: UserId }
-  /**
-   * The takeover pair is excluded, so `movedId` steps into the gap: `santaId` → `movedId` →
-   * `recipientId`, and `movedSantaId` → `movedRecipientId` closes the gap `movedId` left.
-   */
-  | {
-      kind: 'repair'
-      partyId: PartyId
-      leaverId: UserId
-      santaId: UserId
-      recipientId: UserId
-      movedId: UserId
-      movedSantaId: UserId
-      movedRecipientId: UserId
-    }
-  /** Too few left, or no repair: the draw is undone and the party reopens. `notify`: everyone else still in it. */
-  | { kind: 'cancel'; partyId: PartyId; notify: UserId[]; reason: 'too_few_left' | 'no_repair' }
-  /** Their loop was already broken (e.g. a manual fix): just drop their assignments. */
-  | { kind: 'detach'; partyId: PartyId; leaverId: UserId }
+	/** Not drawn, or they weren't in the draw: nothing to change. */
+	| { kind: 'none'; partyId: PartyId }
+	/** `santaId` now buys for `recipientId`. */
+	| { kind: 'takeover'; partyId: PartyId; leaverId: UserId; santaId: UserId; recipientId: UserId }
+	/**
+	 * The takeover pair is excluded, so `movedId` steps into the gap: `santaId` → `movedId` →
+	 * `recipientId`, and `movedSantaId` → `movedRecipientId` closes the gap `movedId` left.
+	 */
+	| {
+			kind: 'repair'
+			partyId: PartyId
+			leaverId: UserId
+			santaId: UserId
+			recipientId: UserId
+			movedId: UserId
+			movedSantaId: UserId
+			movedRecipientId: UserId
+	  }
+	/** Too few left, or no repair: the draw is undone and the party reopens. `notify`: everyone else still in it. */
+	| { kind: 'cancel'; partyId: PartyId; notify: UserId[]; reason: 'too_few_left' | 'no_repair' }
+	/** Their loop was already broken (e.g. a manual fix): just drop their assignments. */
+	| { kind: 'detach'; partyId: PartyId; leaverId: UserId }
 
 export async function planDropOut(
-  db: Db,
-  partyId: PartyId,
-  leaverId: UserId,
-  randomInt: (maxExclusive: number) => number = cryptoRandomInt,
+	db: Db,
+	partyId: PartyId,
+	leaverId: UserId,
+	randomInt: (maxExclusive: number) => number = cryptoRandomInt
 ): Promise<DropOutPlan> {
-  const party = await db.select({ status: parties.status }).from(parties).where(eq(parties.id, partyId)).get()
-  if (party?.status !== 'drawn') return { kind: 'none', partyId }
+	const party = await db.select({ status: parties.status }).from(parties).where(eq(parties.id, partyId)).get()
+	if (party?.status !== 'drawn') return { kind: 'none', partyId }
 
-  const [theirs, others] = await Promise.all([
-    db
-      .select({ giverId: assignments.giverId, recipientId: assignments.recipientId })
-      .from(assignments)
-      .where(and(eq(assignments.partyId, partyId), or(eq(assignments.giverId, leaverId), eq(assignments.recipientId, leaverId))))
-      .all(),
-    db
-      .select({ n: count() })
-      .from(partyMembers)
-      .where(
-        and(
-          eq(partyMembers.partyId, partyId),
-          ne(partyMembers.userId, leaverId),
-          eq(partyMembers.status, 'approved'),
-          eq(partyMembers.participates, true),
-        ),
-      )
-      .get(),
-  ])
-  if (theirs.length === 0) return { kind: 'none', partyId }
+	const [theirs, others] = await Promise.all([
+		db
+			.select({ giverId: assignments.giverId, recipientId: assignments.recipientId })
+			.from(assignments)
+			.where(
+				and(
+					eq(assignments.partyId, partyId),
+					or(eq(assignments.giverId, leaverId), eq(assignments.recipientId, leaverId))
+				)
+			)
+			.all(),
+		db
+			.select({ n: count() })
+			.from(partyMembers)
+			.where(
+				and(
+					eq(partyMembers.partyId, partyId),
+					ne(partyMembers.userId, leaverId),
+					eq(partyMembers.status, 'approved'),
+					eq(partyMembers.participates, true)
+				)
+			)
+			.get(),
+	])
+	if (theirs.length === 0) return { kind: 'none', partyId }
 
-  const cancel = async (reason: 'too_few_left' | 'no_repair'): Promise<DropOutPlan> => {
-    const notify = await db
-      .select({ id: partyMembers.userId })
-      .from(partyMembers)
-      .where(and(eq(partyMembers.partyId, partyId), ne(partyMembers.userId, leaverId), eq(partyMembers.status, 'approved')))
-      .all()
-    return { kind: 'cancel', partyId, notify: notify.map((m) => m.id), reason }
-  }
-  if ((others?.n ?? 0) < MIN_DRAW_PARTICIPANTS) return cancel('too_few_left')
+	const cancel = async (reason: 'too_few_left' | 'no_repair'): Promise<DropOutPlan> => {
+		const notify = await db
+			.select({ id: partyMembers.userId })
+			.from(partyMembers)
+			.where(
+				and(
+					eq(partyMembers.partyId, partyId),
+					ne(partyMembers.userId, leaverId),
+					eq(partyMembers.status, 'approved')
+				)
+			)
+			.all()
+		return { kind: 'cancel', partyId, notify: notify.map((m) => m.id), reason }
+	}
+	if ((others?.n ?? 0) < MIN_DRAW_PARTICIPANTS) return cancel('too_few_left')
 
-  const santa = theirs.find((a) => a.recipientId === leaverId)?.giverId
-  const recipient = theirs.find((a) => a.giverId === leaverId)?.recipientId
-  if (!santa || !recipient || santa === recipient) return { kind: 'detach', partyId, leaverId }
+	const santa = theirs.find((a) => a.recipientId === leaverId)?.giverId
+	const recipient = theirs.find((a) => a.giverId === leaverId)?.recipientId
+	if (!santa || !recipient || santa === recipient) return { kind: 'detach', partyId, leaverId }
 
-  const excluded = await db.select({ userA: exclusions.userA, userB: exclusions.userB }).from(exclusions).where(eq(exclusions.partyId, partyId)).all()
-  const allowed = notExcluded(excluded)
-  if (allowed(santa, recipient)) return { kind: 'takeover', partyId, leaverId, santaId: santa, recipientId: recipient }
+	const excluded = await db
+		.select({ userA: exclusions.userA, userB: exclusions.userB })
+		.from(exclusions)
+		.where(eq(exclusions.partyId, partyId))
+		.all()
+	const allowed = notExcluded(excluded)
+	if (allowed(santa, recipient))
+		return { kind: 'takeover', partyId, leaverId, santaId: santa, recipientId: recipient }
 
-  // The rest of the loop, with the leaver's two assignments taken out (the gap to fill).
-  const loop = await db
-    .select({ giverId: assignments.giverId, recipientId: assignments.recipientId })
-    .from(assignments)
-    .where(eq(assignments.partyId, partyId))
-    .all()
-  const next = new Map(loop.filter((a) => a.giverId !== leaverId && a.recipientId !== leaverId).map((a) => [a.giverId, a.recipientId]))
-  const fix = findRepair(next, { santa, recipient }, allowed, randomInt)
-  if (!fix) return cancel('no_repair')
-  return {
-    kind: 'repair',
-    partyId,
-    leaverId,
-    santaId: santa,
-    recipientId: recipient,
-    movedId: fix.moved,
-    movedSantaId: fix.movedSanta,
-    movedRecipientId: fix.movedRecipient,
-  }
+	// The rest of the loop, with the leaver's two assignments taken out (the gap to fill).
+	const loop = await db
+		.select({ giverId: assignments.giverId, recipientId: assignments.recipientId })
+		.from(assignments)
+		.where(eq(assignments.partyId, partyId))
+		.all()
+	const next = new Map(
+		loop.filter((a) => a.giverId !== leaverId && a.recipientId !== leaverId).map((a) => [a.giverId, a.recipientId])
+	)
+	const fix = findRepair(next, { santa, recipient }, allowed, randomInt)
+	if (!fix) return cancel('no_repair')
+	return {
+		kind: 'repair',
+		partyId,
+		leaverId,
+		santaId: santa,
+		recipientId: recipient,
+		movedId: fix.moved,
+		movedSantaId: fix.movedSanta,
+		movedRecipientId: fix.movedRecipient,
+	}
 }
 
 /** The statements to run around the one that removes the person, in the same batch. */
-export function dropOutStatements(db: Db, plan: DropOutPlan, at: Date): { before: BatchItem<'sqlite'>[]; after: BatchItem<'sqlite'>[] } {
-  const leaversRows = (leaverId: UserId) =>
-    db
-      .delete(assignments)
-      .where(and(eq(assignments.partyId, plan.partyId), or(eq(assignments.giverId, leaverId), eq(assignments.recipientId, leaverId))))
-  switch (plan.kind) {
-    case 'none':
-      return { before: [], after: [] }
-    case 'detach':
-      return { before: [leaversRows(plan.leaverId)], after: [] }
-    case 'takeover':
-      return {
-        before: [leaversRows(plan.leaverId)],
-        // After the removal: the trigger counts who's still in the draw.
-        after: [db.insert(assignments).values({ partyId: plan.partyId, giverId: plan.santaId, recipientId: plan.recipientId, createdAt: at })],
-      }
-    case 'repair': {
-      const pair = (giverId: UserId, recipientId: UserId) =>
-        and(eq(assignments.partyId, plan.partyId), eq(assignments.giverId, giverId), eq(assignments.recipientId, recipientId))
-      const assign = (giverId: UserId, recipientId: UserId) =>
-        db.insert(assignments).values({ partyId: plan.partyId, giverId, recipientId, createdAt: at })
-      return {
-        // Exact pairs: if the plan is stale and one isn't there, a slot stays taken and an insert
-        // below fails its trigger, undoing the batch.
-        before: [
-          leaversRows(plan.leaverId),
-          db.delete(assignments).where(pair(plan.movedSantaId, plan.movedId)),
-          db.delete(assignments).where(pair(plan.movedId, plan.movedRecipientId)),
-        ],
-        after: [
-          assign(plan.santaId, plan.movedId),
-          assign(plan.movedId, plan.recipientId),
-          assign(plan.movedSantaId, plan.movedRecipientId),
-        ],
-      }
-    }
-    case 'cancel':
-      return {
-        before: [
-          db.delete(assignments).where(eq(assignments.partyId, plan.partyId)),
-          db
-            .update(parties)
-            .set({ status: 'open', lockedAt: null, drawnAt: null, drawnBy: null })
-            .where(and(eq(parties.id, plan.partyId), eq(parties.status, 'drawn'))),
-        ],
-        after: [],
-      }
-  }
+export function dropOutStatements(
+	db: Db,
+	plan: DropOutPlan,
+	at: Date
+): { before: BatchItem<'sqlite'>[]; after: BatchItem<'sqlite'>[] } {
+	const leaversRows = (leaverId: UserId) =>
+		db
+			.delete(assignments)
+			.where(
+				and(
+					eq(assignments.partyId, plan.partyId),
+					or(eq(assignments.giverId, leaverId), eq(assignments.recipientId, leaverId))
+				)
+			)
+	switch (plan.kind) {
+		case 'none':
+			return { before: [], after: [] }
+		case 'detach':
+			return { before: [leaversRows(plan.leaverId)], after: [] }
+		case 'takeover':
+			return {
+				before: [leaversRows(plan.leaverId)],
+				// After the removal: the trigger counts who's still in the draw.
+				after: [
+					db.insert(assignments).values({
+						partyId: plan.partyId,
+						giverId: plan.santaId,
+						recipientId: plan.recipientId,
+						createdAt: at,
+					}),
+				],
+			}
+		case 'repair': {
+			const pair = (giverId: UserId, recipientId: UserId) =>
+				and(
+					eq(assignments.partyId, plan.partyId),
+					eq(assignments.giverId, giverId),
+					eq(assignments.recipientId, recipientId)
+				)
+			const assign = (giverId: UserId, recipientId: UserId) =>
+				db.insert(assignments).values({ partyId: plan.partyId, giverId, recipientId, createdAt: at })
+			return {
+				// Exact pairs: if the plan is stale and one isn't there, a slot stays taken and an insert
+				// below fails its trigger, undoing the batch.
+				before: [
+					leaversRows(plan.leaverId),
+					db.delete(assignments).where(pair(plan.movedSantaId, plan.movedId)),
+					db.delete(assignments).where(pair(plan.movedId, plan.movedRecipientId)),
+				],
+				after: [
+					assign(plan.santaId, plan.movedId),
+					assign(plan.movedId, plan.recipientId),
+					assign(plan.movedSantaId, plan.movedRecipientId),
+				],
+			}
+		}
+		case 'cancel':
+			return {
+				before: [
+					db.delete(assignments).where(eq(assignments.partyId, plan.partyId)),
+					db
+						.update(parties)
+						.set({ status: 'open', lockedAt: null, drawnAt: null, drawnBy: null })
+						.where(and(eq(parties.id, plan.partyId), eq(parties.status, 'drawn'))),
+				],
+				after: [],
+			}
+	}
 }
 
 /** The batch failed because the plan went stale (someone else dropped out first): plan again. */
-export const isStaleDropOut = (err: unknown) => hasDbErrorCode(err, 'invalid_assignment') || hasDbErrorCode(err, 'party_not_open')
+export const isStaleDropOut = (err: unknown) =>
+	hasDbErrorCode(err, 'invalid_assignment') || hasDbErrorCode(err, 'party_not_open')
 
 /** Emails after the batch: everyone with a new recipient, or everyone left when the draw is cancelled. Links only. */
-export async function notifyDropOut({ db, mailer, baseUrl }: { db: Db; mailer: Mailer; baseUrl: string }, plan: DropOutPlan) {
-  const to =
-    plan.kind === 'takeover'
-      ? [plan.santaId]
-      : plan.kind === 'repair'
-        ? [plan.santaId, plan.movedId, plan.movedSantaId]
-        : plan.kind === 'cancel'
-          ? plan.notify
-          : []
-  if (to.length === 0) return
+export async function notifyDropOut(
+	{ db, mailer, baseUrl }: { db: Db; mailer: Mailer; baseUrl: string },
+	plan: DropOutPlan
+) {
+	const to =
+		plan.kind === 'takeover'
+			? [plan.santaId]
+			: plan.kind === 'repair'
+				? [plan.santaId, plan.movedId, plan.movedSantaId]
+				: plan.kind === 'cancel'
+					? plan.notify
+					: []
+	if (to.length === 0) return
 
-  const [party, people] = await Promise.all([
-    db.select({ name: parties.name, emailName: parties.emailName }).from(parties).where(eq(parties.id, plan.partyId)).get(),
-    db.select({ email: user.email }).from(user).where(inArray(user.id, to)).all(),
-  ])
-  if (!party) return
-  const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
-  const partyUrl = new URL(`/parties/${plan.partyId}`, baseUrl).toString()
-  await Promise.all(
-    people.map((p) =>
-      mailer.send(
-        plan.kind !== 'cancel'
-          ? emails.recipientChanged(p.email, { partyName: party.name, url: `${partyUrl}/recipient`, from })
-          : emails.drawCancelled(p.email, { partyName: party.name, url: partyUrl, reason: plan.reason, from }),
-      ),
-    ),
-  )
+	const [party, people] = await Promise.all([
+		db
+			.select({ name: parties.name, emailName: parties.emailName })
+			.from(parties)
+			.where(eq(parties.id, plan.partyId))
+			.get(),
+		db.select({ email: user.email }).from(user).where(inArray(user.id, to)).all(),
+	])
+	if (!party) return
+	const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
+	const partyUrl = new URL(`/parties/${plan.partyId}`, baseUrl).toString()
+	await Promise.all(
+		people.map((p) =>
+			mailer.send(
+				plan.kind !== 'cancel'
+					? emails.recipientChanged(p.email, { partyName: party.name, url: `${partyUrl}/recipient`, from })
+					: emails.drawCancelled(p.email, { partyName: party.name, url: partyUrl, reason: plan.reason, from })
+			)
+		)
+	)
 }
 
 /** db.batch() for a list built at run time (its type wants a non-empty tuple). */
-export const runBatch = (db: Db, items: BatchItem<'sqlite'>[]) => db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])
+export const runBatch = (db: Db, items: BatchItem<'sqlite'>[]) =>
+	db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])
 
 /** How many times a drop-out is tried with a fresh plan before giving up. */
 export const DROP_OUT_ATTEMPTS = 3

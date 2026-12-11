@@ -8,53 +8,68 @@ import { getMyRecipient } from './get-my-recipient'
 import { lockParty } from './lock-party'
 import { runDraw } from './run-draw'
 
-async function drawnPartyOf(db: Db, size: number, setup?: (party: Awaited<ReturnType<typeof createPartyOf>>) => Promise<void>) {
-  const party = await createPartyOf(db, size)
-  await setup?.(party)
-  await lockParty({ db }, party.owner, party.partyId)
-  const drawn = await runDraw({ db, mailer: captureMailer().mailer, baseUrl: 'http://localhost:8787' }, party.owner, party.partyId)
-  if (!drawn.ok) throw new Error(drawn.error)
-  return party
+async function drawnPartyOf(
+	db: Db,
+	size: number,
+	setup?: (party: Awaited<ReturnType<typeof createPartyOf>>) => Promise<void>
+) {
+	const party = await createPartyOf(db, size)
+	await setup?.(party)
+	await lockParty({ db }, party.owner, party.partyId)
+	const drawn = await runDraw(
+		{ db, mailer: captureMailer().mailer, baseUrl: 'http://localhost:8787' },
+		party.owner,
+		party.partyId
+	)
+	if (!drawn.ok) throw new Error(drawn.error)
+	return party
 }
 
 describe('getMyRecipient', () => {
-  const db = testDb()
+	const db = testDb()
 
-  it("shows each participant their own recipient, and only theirs", async () => {
-    const { partyId, everyone } = await drawnPartyOf(db, 4)
-    const pairs = await db.select().from(assignments).where(eq(assignments.partyId, partyId)).all()
-    const nameOf = async (id: string) => (await db.select({ name: user.name }).from(user).where(eq(user.id, id)).get())!.name
+	it('shows each participant their own recipient, and only theirs', async () => {
+		const { partyId, everyone } = await drawnPartyOf(db, 4)
+		const pairs = await db.select().from(assignments).where(eq(assignments.partyId, partyId)).all()
+		const nameOf = async (id: string) =>
+			(await db.select({ name: user.name }).from(user).where(eq(user.id, id)).get())!.name
 
-    for (const person of everyone) {
-      const result = await getMyRecipient({ db }, person, partyId)
-      const mine = pairs.find((p) => p.giverId === person.id)!
-      expect(result.ok && result.value.outcome).toEqual({ kind: 'buying_for', name: await nameOf(mine.recipientId) })
-    }
-  })
+		for (const person of everyone) {
+			const result = await getMyRecipient({ db }, person, partyId)
+			const mine = pairs.find((p) => p.giverId === person.id)!
+			expect(result.ok && result.value.outcome).toEqual({
+				kind: 'buying_for',
+				name: await nameOf(mine.recipientId),
+			})
+		}
+	})
 
-  it('tells someone left out of the draw that they have nobody', async () => {
-    const { partyId, guests } = await drawnPartyOf(db, 4, async ({ guests }) => {
-      await db.update(partyMembers).set({ participates: false }).where(eq(partyMembers.userId, guests[0].id))
-    })
-    const result = await getMyRecipient({ db }, guests[0], partyId)
-    expect(result.ok && result.value.outcome).toEqual({ kind: 'not_in_draw' })
-  })
+	it('tells someone left out of the draw that they have nobody', async () => {
+		const { partyId, guests } = await drawnPartyOf(db, 4, async ({ guests }) => {
+			await db.update(partyMembers).set({ participates: false }).where(eq(partyMembers.userId, guests[0].id))
+		})
+		const result = await getMyRecipient({ db }, guests[0], partyId)
+		expect(result.ok && result.value.outcome).toEqual({ kind: 'not_in_draw' })
+	})
 
-  it('says when your recipient has gone since the draw', async () => {
-    const { partyId, owner } = await drawnPartyOf(db, 3)
-    // What deleting the recipient's account does to the assignment (a manual fix, for now).
-    await db.delete(assignments).where(eq(assignments.giverId, owner.id))
-    const result = await getMyRecipient({ db }, owner, partyId)
-    expect(result.ok && result.value.outcome).toEqual({ kind: 'no_recipient' })
-  })
+	it('says when your recipient has gone since the draw', async () => {
+		const { partyId, owner } = await drawnPartyOf(db, 3)
+		// What deleting the recipient's account does to the assignment (a manual fix, for now).
+		await db.delete(assignments).where(eq(assignments.giverId, owner.id))
+		const result = await getMyRecipient({ db }, owner, partyId)
+		expect(result.ok && result.value.outcome).toEqual({ kind: 'no_recipient' })
+	})
 
-  it('says nothing before the draw', async () => {
-    const { owner, partyId } = await createPartyOf(db, 3)
-    expect(await getMyRecipient({ db }, owner, partyId)).toEqual({ ok: false, error: 'not_drawn' })
-  })
+	it('says nothing before the draw', async () => {
+		const { owner, partyId } = await createPartyOf(db, 3)
+		expect(await getMyRecipient({ db }, owner, partyId)).toEqual({ ok: false, error: 'not_drawn' })
+	})
 
-  it("doesn't reveal anything to someone outside the party", async () => {
-    const { partyId } = await drawnPartyOf(db, 3)
-    expect(await getMyRecipient({ db }, await createUser(db), partyId)).toEqual({ ok: false, error: 'party_not_found' })
-  })
+	it("doesn't reveal anything to someone outside the party", async () => {
+		const { partyId } = await drawnPartyOf(db, 3)
+		expect(await getMyRecipient({ db }, await createUser(db), partyId)).toEqual({
+			ok: false,
+			error: 'party_not_found',
+		})
+	})
 })

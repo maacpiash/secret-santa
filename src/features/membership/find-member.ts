@@ -10,17 +10,17 @@ export type MemberState = { role: MemberRole; status: MemberStatus; partyStatus:
 
 /** The target member and their party's status; undefined if they were never in it. */
 export function findMember(db: Db, partyId: PartyId, userId: UserId): Promise<MemberState | undefined> {
-  return db
-    .select({ role: partyMembers.role, status: partyMembers.status, partyStatus: parties.status })
-    .from(partyMembers)
-    .innerJoin(parties, eq(parties.id, partyMembers.partyId))
-    .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, userId)))
-    .get()
+	return db
+		.select({ role: partyMembers.role, status: partyMembers.status, partyStatus: parties.status })
+		.from(partyMembers)
+		.innerJoin(parties, eq(parties.id, partyMembers.partyId))
+		.where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, userId)))
+		.get()
 }
 
 /** Matches only while the party is open: for guarded updates of who's in the draw. */
 export const partyIsOpen = (db: Db, partyId: PartyId) =>
-  db
-    .select({ id: parties.id })
-    .from(parties)
-    .where(and(eq(parties.id, partyId), eq(parties.status, 'open')))
+	db
+		.select({ id: parties.id })
+		.from(parties)
+		.where(and(eq(parties.id, partyId), eq(parties.status, 'open')))

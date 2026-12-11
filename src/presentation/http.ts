@@ -10,18 +10,18 @@ export const MAX_NEXT_LENGTH = 512
  * only if it stays on this site, and returns the parsed path, so what we redirect to is what we checked.
  */
 export function safeNext(next: unknown, fallback = '/'): string {
-  if (typeof next !== 'string' || !next.startsWith('/') || next.length > MAX_NEXT_LENGTH) return fallback
-  try {
-    const url = new URL(next, SAME_SITE)
-    return url.origin === SAME_SITE.origin ? url.pathname + url.search + url.hash : fallback
-  } catch {
-    return fallback
-  }
+	if (typeof next !== 'string' || !next.startsWith('/') || next.length > MAX_NEXT_LENGTH) return fallback
+	try {
+		const url = new URL(next, SAME_SITE)
+		return url.origin === SAME_SITE.origin ? url.pathname + url.search + url.hash : fallback
+	} catch {
+		return fallback
+	}
 }
 
 /** Copies Set-Cookie headers from a Better Auth response (session cookie, OAuth state) onto ours. */
 export function forwardCookies(from: Response, c: Context) {
-  for (const cookie of from.headers.getSetCookie()) c.header('set-cookie', cookie, { append: true })
+	for (const cookie of from.headers.getSetCookie()) c.header('set-cookie', cookie, { append: true })
 }
 
 export const formString = (value: unknown) => (typeof value === 'string' ? value.trim() : '')

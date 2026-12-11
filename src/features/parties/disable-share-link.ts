@@ -6,13 +6,13 @@ import type { Db } from '../../infrastructure/data/client'
 import { parties } from '../../infrastructure/data/schema'
 
 export async function disableShareLink(
-  { db }: { db: Db },
-  actor: Actor,
-  partyId: PartyId,
+	{ db }: { db: Db },
+	actor: Actor,
+	partyId: PartyId
 ): Promise<Result<null, PartyAccessError>> {
-  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
-  if (!access.ok) return access
+	const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+	if (!access.ok) return access
 
-  await db.update(parties).set({ joinTokenHash: null }).where(eq(parties.id, partyId))
-  return { ok: true, value: null }
+	await db.update(parties).set({ joinTokenHash: null }).where(eq(parties.id, partyId))
+	return { ok: true, value: null }
 }

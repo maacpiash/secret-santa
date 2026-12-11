@@ -9,8 +9,8 @@ export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${
 
 /** Allowed unless the pair is excluded (both ways). */
 export function notExcluded(excluded: Iterable<{ userA: string; userB: string }>): Allowed<string> {
-  const keys = new Set([...excluded].map((e) => pairKey(e.userA, e.userB)))
-  return (giver, recipient) => !keys.has(pairKey(giver, recipient))
+	const keys = new Set([...excluded].map((e) => pairKey(e.userA, e.userB)))
+	return (giver, recipient) => !keys.has(pairKey(giver, recipient))
 }
 
 /**
@@ -25,24 +25,24 @@ export function notExcluded(excluded: Iterable<{ userA: string; userB: string }>
  * predictable. Returns null when no single move works.
  */
 export function findRepair<T>(
-  next: ReadonlyMap<T, T>,
-  { santa, recipient }: { santa: T; recipient: T },
-  allowed: Allowed<T>,
-  randomInt: (maxExclusive: number) => number,
+	next: ReadonlyMap<T, T>,
+	{ santa, recipient }: { santa: T; recipient: T },
+	allowed: Allowed<T>,
+	randomInt: (maxExclusive: number) => number
 ): { moved: T; movedSanta: T; movedRecipient: T } | null {
-  const santaOf = new Map([...next].map(([g, r]) => [r, g]))
-  const candidates = [...next.keys()].filter((x) => x !== santa && x !== recipient && santaOf.has(x))
-  for (let i = candidates.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1)
-    ;[candidates[i], candidates[j]] = [candidates[j], candidates[i]]
-  }
-  for (const moved of candidates) {
-    const movedSanta = santaOf.get(moved)!
-    const movedRecipient = next.get(moved)!
-    if (movedSanta === movedRecipient) continue // would leave them buying for each other
-    if (allowed(santa, moved) && allowed(moved, recipient) && allowed(movedSanta, movedRecipient)) {
-      return { moved, movedSanta, movedRecipient }
-    }
-  }
-  return null
+	const santaOf = new Map([...next].map(([g, r]) => [r, g]))
+	const candidates = [...next.keys()].filter((x) => x !== santa && x !== recipient && santaOf.has(x))
+	for (let i = candidates.length - 1; i > 0; i--) {
+		const j = randomInt(i + 1)
+		;[candidates[i], candidates[j]] = [candidates[j], candidates[i]]
+	}
+	for (const moved of candidates) {
+		const movedSanta = santaOf.get(moved)!
+		const movedRecipient = next.get(moved)!
+		if (movedSanta === movedRecipient) continue // would leave them buying for each other
+		if (allowed(santa, moved) && allowed(moved, recipient) && allowed(movedSanta, movedRecipient)) {
+			return { moved, movedSanta, movedRecipient }
+		}
+	}
+	return null
 }

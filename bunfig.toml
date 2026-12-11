@@ -2,3 +2,19 @@
 # it only looks in tests/bun/, whose one test runs the real suite: Vitest, in workerd. See docs/testing.md.
 [test]
 root = "tests/bun"
+
+[fmt]
+ignorePatterns = [
+	"package.json",
+	"public/",
+	"**/*.md",
+	"migrations/",
+	"worker-configuration.d.ts",
+	"src/infrastructure/data/auth-schema.ts",
+]
+printWidth = 120
+tabWidth = 4
+useTabs = true
+semi = false
+singleQuote = true
+trailingComma = "es5"

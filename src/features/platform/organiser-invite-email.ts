@@ -3,10 +3,13 @@
 import { formatExpiry } from '../../domain/invite-expiry'
 import { emails, type Email } from '../../infrastructure/email'
 
-export function organiserInviteEmail(to: string, p: { baseUrl: string; token: string; inviterName: string; expiresAt: Date }): Email {
-  return emails.organiserInvite(to, {
-    inviterName: p.inviterName,
-    url: new URL(`/o/${p.token}`, p.baseUrl).toString(),
-    expires: formatExpiry(p.expiresAt),
-  })
+export function organiserInviteEmail(
+	to: string,
+	p: { baseUrl: string; token: string; inviterName: string; expiresAt: Date }
+): Email {
+	return emails.organiserInvite(to, {
+		inviterName: p.inviterName,
+		url: new URL(`/o/${p.token}`, p.baseUrl).toString(),
+		expires: formatExpiry(p.expiresAt),
+	})
 }

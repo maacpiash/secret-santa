@@ -11,55 +11,64 @@ import type { Db } from '../../infrastructure/data/client'
 import { assignments, parties, partyMembers } from '../../infrastructure/data/schema'
 
 export type MyRecipient = {
-  party: { id: PartyId; name: string; budgetCents: number | null; currency: string; swapDate: IsoDate | null }
-  /**
-   * `buying_for`: here's your recipient. `not_in_draw`: a host left you out of it.
-   * `no_recipient`: you were in the draw but your recipient has since gone (a manual fix for now).
-   */
-  outcome: { kind: 'buying_for'; name: string } | { kind: 'not_in_draw' } | { kind: 'no_recipient' }
-  /** The hosts' note, as HTML that's safe to put in the page as it is. Only with a recipient; null when they wrote none. */
-  message: string | null
+	party: { id: PartyId; name: string; budgetCents: number | null; currency: string; swapDate: IsoDate | null }
+	/**
+	 * `buying_for`: here's your recipient. `not_in_draw`: a host left you out of it.
+	 * `no_recipient`: you were in the draw but your recipient has since gone (a manual fix for now).
+	 */
+	outcome: { kind: 'buying_for'; name: string } | { kind: 'not_in_draw' } | { kind: 'no_recipient' }
+	/** The hosts' note, as HTML that's safe to put in the page as it is. Only with a recipient; null when they wrote none. */
+	message: string | null
 }
 
 export async function getMyRecipient(
-  { db }: { db: Db },
-  actor: Actor,
-  partyId: PartyId,
+	{ db }: { db: Db },
+	actor: Actor,
+	partyId: PartyId
 ): Promise<Result<MyRecipient, PartyAccessError | 'not_drawn'>> {
-  const access = await requirePartyRole(db, partyId, actor.id, 'guest')
-  if (!access.ok) return access
-  if (access.value.partyStatus !== 'drawn') return { ok: false, error: 'not_drawn' }
+	const access = await requirePartyRole(db, partyId, actor.id, 'guest')
+	if (!access.ok) return access
+	if (access.value.partyStatus !== 'drawn') return { ok: false, error: 'not_drawn' }
 
-  const [party, me, mine] = await Promise.all([
-    db
-      .select({ id: parties.id, name: parties.name, budgetCents: parties.budgetCents, currency: parties.currency, swapDate: parties.swapDate })
-      .from(parties)
-      .where(eq(parties.id, partyId))
-      .get(),
-    db
-      .select({ participates: partyMembers.participates, name: user.name })
-      .from(partyMembers)
-      .innerJoin(user, eq(user.id, partyMembers.userId))
-      .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, actor.id)))
-      .get(),
-    db
-      .select({ name: user.name })
-      .from(assignments)
-      .innerJoin(user, eq(user.id, assignments.recipientId))
-      .where(and(eq(assignments.partyId, partyId), eq(assignments.giverId, actor.id)))
-      .get(),
-  ])
-  if (!party || !me) return { ok: false, error: 'party_not_found' }
+	const [party, me, mine] = await Promise.all([
+		db
+			.select({
+				id: parties.id,
+				name: parties.name,
+				budgetCents: parties.budgetCents,
+				currency: parties.currency,
+				swapDate: parties.swapDate,
+			})
+			.from(parties)
+			.where(eq(parties.id, partyId))
+			.get(),
+		db
+			.select({ participates: partyMembers.participates, name: user.name })
+			.from(partyMembers)
+			.innerJoin(user, eq(user.id, partyMembers.userId))
+			.where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, actor.id)))
+			.get(),
+		db
+			.select({ name: user.name })
+			.from(assignments)
+			.innerJoin(user, eq(user.id, assignments.recipientId))
+			.where(and(eq(assignments.partyId, partyId), eq(assignments.giverId, actor.id)))
+			.get(),
+	])
+	if (!party || !me) return { ok: false, error: 'party_not_found' }
 
-  const outcome: MyRecipient['outcome'] = mine
-    ? { kind: 'buying_for', name: mine.name }
-    : me.participates
-      ? { kind: 'no_recipient' }
-      : { kind: 'not_in_draw' }
-  let message: string | null = null
-  if (mine) {
-    const [template, values] = await Promise.all([loadPartyMessage(db, partyId, 'reveal_page'), loadPartyValues(db, partyId)])
-    message = renderPageMessage(template, { ...values, guest_name: me.name, recipient_name: mine.name })
-  }
-  return { ok: true, value: { party, outcome, message } }
+	const outcome: MyRecipient['outcome'] = mine
+		? { kind: 'buying_for', name: mine.name }
+		: me.participates
+			? { kind: 'no_recipient' }
+			: { kind: 'not_in_draw' }
+	let message: string | null = null
+	if (mine) {
+		const [template, values] = await Promise.all([
+			loadPartyMessage(db, partyId, 'reveal_page'),
+			loadPartyValues(db, partyId),
+		])
+		message = renderPageMessage(template, { ...values, guest_name: me.name, recipient_name: mine.name })
+	}
+	return { ok: true, value: { party, outcome, message } }
 }

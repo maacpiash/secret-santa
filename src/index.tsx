@@ -27,16 +27,23 @@ app.use(contentSecurityPolicy) // no scripts, styles only from public/; the logi
 app.use(csrf()) // form POSTs must come from our own origin
 // Every form is small: the largest, 50 invite addresses, is about 13 KB. Refused before parsing.
 app.use(
-  bodyLimit({
-    maxSize: MAX_BODY_BYTES,
-    onError: (c) => c.html(<MessagePage title="Too much text" message="That form was too big to send. Try sending less at once." />, 413),
-  }),
+	bodyLimit({
+		maxSize: MAX_BODY_BYTES,
+		onError: (c) =>
+			c.html(
+				<MessagePage
+					title="Too much text"
+					message="That form was too big to send. Try sending less at once."
+				/>,
+				413
+			),
+	})
 )
 app.use(
-  services({
-    mailer: createMailer, // Cloudflare Email Sending; the console locally (EMAIL_TRANSPORT)
-    signUpPolicy,
-  }),
+	services({
+		mailer: createMailer, // Cloudflare Email Sending; the console locally (EMAIL_TRANSPORT)
+		signUpPolicy,
+	})
 )
 
 // Of Better Auth's own HTTP endpoints, only Google's callback (for signing in and for linking) is

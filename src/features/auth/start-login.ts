@@ -12,19 +12,19 @@ export type StartLoginDeps = { db: Db; auth: Auth; platformOwnerEmail: string; h
 export type StartLoginResult = { method: 'magic-link' | 'code'; email: string }
 
 export async function startLogin(
-  { db, auth, platformOwnerEmail, headers }: StartLoginDeps,
-  /** `next` must already be a safe same-site path (safeNext); magic links return there. */
-  input: { email: string; join: JoinContext | null; next: string },
+	{ db, auth, platformOwnerEmail, headers }: StartLoginDeps,
+	/** `next` must already be a safe same-site path (safeNext); magic links return there. */
+	input: { email: string; join: JoinContext | null; next: string }
 ): Promise<StartLoginResult> {
-  const email = normalizeEmail(input.email)
+	const email = normalizeEmail(input.email)
 
-  const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).get()
-  if (existing) {
-    await auth.api.signInMagicLink({ body: { email, callbackURL: input.next }, headers })
-    return { method: 'magic-link', email }
-  }
+	const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).get()
+	if (existing) {
+		await auth.api.signInMagicLink({ body: { email, callbackURL: input.next }, headers })
+		return { method: 'magic-link', email }
+	}
 
-  const eligible = email === normalizeEmail(platformOwnerEmail) || (await isEligibleToSignUp(db, email, input.join))
-  if (eligible) await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } })
-  return { method: 'code', email }
+	const eligible = email === normalizeEmail(platformOwnerEmail) || (await isEligibleToSignUp(db, email, input.join))
+	if (eligible) await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } })
+	return { method: 'code', email }
 }

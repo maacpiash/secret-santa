@@ -21,21 +21,24 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * One batch: rows older than a day go, then a guarded insert that only adds a row while the count
  * is under the cap, so two requests at once can't both take the last place.
  */
-export async function claimLoginEmail({ db, now = () => new Date() }: { db: Db; now?: () => Date }, email: string): Promise<boolean> {
-  const addressHash = await sha256Hex(normalizeEmail(email))
-  const at = now().getTime()
-  const dayAgo = at - DAY_MS
-  const t = loginEmailRequests
-  const [, inserted] = await db.batch([
-    db.delete(t).where(lt(t.requestedAt, new Date(dayAgo))),
-    db
-      .insert(t)
-      .select(
-        sql`select ${addressHash}, ${at} where (
+export async function claimLoginEmail(
+	{ db, now = () => new Date() }: { db: Db; now?: () => Date },
+	email: string
+): Promise<boolean> {
+	const addressHash = await sha256Hex(normalizeEmail(email))
+	const at = now().getTime()
+	const dayAgo = at - DAY_MS
+	const t = loginEmailRequests
+	const [, inserted] = await db.batch([
+		db.delete(t).where(lt(t.requestedAt, new Date(dayAgo))),
+		db
+			.insert(t)
+			.select(
+				sql`select ${addressHash}, ${at} where (
           select count(*) from ${t} where ${t.addressHash} = ${addressHash} and ${t.requestedAt} > ${dayAgo}
-        ) < ${DAILY_LOGIN_EMAILS}`,
-      )
-      .returning({ addressHash: t.addressHash }),
-  ])
-  return inserted.length === 1
+        ) < ${DAILY_LOGIN_EMAILS}`
+			)
+			.returning({ addressHash: t.addressHash }),
+	])
+	return inserted.length === 1
 }

@@ -8,18 +8,18 @@ import { parties, partyMembers } from '../../infrastructure/data/schema'
 export type MyParty = Awaited<ReturnType<typeof listMyParties>>[number]
 
 export async function listMyParties({ db }: { db: Db }, actor: Actor) {
-  return db
-    .select({
-      id: parties.id,
-      name: parties.name,
-      status: parties.status,
-      swapDate: parties.swapDate,
-      role: partyMembers.role,
-      memberStatus: partyMembers.status,
-    })
-    .from(partyMembers)
-    .innerJoin(parties, eq(parties.id, partyMembers.partyId))
-    .where(and(eq(partyMembers.userId, actor.id), ne(partyMembers.status, 'removed')))
-    .orderBy(desc(parties.createdAt))
-    .all()
+	return db
+		.select({
+			id: parties.id,
+			name: parties.name,
+			status: parties.status,
+			swapDate: parties.swapDate,
+			role: partyMembers.role,
+			memberStatus: partyMembers.status,
+		})
+		.from(partyMembers)
+		.innerJoin(parties, eq(parties.id, partyMembers.partyId))
+		.where(and(eq(partyMembers.userId, actor.id), ne(partyMembers.status, 'removed')))
+		.orderBy(desc(parties.createdAt))
+		.all()
 }

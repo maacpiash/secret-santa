@@ -12,83 +12,108 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} }
 
 /** Lets each key through `allowed` times, then refuses it. */
 function limiter(allowed: number) {
-  const counts = new Map<string, number>()
-  return {
-    counts,
-    limit: async ({ key }: { key: string }) => {
-      counts.set(key, (counts.get(key) ?? 0) + 1)
-      return { success: counts.get(key)! <= allowed }
-    },
-  }
+	const counts = new Map<string, number>()
+	return {
+		counts,
+		limit: async ({ key }: { key: string }) => {
+			counts.set(key, (counts.get(key) ?? 0) + 1)
+			return { success: counts.get(key)! <= allowed }
+		},
+	}
 }
 const roomy = () => limiter(1_000)
 
-function post(path: string, form: Record<string, string>, bindings: Record<string, unknown>, opts: { cookie?: string; ip?: string } = {}) {
-  const headers = new Headers({ origin: BASE, 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': opts.ip ?? IP })
-  if (opts.cookie) headers.set('cookie', opts.cookie)
-  const init = { method: 'POST', headers, body: new URLSearchParams(form), redirect: 'manual' as const }
-  return app.request(`${BASE}${path}`, init, { ...env, ...bindings }, ctx)
+function post(
+	path: string,
+	form: Record<string, string>,
+	bindings: Record<string, unknown>,
+	opts: { cookie?: string; ip?: string } = {}
+) {
+	const headers = new Headers({
+		origin: BASE,
+		'content-type': 'application/x-www-form-urlencoded',
+		'cf-connecting-ip': opts.ip ?? IP,
+	})
+	if (opts.cookie) headers.set('cookie', opts.cookie)
+	const init = { method: 'POST', headers, body: new URLSearchParams(form), redirect: 'manual' as const }
+	return app.request(`${BASE}${path}`, init, { ...env, ...bindings }, ctx)
 }
 
 describe('login rate limits', () => {
-  beforeEach(() => {
-    fakeSiteverify()
-  })
-  afterEach(() => vi.restoreAllMocks())
-  const solved = { [TURNSTILE_FIELD]: 'solved-token' }
+	beforeEach(() => {
+		fakeSiteverify()
+	})
+	afterEach(() => vi.restoreAllMocks())
+	const solved = { [TURNSTILE_FIELD]: 'solved-token' }
 
-  it('counts every login form against one budget per IP', async () => {
-    const byIp = limiter(2)
-    const bindings = { AUTH_IP_LIMITER: byIp, LOGIN_EMAIL_LIMITER: roomy() }
-    const email = `ip-${crypto.randomUUID()}@example.test`
+	it('counts every login form against one budget per IP', async () => {
+		const byIp = limiter(2)
+		const bindings = { AUTH_IP_LIMITER: byIp, LOGIN_EMAIL_LIMITER: roomy() }
+		const email = `ip-${crypto.randomUUID()}@example.test`
 
-    expect((await post('/login', { email, ...solved }, bindings)).status).toBe(200)
-    expect((await post('/login', { email, ...solved }, bindings)).status).toBe(200)
-    const third = await post('/login', { email, ...solved }, bindings)
-    expect(third.status).toBe(429)
-    expect(third.headers.get('retry-after')).toBe('60')
-    expect(await third.text()).toContain('Too many login attempts')
-    // The other login forms share the budget.
-    expect((await post('/auth/continue', { token: 'x' }, bindings)).status).toBe(429)
-    expect((await post('/login/verify', { email, otp: '123456', name: 'A' }, bindings)).status).toBe(429)
-    expect((await post('/auth/google', {}, bindings)).status).toBe(429)
-    expect([...byIp.counts.keys()]).toEqual([IP])
-  })
+		expect((await post('/login', { email, ...solved }, bindings)).status).toBe(200)
+		expect((await post('/login', { email, ...solved }, bindings)).status).toBe(200)
+		const third = await post('/login', { email, ...solved }, bindings)
+		expect(third.status).toBe(429)
+		expect(third.headers.get('retry-after')).toBe('60')
+		expect(await third.text()).toContain('Too many login attempts')
+		// The other login forms share the budget.
+		expect((await post('/auth/continue', { token: 'x' }, bindings)).status).toBe(429)
+		expect((await post('/login/verify', { email, otp: '123456', name: 'A' }, bindings)).status).toBe(429)
+		expect((await post('/auth/google', {}, bindings)).status).toBe(429)
+		expect([...byIp.counts.keys()]).toEqual([IP])
+	})
 
-  it('limits login emails per address, whoever asks and however it is typed', async () => {
-    const byEmail = limiter(1)
-    const bindings = { AUTH_IP_LIMITER: roomy(), LOGIN_EMAIL_LIMITER: byEmail }
-    const email = `inbox-${crypto.randomUUID()}@example.test`
+	it('limits login emails per address, whoever asks and however it is typed', async () => {
+		const byEmail = limiter(1)
+		const bindings = { AUTH_IP_LIMITER: roomy(), LOGIN_EMAIL_LIMITER: byEmail }
+		const email = `inbox-${crypto.randomUUID()}@example.test`
 
-    expect((await post('/login', { email, ...solved }, bindings, { ip: '198.51.100.1' })).status).toBe(200)
-    const again = await post('/login', { email: ` ${email.toUpperCase()} `, ...solved }, bindings, { ip: '198.51.100.2' })
-    expect(again.status).toBe(429)
-    expect(await again.text()).toContain('Too many login emails for that address')
-    expect([...byEmail.counts.keys()]).toEqual([email])
-  })
+		expect((await post('/login', { email, ...solved }, bindings, { ip: '198.51.100.1' })).status).toBe(200)
+		const again = await post('/login', { email: ` ${email.toUpperCase()} `, ...solved }, bindings, {
+			ip: '198.51.100.2',
+		})
+		expect(again.status).toBe(429)
+		expect(await again.text()).toContain('Too many login emails for that address')
+		expect([...byEmail.counts.keys()]).toEqual([email])
+	})
 
-  it('fails closed when the limiter itself errors', async () => {
-    const broken = { limit: async () => Promise.reject(new Error('limiter down')) }
-    const res = await post('/login', { email: 'someone@example.test' }, { AUTH_IP_LIMITER: broken, LOGIN_EMAIL_LIMITER: roomy() })
-    expect(res.status).toBe(429)
-  })
+	it('fails closed when the limiter itself errors', async () => {
+		const broken = { limit: async () => Promise.reject(new Error('limiter down')) }
+		const res = await post(
+			'/login',
+			{ email: 'someone@example.test' },
+			{ AUTH_IP_LIMITER: broken, LOGIN_EMAIL_LIMITER: roomy() }
+		)
+		expect(res.status).toBe(429)
+	})
 })
 
 describe('invite rate limits', () => {
-  const db = testDb()
+	const db = testDb()
 
-  it('limits sends and resends per host', async () => {
-    const { owner, partyId } = await createTestParty(db)
-    const cookie = await sessionCookie(emailOf(owner))
-    const byHost = limiter(1)
-    const bindings = { INVITE_LIMITER: byHost }
+	it('limits sends and resends per host', async () => {
+		const { owner, partyId } = await createTestParty(db)
+		const cookie = await sessionCookie(emailOf(owner))
+		const byHost = limiter(1)
+		const bindings = { INVITE_LIMITER: byHost }
 
-    const first = await post(`/parties/${partyId}/invites`, { emails: `a-${crypto.randomUUID()}@example.test`, role: 'guest' }, bindings, { cookie })
-    expect(first.status).toBe(303)
-    const second = await post(`/parties/${partyId}/invites`, { emails: `b-${crypto.randomUUID()}@example.test`, role: 'guest' }, bindings, { cookie })
-    expect(second.status).toBe(429)
-    expect(await second.text()).toContain('sent a lot of invites')
-    expect((await post(`/parties/${partyId}/invites/any-invite/resend`, {}, bindings, { cookie })).status).toBe(429)
-    expect([...byHost.counts.keys()]).toEqual([owner.id])
-  })
+		const first = await post(
+			`/parties/${partyId}/invites`,
+			{ emails: `a-${crypto.randomUUID()}@example.test`, role: 'guest' },
+			bindings,
+			{ cookie }
+		)
+		expect(first.status).toBe(303)
+		const second = await post(
+			`/parties/${partyId}/invites`,
+			{ emails: `b-${crypto.randomUUID()}@example.test`, role: 'guest' },
+			bindings,
+			{ cookie }
+		)
+		expect(second.status).toBe(429)
+		expect(await second.text()).toContain('sent a lot of invites')
+		expect((await post(`/parties/${partyId}/invites/any-invite/resend`, {}, bindings, { cookie })).status).toBe(429)
+		expect([...byHost.counts.keys()]).toEqual([owner.id])
+	})
 })

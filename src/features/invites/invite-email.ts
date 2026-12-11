@@ -17,25 +17,29 @@ export type BuildInviteEmail = (to: string, invite: { token: string; role: Membe
  * builds each email. Null when the party or the inviter is gone.
  */
 export async function prepareInviteEmails(
-  db: Db,
-  p: { partyId: PartyId; inviterId: UserId; baseUrl: string },
+	db: Db,
+	p: { partyId: PartyId; inviterId: UserId; baseUrl: string }
 ): Promise<BuildInviteEmail | null> {
-  const [party, inviter, message, values] = await Promise.all([
-    db.select({ name: parties.name, emailName: parties.emailName }).from(parties).where(eq(parties.id, p.partyId)).get(),
-    db.select({ name: user.name }).from(user).where(eq(user.id, p.inviterId)).get(),
-    loadPartyMessage(db, p.partyId, 'invite_email'),
-    loadPartyValues(db, p.partyId),
-  ])
-  if (!party || !inviter || !values) return null
+	const [party, inviter, message, values] = await Promise.all([
+		db
+			.select({ name: parties.name, emailName: parties.emailName })
+			.from(parties)
+			.where(eq(parties.id, p.partyId))
+			.get(),
+		db.select({ name: user.name }).from(user).where(eq(user.id, p.inviterId)).get(),
+		loadPartyMessage(db, p.partyId, 'invite_email'),
+		loadPartyValues(db, p.partyId),
+	])
+	if (!party || !inviter || !values) return null
 
-  const content = renderEmailMessage(message, { ...values, inviter_name: inviter.name })
-  const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
-  return (to, invite) =>
-    emails.partyInvite(to, {
-      message: content,
-      url: new URL(`/i/${invite.token}`, p.baseUrl).toString(),
-      expires: formatExpiry(invite.expiresAt),
-      coHost: invite.role === 'owner',
-      from,
-    })
+	const content = renderEmailMessage(message, { ...values, inviter_name: inviter.name })
+	const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
+	return (to, invite) =>
+		emails.partyInvite(to, {
+			message: content,
+			url: new URL(`/i/${invite.token}`, p.baseUrl).toString(),
+			expires: formatExpiry(invite.expiresAt),
+			coHost: invite.role === 'owner',
+			from,
+		})
 }

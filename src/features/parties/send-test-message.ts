@@ -20,28 +20,32 @@ const HOUR_MS = 60 * 60 * 1000
 export type SendTestMessageError = PartyMessageError | 'not_an_email' | 'too_many_tests'
 
 export async function sendTestMessage(
-  { db, mailer, baseUrl, now = () => new Date() }: { db: Db; mailer: Mailer; baseUrl: string; now?: () => Date },
-  actor: Actor,
-  /** `draft` comes from parseMessageForm: cleaned and checked. */
-  { partyId, draft }: { partyId: PartyId; draft: MessageDraft },
+	{ db, mailer, baseUrl, now = () => new Date() }: { db: Db; mailer: Mailer; baseUrl: string; now?: () => Date },
+	actor: Actor,
+	/** `draft` comes from parseMessageForm: cleaned and checked. */
+	{ partyId, draft }: { partyId: PartyId; draft: MessageDraft }
 ): Promise<Result<{ to: string }, SendTestMessageError>> {
-  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
-  if (!access.ok) return access
-  if (!isEmailKind(draft.kind)) return { ok: false, error: 'not_an_email' }
-  if (!isEditable(draft.kind, access.value.partyStatus)) return { ok: false, error: 'not_editable' }
+	const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+	if (!access.ok) return access
+	if (!isEmailKind(draft.kind)) return { ok: false, error: 'not_an_email' }
+	if (!isEditable(draft.kind, access.value.partyStatus)) return { ok: false, error: 'not_editable' }
 
-  const [party, me, values] = await Promise.all([
-    db.select({ name: parties.name, emailName: parties.emailName }).from(parties).where(eq(parties.id, partyId)).get(),
-    db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, actor.id)).get(),
-    loadPartyValues(db, partyId),
-  ])
-  if (!party || !me || !values) return { ok: false, error: 'party_not_found' }
-  const at = now()
-  if (!(await claimTestSend(db, actor, at))) return { ok: false, error: 'too_many_tests' }
+	const [party, me, values] = await Promise.all([
+		db
+			.select({ name: parties.name, emailName: parties.emailName })
+			.from(parties)
+			.where(eq(parties.id, partyId))
+			.get(),
+		db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, actor.id)).get(),
+		loadPartyValues(db, partyId),
+	])
+	if (!party || !me || !values) return { ok: false, error: 'party_not_found' }
+	const at = now()
+	if (!(await claimTestSend(db, actor, at))) return { ok: false, error: 'too_many_tests' }
 
-  const { email } = exampleEmail(draft, { partyId, party, host: me, values, baseUrl, now: at })
-  await mailer.send({ ...email, subject: `[Test] ${email.subject}` })
-  return { ok: true, value: { to: me.email } }
+	const { email } = exampleEmail(draft, { partyId, party, host: me, values, baseUrl, now: at })
+	await mailer.send({ ...email, subject: `[Test] ${email.subject}` })
+	return { ok: true, value: { to: me.email } }
 }
 
 /**
@@ -50,18 +54,18 @@ export async function sendTestMessage(
  * insert that only adds a row while the count is under the cap, so two at once can't both take the last.
  */
 async function claimTestSend(db: Db, actor: Actor, at: Date): Promise<boolean> {
-  const t = messageTestSends
-  const hourAgo = at.getTime() - HOUR_MS
-  const [, inserted] = await db.batch([
-    db.delete(t).where(lt(t.sentAt, new Date(hourAgo))),
-    db
-      .insert(t)
-      .select(
-        sql`select ${actor.id}, ${at.getTime()} where (
+	const t = messageTestSends
+	const hourAgo = at.getTime() - HOUR_MS
+	const [, inserted] = await db.batch([
+		db.delete(t).where(lt(t.sentAt, new Date(hourAgo))),
+		db
+			.insert(t)
+			.select(
+				sql`select ${actor.id}, ${at.getTime()} where (
           select count(*) from ${t} where ${t.userId} = ${actor.id} and ${t.sentAt} > ${hourAgo}
-        ) < ${HOURLY_TEST_EMAILS}`,
-      )
-      .returning({ userId: t.userId }),
-  ])
-  return inserted.length === 1
+        ) < ${HOURLY_TEST_EMAILS}`
+			)
+			.returning({ userId: t.userId }),
+	])
+	return inserted.length === 1
 }

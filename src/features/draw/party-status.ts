@@ -7,5 +7,5 @@ import { parties } from '../../infrastructure/data/schema'
 
 /** The party's status now; undefined if it's gone. */
 export async function partyStatus(db: Db, partyId: PartyId): Promise<PartyStatus | undefined> {
-  return (await db.select({ status: parties.status }).from(parties).where(eq(parties.id, partyId)).get())?.status
+	return (await db.select({ status: parties.status }).from(parties).where(eq(parties.id, partyId)).get())?.status
 }

@@ -11,20 +11,26 @@ import type { MemberActionInput } from './approve-member'
 export type RemovePreview = { partyName: string; partyStatus: PartyStatus; memberName: string }
 
 export async function previewRemove(
-  { db }: { db: Db },
-  actor: Actor,
-  { partyId, userId }: MemberActionInput,
+	{ db }: { db: Db },
+	actor: Actor,
+	{ partyId, userId }: MemberActionInput
 ): Promise<Result<RemovePreview, PartyAccessError | 'member_not_found' | 'member_is_owner'>> {
-  const access = await requirePartyRole(db, partyId, actor.id, 'owner')
-  if (!access.ok) return access
-  const row = await db
-    .select({ partyName: parties.name, partyStatus: parties.status, memberName: user.name, role: partyMembers.role, status: partyMembers.status })
-    .from(partyMembers)
-    .innerJoin(parties, eq(parties.id, partyMembers.partyId))
-    .innerJoin(user, eq(user.id, partyMembers.userId))
-    .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, userId)))
-    .get()
-  if (!row || row.status === 'removed') return { ok: false, error: 'member_not_found' }
-  if (row.role === 'owner') return { ok: false, error: 'member_is_owner' }
-  return { ok: true, value: { partyName: row.partyName, partyStatus: row.partyStatus, memberName: row.memberName } }
+	const access = await requirePartyRole(db, partyId, actor.id, 'owner')
+	if (!access.ok) return access
+	const row = await db
+		.select({
+			partyName: parties.name,
+			partyStatus: parties.status,
+			memberName: user.name,
+			role: partyMembers.role,
+			status: partyMembers.status,
+		})
+		.from(partyMembers)
+		.innerJoin(parties, eq(parties.id, partyMembers.partyId))
+		.innerJoin(user, eq(user.id, partyMembers.userId))
+		.where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, userId)))
+		.get()
+	if (!row || row.status === 'removed') return { ok: false, error: 'member_not_found' }
+	if (row.role === 'owner') return { ok: false, error: 'member_is_owner' }
+	return { ok: true, value: { partyName: row.partyName, partyStatus: row.partyStatus, memberName: row.memberName } }
 }

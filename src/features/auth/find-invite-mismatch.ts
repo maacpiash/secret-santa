@@ -16,15 +16,15 @@ import { invitedAddress } from './sign-up-eligibility'
  * logs in as usual, and the invite page then says it's the wrong one), or the platform owner.
  */
 export async function findInviteMismatch(
-  { db, platformOwnerEmail, now = new Date() }: { db: Db; platformOwnerEmail: string; now?: Date },
-  input: { email: string; join: JoinContext | null },
+	{ db, platformOwnerEmail, now = new Date() }: { db: Db; platformOwnerEmail: string; now?: Date },
+	input: { email: string; join: JoinContext | null }
 ): Promise<string | null> {
-  const email = normalizeEmail(input.email)
-  if (email === normalizeEmail(platformOwnerEmail)) return null
+	const email = normalizeEmail(input.email)
+	if (email === normalizeEmail(platformOwnerEmail)) return null
 
-  const invited = await invitedAddress(db, input.join, now)
-  if (!invited || invited === email) return null
+	const invited = await invitedAddress(db, input.join, now)
+	if (!invited || invited === email) return null
 
-  const account = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).get()
-  return account ? null : invited
+	const account = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).get()
+	return account ? null : invited
 }

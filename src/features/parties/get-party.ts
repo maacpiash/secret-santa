@@ -10,65 +10,75 @@ import { parties, partyMembers } from '../../infrastructure/data/schema'
 export type PartyPage = NonNullable<Awaited<ReturnType<typeof loadPartyPage>>>
 
 export async function getParty(
-  { db }: { db: Db },
-  actor: Actor,
-  partyId: PartyId,
+	{ db }: { db: Db },
+	actor: Actor,
+	partyId: PartyId
 ): Promise<Result<PartyPage, 'party_not_found'>> {
-  const page = await loadPartyPage(db, actor, partyId)
-  return page ? { ok: true, value: page } : { ok: false, error: 'party_not_found' }
+	const page = await loadPartyPage(db, actor, partyId)
+	return page ? { ok: true, value: page } : { ok: false, error: 'party_not_found' }
 }
 
 async function loadPartyPage(db: Db, actor: Actor, partyId: PartyId) {
-  const row = await db
-    .select({
-      id: parties.id,
-      name: parties.name,
-      status: parties.status,
-      budgetCents: parties.budgetCents,
-      currency: parties.currency,
-      swapDate: parties.swapDate,
-      emailName: parties.emailName,
-      shareLinkEnabled: isNotNull(parties.joinTokenHash),
-      role: partyMembers.role,
-      memberStatus: partyMembers.status,
-      participates: partyMembers.participates,
-    })
-    .from(partyMembers)
-    .innerJoin(parties, eq(parties.id, partyMembers.partyId))
-    .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, actor.id), ne(partyMembers.status, 'removed')))
-    .get()
-  if (!row) return null
+	const row = await db
+		.select({
+			id: parties.id,
+			name: parties.name,
+			status: parties.status,
+			budgetCents: parties.budgetCents,
+			currency: parties.currency,
+			swapDate: parties.swapDate,
+			emailName: parties.emailName,
+			shareLinkEnabled: isNotNull(parties.joinTokenHash),
+			role: partyMembers.role,
+			memberStatus: partyMembers.status,
+			participates: partyMembers.participates,
+		})
+		.from(partyMembers)
+		.innerJoin(parties, eq(parties.id, partyMembers.partyId))
+		.where(
+			and(
+				eq(partyMembers.partyId, partyId),
+				eq(partyMembers.userId, actor.id),
+				ne(partyMembers.status, 'removed')
+			)
+		)
+		.get()
+	if (!row) return null
 
-  const { shareLinkEnabled, role, memberStatus, participates, ...party } = row
-  const viewer: { userId: UserId; role: MemberRole; status: MemberStatus; participates: boolean } = {
-    userId: actor.id,
-    role,
-    status: memberStatus,
-    participates,
-  }
-  const isOwner = role === 'owner' && memberStatus === 'approved'
+	const { shareLinkEnabled, role, memberStatus, participates, ...party } = row
+	const viewer: { userId: UserId; role: MemberRole; status: MemberStatus; participates: boolean } = {
+		userId: actor.id,
+		role,
+		status: memberStatus,
+		participates,
+	}
+	const isOwner = role === 'owner' && memberStatus === 'approved'
 
-  return {
-    party,
-    viewer,
-    // Names only, never emails: see the privacy rules.
-    management: isOwner ? { shareLinkEnabled: Boolean(shareLinkEnabled), members: await listMembers(db, partyId) } : null,
-  }
+	return {
+		party,
+		viewer,
+		// Names only, never emails: see the privacy rules.
+		management: isOwner
+			? { shareLinkEnabled: Boolean(shareLinkEnabled), members: await listMembers(db, partyId) }
+			: null,
+	}
 }
 
 function listMembers(db: Db, partyId: PartyId) {
-  return db
-    .select({
-      userId: partyMembers.userId,
-      name: user.name,
-      role: partyMembers.role,
-      status: partyMembers.status,
-      participates: partyMembers.participates,
-    })
-    .from(partyMembers)
-    .innerJoin(user, eq(user.id, partyMembers.userId))
-    .where(and(eq(partyMembers.partyId, partyId), ne(partyMembers.status, 'removed')))
-    // 'owner' > 'guest' alphabetically, so desc puts hosts first; then in the order they joined.
-    .orderBy(desc(partyMembers.role), asc(partyMembers.joinedAt))
-    .all()
+	return (
+		db
+			.select({
+				userId: partyMembers.userId,
+				name: user.name,
+				role: partyMembers.role,
+				status: partyMembers.status,
+				participates: partyMembers.participates,
+			})
+			.from(partyMembers)
+			.innerJoin(user, eq(user.id, partyMembers.userId))
+			.where(and(eq(partyMembers.partyId, partyId), ne(partyMembers.status, 'removed')))
+			// 'owner' > 'guest' alphabetically, so desc puts hosts first; then in the order they joined.
+			.orderBy(desc(partyMembers.role), asc(partyMembers.joinedAt))
+			.all()
+	)
 }

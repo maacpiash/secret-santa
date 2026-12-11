@@ -10,10 +10,10 @@ import packagedLicense from '../node_modules/trix/LICENSE?raw'
 import pkg from '../package.json'
 
 describe('the vendored Trix', () => {
-  it('is the pinned version, byte for byte', () => {
-    expect(pkg.devDependencies.trix).toMatch(/^\d+\.\d+\.\d+$/) // exact, so an install can't move it
-    expect(served).toContain(`Trix ${pkg.devDependencies.trix}`)
-    expect(served === packaged, 'run `bun install`, or `bun run vendor:trix`').toBe(true)
-    expect(servedLicense).toBe(packagedLicense)
-  })
+	it('is the pinned version, byte for byte', () => {
+		expect(pkg.devDependencies.trix).toMatch(/^\d+\.\d+\.\d+$/) // exact, so an install can't move it
+		expect(served).toContain(`Trix ${pkg.devDependencies.trix}`)
+		expect(served === packaged, 'run `bun install`, or `bun run vendor:trix`').toBe(true)
+		expect(servedLicense).toBe(packagedLicense)
+	})
 })

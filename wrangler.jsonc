@@ -9,8 +9,8 @@
 		{
 			"binding": "DB",
 			"database_name": "santa",
-			"database_id": "73dbcfdf-32d7-4ee0-a3cf-9be58b93e8ef"
-		}
+			"database_id": "73dbcfdf-32d7-4ee0-a3cf-9be58b93e8ef",
+		},
 	],
 	// Cloudflare Email Sending; santa.ahadchowdhury.com is onboarded (its records live under that
 	// subdomain, so the root domain's own mail is untouched). Locally this is simulated, and
@@ -25,7 +25,7 @@
 		// Login emails (magic links and codes), per address.
 		{ "name": "LOGIN_EMAIL_LIMITER", "namespace_id": "5202", "simple": { "limit": 3, "period": 60 } },
 		// Sending and resending invites, per host. One send can hold up to 50 addresses.
-		{ "name": "INVITE_LIMITER", "namespace_id": "5203", "simple": { "limit": 5, "period": 60 } }
+		{ "name": "INVITE_LIMITER", "namespace_id": "5203", "simple": { "limit": 5, "period": 60 } },
 	],
 	// Only the custom domain serves this Worker: workers.dev is already off because of the route,
 	// and preview URLs would be a second way in.
@@ -36,12 +36,20 @@
 	// Static files (the stylesheet). Cloudflare serves a request that matches a file without
 	// running the Worker; everything else goes to the Worker.
 	"assets": { "directory": "./public" },
-	"routes": [{
-		"pattern": "santa.ahadchowdhury.com",
-		"custom_domain": true
-	}],
+	"routes": [
+		{
+			"pattern": "santa.ahadchowdhury.com",
+			"custom_domain": true,
+		},
+	],
 	"secrets": {
-		"required": ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "COOKIE_SECRET", "TURNSTILE_SECRET"]
+		"required": [
+			"BETTER_AUTH_SECRET",
+			"GOOGLE_CLIENT_ID",
+			"GOOGLE_CLIENT_SECRET",
+			"COOKIE_SECRET",
+			"TURNSTILE_SECRET",
+		],
 	},
 	"vars": {
 		"BETTER_AUTH_URL": "https://santa.ahadchowdhury.com",
@@ -52,6 +60,6 @@
 		// The Turnstile widget on the login form (public; the secret is TURNSTILE_SECRET). One widget
 		// serves production and localhost: each deployment only accepts tokens solved on its own
 		// hostname, taken from BETTER_AUTH_URL.
-		"TURNSTILE_SITE_KEY": "0x4AAAAAAGnz9ihRT8LgrSb7"
-	}
+		"TURNSTILE_SITE_KEY": "0x4AAAAAAGnz9ihRT8LgrSb7",
+	},
 }

@@ -15,19 +15,20 @@ export type PartyAccessError = 'party_not_found' | 'forbidden'
  * that a party exists. Pending members get 'forbidden': they already know it does.
  */
 export async function requirePartyRole(
-  db: Db,
-  partyId: PartyId,
-  userId: UserId,
-  minRole: MemberRole,
+	db: Db,
+	partyId: PartyId,
+	userId: UserId,
+	minRole: MemberRole
 ): Promise<Result<PartyAccess, PartyAccessError>> {
-  const row = await db
-    .select({ partyStatus: parties.status, role: partyMembers.role, status: partyMembers.status })
-    .from(partyMembers)
-    .innerJoin(parties, eq(parties.id, partyMembers.partyId))
-    .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, userId)))
-    .get()
+	const row = await db
+		.select({ partyStatus: parties.status, role: partyMembers.role, status: partyMembers.status })
+		.from(partyMembers)
+		.innerJoin(parties, eq(parties.id, partyMembers.partyId))
+		.where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, userId)))
+		.get()
 
-  if (!row || row.status === 'removed') return { ok: false, error: 'party_not_found' }
-  if (row.status !== 'approved' || (minRole === 'owner' && row.role !== 'owner')) return { ok: false, error: 'forbidden' }
-  return { ok: true, value: { partyId, partyStatus: row.partyStatus, role: row.role } }
+	if (!row || row.status === 'removed') return { ok: false, error: 'party_not_found' }
+	if (row.status !== 'approved' || (minRole === 'owner' && row.role !== 'owner'))
+		return { ok: false, error: 'forbidden' }
+	return { ok: true, value: { partyId, partyStatus: row.partyStatus, role: row.role } }
 }
