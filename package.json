@@ -21,6 +21,7 @@
     "@cloudflare/vitest-pool-workers": "^0.23.0",
     "auth": "^1.7.30",
     "drizzle-kit": "^0.31.11",
+    "trix": "2.1.21",
     "typescript": "^7.0.2",
     "vitest": "^4",
     "wrangler": "^4.171.1"
