@@ -92,7 +92,7 @@ Every new account (code **or** Google) passes through Better Auth's `databaseHoo
 
 The check runs inside the hook (not just in our routes) so it also covers Google sign-ins, which never pass through our routes. `startLogin` runs the same check earlier only to decide whether to send a code.
 
-The **join cookie** is set by the share-link and invite pages (`setJoinContext`) when someone opens `/p/<token>` or `/i/<token>`. Those pages belong to the membership and invites features (planned).
+The **join cookie** is set by the share-link and invite pages (`setJoinContext`) when someone opens `/p/<token>`, `/i/<token>` (party invite) or `/o/<token>` (organiser invite). Those pages belong to the membership, invites and platform features.
 
 ## Cookies
 
@@ -100,7 +100,7 @@ The **join cookie** is set by the share-link and invite pages (`setJoinContext`)
 |---|---|---|---|
 | Better Auth session (`…session_token`) | Better Auth | Session token | 30 days, refreshed daily |
 | `code_for` | `POST /login` | Email the code was requested for | 5 minutes |
-| `join` | `/p/<token>`, `/i/<token>` (planned) | `JoinContext` JSON | 24 hours |
+| `join` | `/p/<token>`, `/i/<token>`, `/o/<token>` | `JoinContext` JSON | 24 hours |
 | OAuth state | Better Auth | Google flow state | Short |
 
 Our cookies are **signed** with `COOKIE_SECRET` (separate from `BETTER_AUTH_SECRET`), `HttpOnly`, `SameSite=Lax`. On https they use the `__Host-` prefix (Secure, `Path=/`, no `Domain`), so only `santa.ahadchowdhury.com` itself can set or read them; on `http://localhost` they use plain names.
@@ -131,7 +131,7 @@ Don't remove entries: each one would let a client skip the browser binding, the 
 - `user.role` is a Better Auth `additionalFields` entry with **`input: false`**, so no request can set it. (Verified: a sign-up sending `role: "admin"` gets `user`.)
 - Exactly one `admin`, enforced by a partial unique index. Changing `PLATFORM_OWNER_EMAIL` later doesn't create a second admin; that sign-up fails loudly.
 - Removing an address from `PLATFORM_OWNER_EMAIL` doesn't demote the account; change the role in D1 if ever needed.
-- Promoting organisers happens through organiser invites (planned).
+- Organisers are made through organiser invites, and the platform owner can make them `user` again (`features/platform/`, [product-rules.md](product-rules.md#organiser-invite-otoken)). Both change `user.role` directly in D1; the session reads the user afresh on each request, so the change applies on the next page load.
 
 ## Rate limiting and bots
 

@@ -38,12 +38,11 @@ Leaving, removal by a host (confirmed on a page after the draw) and account dele
 
 Hosts mark pairs who mustn't draw each other (both ways) on `/parties/:id/exclusions`, while open; guests never see them. The draw reshuffles around them, or refuses if impossible; a takeover that would break one is repaired by moving one more person, or the draw is cancelled. Migrations 0005 (table) and 0006 (triggers). See [product-rules.md](product-rules.md#who-cant-draw-whom), decisions #49–52.
 
+### 7. Platform ✅
+
+`features/platform/`, for the platform owner only (anyone else gets a 404): `/platform` lists every party with its status, hosts (names and addresses) and member counts, **no pairings**; `/platform/organisers` invites organisers by email (resend, cancel) and removes the role (their parties carry on). `GET /o/:token` sets the join cookie so the invited address can sign up; `POST /o/:token` makes them an organiser in one guarded batch. Audit events `organiser_invite.*` and `organiser.removed`. See [product-rules.md](product-rules.md#organiser-invite-otoken), decisions #54–55.
+
 ## Next
-
-### 7. Platform (`features/platform/`)
-
-- `invite-organiser` / accept: platform owner only; accepting sets `user.role = 'organiser'`.
-- `platform-overview`: parties, owners, member counts; **no pairings**.
 
 ### 8. Hardening (before the first real party)
 

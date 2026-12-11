@@ -4,7 +4,7 @@ Security and audit events go to **Workers Logs** as one JSON object per line (`o
 
 ## What a line may hold
 
-**Ids only**: `userId` (the logged-in user, or `null`), `partyId`, `memberId`, `inviteId`, counts and flags, and on refusals the caller's `ip` (`cf-connecting-ip`), to trace abuse.
+**Ids only**: `userId` (the logged-in user, or `null`), `partyId`, `memberId`, `inviteId`, `organiserId`, counts and flags, and on refusals the caller's `ip` (`cf-connecting-ip`), to trace abuse.
 
 **Never**: an email address, a name, a code, a token, a link or a cookie. Where attempts on one address need following, log `addressHash`: SHA-256 of the normalised address, the same value `login_email_requests` stores. `audit-log.test.ts` checks this for a full sign-up, login and host flow.
 
@@ -49,3 +49,7 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 | `draw.loop_repaired` | `partyId` (never who moved) | leaving, removal, account deletion after the draw |
 | `draw.cancelled` | `partyId`, `reason` (`too_few_left`, `no_repair`) | leaving, removal, account deletion after the draw |
 | `exclusion.added`, `exclusion.removed` | `partyId` (only when something changed) | `/parties/:id/exclusions` |
+| `organiser_invite.sent` | `inviteId` (only when an email went out) | `POST /platform/organisers/invite` |
+| `organiser_invite.resent`, `organiser_invite.revoked` | `inviteId` | `/platform/organisers/invites/:inviteId/…` |
+| `organiser_invite.accepted` | `userId` | `POST /o/:token` |
+| `organiser.removed` | `organiserId` | `POST /platform/organisers/:userId/remove` |

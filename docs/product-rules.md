@@ -59,9 +59,16 @@ open ──lock──► locked ──draw──► drawn
 - Anyone with the link can sign up and request to join while the party is **open**. They become **pending** until an owner approves them.
 - Once the party is locked, the link stops working, both for joining and for creating new accounts.
 
-### Organiser invite
+### Organiser invite (`/o/<token>`)
 
-- Only the platform owner can send these. Accepting grants the `organiser` platform role.
+- Only the platform owner can send these, from **Platform → Organisers** (`/platform/organisers`). Accepting grants the `organiser` platform role.
+- Like an email invite: the link works only for **the address it was sent to**, for **14 days**, one live invite per address, and "Resend" sends a new link (the old one stops working). It can be cancelled.
+- It lets that address create an account; the landing page asks them to log in or sign up first, then accept.
+- Nobody who can already create parties (an organiser, or the platform owner) is sent one. Accepting never changes the platform owner's role.
+
+### Removing an organiser
+
+- The platform owner can take the role away (confirmed first). The person goes back to `user`: they **can't create new parties**, but stay a host of the parties they already run, which carry on unchanged. It takes effect on their next page load.
 
 ### Who may create an account at all
 
@@ -140,6 +147,6 @@ These are hard rules; see [AGENTS.md](../AGENTS.md#hard-rules-ask-before-breakin
 
 - A participant sees **only their own recipient**, on their reveal page, after logging in. `get-my-recipient.ts` is the only code that shows an assignment, and it reads the one row where `giver_id` is the current user. Only `application/drop-out.ts` reads others, to repair the loop after someone leaves, and never shows or logs them.
 - **No screen shows the full list of pairings**, not to owners, co-hosts or the platform owner. Owners see who's joined, who's approved, and whether the draw is done.
-- The platform owner's overview shows parties, owners and member counts, never pairings.
+- The platform owner's overview (`/platform`) shows every party with its status, its hosts' names and email addresses, and member counts. Guests are only counted, never named; there are no pairings and no exclusions. It links only to parties the platform owner is in: a party page still opens for its members only.
 - Reading pairings means querying D1 directly. That's deliberate, and as the operator you're trusted not to.
 - Never put other members' email addresses on a guest-facing page; show names.

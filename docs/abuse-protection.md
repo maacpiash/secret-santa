@@ -26,14 +26,15 @@ What limits floods, bots and guessing on each route. Details of the login limits
 
 | Route | Protection |
 | --- | --- |
-| `GET /p/:token` (share link), `GET /i/:token` (invite) | No rate limit. Tokens are 43 random characters, stored hashed, so they can't be guessed. Joining still goes through login, and a share-link join needs a host's approval. |
-| `POST /p/:token`, `POST /i/:token` | Need a session. |
+| `GET /p/:token` (share link), `GET /i/:token` (invite), `GET /o/:token` (organiser invite) | No rate limit. Tokens are 43 random characters, stored hashed, so they can't be guessed. Joining still goes through login, and a share-link join needs a host's approval. |
+| `POST /p/:token`, `POST /i/:token`, `POST /o/:token` | Need a session. |
 
 ## Logged in
 
 | Route | Protection |
 | --- | --- |
 | `POST /parties/:id/invites`, `POST /parties/:id/invites/:inviteId/resend` | **5 sends a minute per host** (per account, `INVITE_LIMITER`). |
+| `POST /platform/organisers/invite`, `POST /platform/organisers/invites/:inviteId/resend` | The platform owner only (anyone else gets a 404), and the **same per-account budget** as party invites. |
 | Parties, members, leave, share-link changes, account, logout | **Session only.** Getting one means passing the login limits above. Every action checks the user's role in that party. |
 
 The invite limit counts **form submissions, not addresses**: one send holds up to 50 addresses (`MAX_INVITES_PER_SEND`), so a host can invite 16 friends in one send, and up to 250 people a minute. A resend covers one invite, so resending to many people at once hits the limit after 5.

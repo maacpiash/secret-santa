@@ -11,6 +11,7 @@ src/
     types.ts                     shared kernel: branded IDs, roles, statuses, JoinContext, Actor, Result
     text.ts                      oneLine(), personName(): free text other people see, cleaned the same everywhere
     gift-loop.ts                 exclusions (notExcluded) and findRepair(): the loop rules the draw and drop-outs share
+    invite-expiry.ts             how long invite links work (party and organiser invites), and how expiry dates read
   application/
     require-party-role.ts        party-scoped authorisation, shared by every party feature
     drop-out.ts                  after the draw: the Santa takes over, the loop is repaired, or the draw is cancelled (leave, remove, delete account)
@@ -45,7 +46,7 @@ src/
     membership/                  share-link landing + join, approve/remove, co-host, in/out of the draw
     invites/                     invite by email, resend/cancel, invite landing + accept (also how people rejoin)
     draw/                        lock/unlock, run the draw (shuffle.ts), the reveal page (get-my-recipient: the only place that shows a pairing), exclusions
-    platform/                    (planned; see docs/roadmap.md)
+    platform/                    the platform owner: invite, resend, cancel and remove organisers; accept at /o/:token; the overview of every party (no pairings)
 public/                          static assets, served by Cloudflare without running the Worker (styles.css)
 tests/                           Vitest setup (migrations) and seed fixtures
 scripts/auth-cli.ts              config used only by Better Auth's CLI
