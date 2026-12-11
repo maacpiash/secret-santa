@@ -28,6 +28,7 @@ export type AuditEvent =
   | 'invite.resent'
   | 'invite.revoked'
   | 'invite.accepted'
+  | 'invite.refused'
   | 'party.joined_by_link'
   | 'member.approved'
   | 'member.removed'
@@ -48,6 +49,7 @@ export type AuditEvent =
   | 'organiser_invite.resent'
   | 'organiser_invite.revoked'
   | 'organiser_invite.accepted'
+  | 'organiser_invite.refused'
   | 'organiser.removed'
 
 export type AuditFields = Record<string, string | number | boolean | null | undefined>

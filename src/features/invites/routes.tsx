@@ -4,7 +4,7 @@ import type { InviteId, MemberRole, PartyId } from '../../domain/types'
 import type { AppEnv } from '../../presentation/app-env'
 import { clearJoinContext, setJoinContext } from '../../presentation/cookies'
 import { formString } from '../../presentation/http'
-import { audit } from '../../presentation/audit'
+import { audit, auditRefusal } from '../../presentation/audit'
 import { currentActor, requireUser } from '../../presentation/middleware'
 import { limitInviteSends } from '../../presentation/rate-limit'
 import { MessagePage } from '../../presentation/views/message-page'
@@ -143,7 +143,10 @@ inviteRoutes.get('/i/:token', async (c) => {
 
 inviteRoutes.post('/i/:token', requireUser, async (c) => {
   const result = await acceptInvite({ db: c.var.db }, currentActor(c), c.req.param('token'))
-  if (!result.ok) return inviteError(c, result.error)
+  if (!result.ok) {
+    auditRefusal(c, 'invite.refused', { reason: result.error })
+    return inviteError(c, result.error)
+  }
   audit(c, 'invite.accepted', { partyId: result.value.partyId })
   clearJoinContext(c)
   return c.redirect(`/parties/${result.value.partyId}`, 303)

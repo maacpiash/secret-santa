@@ -171,3 +171,56 @@ describe('logged in with another address than the invite', () => {
     expect(await textOf(accept)).toContain('ask the host to invite the address you')
   })
 })
+
+describe('the log', () => {
+  const db = testDb()
+  let lines: unknown[] = []
+  const event = (name: string) =>
+    lines.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null && (x as { event?: unknown }).event === name)
+  const spyOnLog = () => vi.spyOn(console, 'log').mockImplementation((first) => void lines.push(first))
+
+  it('tells each wrong-address case apart, with ids and a reason, never an address', async () => {
+    lines = []
+    fakeSiteverify()
+    spyOnLog()
+    const invited = fresh('invited')
+    const other = fresh('other')
+    const { cookie, path } = await openPartyInvite(db, invited)
+
+    // Typed another address with no account.
+    await login(other, cookie, path)
+    expect(event('login.refused')).toEqual([expect.objectContaining({ reason: 'not_invited_address', addressHash: await addressHash(other) })])
+
+    // Google with another address: the sign-up hook says why it refused.
+    const returnFromGoogle = await fakeGoogle({ sub: `sub-${crypto.randomUUID()}`, email: fresh('gmail') })
+    await returnFromGoogle(await request('/auth/google', { cookie, form: { next: path } }), cookie)
+    expect(event('signup.refused')).toEqual([expect.objectContaining({ reason: 'not_invited_address' })])
+
+    // Logged in with another address, then pressed Accept.
+    const someone = await createUser(db)
+    await request(path, { cookie: await sessionCookie(emailOf(someone)), form: {} })
+    expect(event('invite.refused')).toEqual([expect.objectContaining({ userId: someone.id, reason: 'wrong_email' })])
+
+    const logged = JSON.stringify(lines)
+    for (const address of [invited, other]) expect(logged).not.toContain(address)
+  })
+
+  it('still logs Google without an invite as not_invited', async () => {
+    lines = []
+    spyOnLog()
+    const returnFromGoogle = await fakeGoogle({ sub: `sub-${crypto.randomUUID()}`, email: fresh('stranger') })
+    await returnFromGoogle(await request('/auth/google', { form: { next: '/' } }), '')
+    expect(event('signup.refused')).toEqual([expect.objectContaining({ reason: 'not_invited' })])
+  })
+
+  it('logs a refused organiser invite too', async () => {
+    lines = []
+    const { sent, mailer } = captureMailer()
+    await inviteOrganiser({ db, mailer, baseUrl: BASE }, (await platformOwner(db)).actor, { email: fresh('organiser') })
+    const token = /\/o\/([A-Za-z0-9_-]+)/.exec(sent[0].text)![1]
+    const cookie = await sessionCookie(emailOf(await createUser(db)))
+    spyOnLog()
+    await request(`/o/${token}`, { cookie, form: {} })
+    expect(event('organiser_invite.refused')).toEqual([expect.objectContaining({ reason: 'wrong_email' })])
+  })
+})

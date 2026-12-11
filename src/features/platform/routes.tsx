@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import type { InviteId, UserId } from '../../domain/types'
 import { normalizeEmail } from '../../infrastructure/auth/create-auth'
 import type { AppEnv } from '../../presentation/app-env'
-import { audit } from '../../presentation/audit'
+import { audit, auditRefusal } from '../../presentation/audit'
 import { clearJoinContext, setJoinContext } from '../../presentation/cookies'
 import { formString, looksLikeEmail } from '../../presentation/http'
 import { currentActor, requirePlatformRole, requireUser } from '../../presentation/middleware'
@@ -151,7 +151,10 @@ platformRoutes.get('/o/:token', async (c) => {
 
 platformRoutes.post('/o/:token', requireUser, async (c) => {
   const result = await acceptOrganiserInvite({ db: c.var.db }, currentActor(c), c.req.param('token'))
-  if (!result.ok) return inviteError(c, result.error)
+  if (!result.ok) {
+    auditRefusal(c, 'organiser_invite.refused', { reason: result.error })
+    return inviteError(c, result.error)
+  }
   audit(c, 'organiser_invite.accepted')
   clearJoinContext(c)
   return c.redirect('/', 303)

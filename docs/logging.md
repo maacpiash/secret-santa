@@ -28,7 +28,7 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 | `login.succeeded` | `userId`, `via` (Better Auth endpoint: `/sign-in/email-otp`, `/magic-link/verify`, `/callback/:id`) | Better Auth session hook |
 | `logout` | `userId` | `POST /logout` |
 | `signup.succeeded` | `userId`, `via` | Better Auth user hook |
-| `signup.refused` | `reason` (`not_invited`, `unverified_email`), `via`, `addressHash` | Better Auth user hook |
+| `signup.refused` | `reason` (`not_invited`; `not_invited_address`: this browser opened a live invite for another address, e.g. Google with a different account; `unverified_email`), `via`, `addressHash` | Better Auth user hook |
 | `rate_limit.hit` | `limiter`, `path`, `ip` (never the key: for `LOGIN_EMAIL_LIMITER` it's an address) | every rate limiter |
 | `account.google_added` | `userId`, `provider`, `via` (Google sign-up or linking) | Better Auth account hook |
 | `account.google_unlinked` | `userId` | `POST /account/google/unlink` |
@@ -38,6 +38,7 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 | `invites.sent` | `partyId`, `role`, `sent` (count) | `POST /parties/:id/invites` |
 | `invite.resent`, `invite.revoked` | `partyId`, `inviteId` | invite routes |
 | `invite.accepted` | `partyId` | `POST /i/:token` |
+| `invite.refused` | `reason` (`wrong_email`, `expired`, `invalid_invite`, `party_not_open`), `ip` | `POST /i/:token` |
 | `party.joined_by_link` | `partyId` | `POST /p/:token` |
 | `member.approved`, `member.removed` | `partyId`, `memberId` | member routes |
 | `member.co_host_changed` | `partyId`, `memberId`, `coHost` | member routes |
@@ -52,4 +53,5 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 | `organiser_invite.sent` | `inviteId` (only when an email went out) | `POST /platform/organisers/invite` |
 | `organiser_invite.resent`, `organiser_invite.revoked` | `inviteId` | `/platform/organisers/invites/:inviteId/…` |
 | `organiser_invite.accepted` | `userId` | `POST /o/:token` |
+| `organiser_invite.refused` | `reason` (`wrong_email`, `expired`, `invalid_invite`), `ip` | `POST /o/:token` |
 | `organiser.removed` | `organiserId` | `POST /platform/organisers/:userId/remove` |

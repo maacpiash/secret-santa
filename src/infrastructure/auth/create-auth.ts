@@ -27,7 +27,10 @@ export interface AuthEnv {
  * (email code and Google) with the headers of the request creating the account,
  * so it can read cookies. The platform owner is always allowed and never reaches this.
  */
-export type SignUpPolicy = (args: { email: string; headers: Headers }) => Promise<boolean>
+/** Why a new account was refused, for the log: no way in, or an invite opened for another address. */
+export type SignUpRefusal = 'not_invited' | 'not_invited_address'
+/** May this address create an account? `true`, or why not. */
+export type SignUpPolicy = (args: { email: string; headers: Headers }) => Promise<true | SignUpRefusal>
 
 export type AuthDeps = {
   ctx: Pick<ExecutionContext, 'waitUntil'>
@@ -125,8 +128,9 @@ export function createAuthWithDb(
             const isPlatformOwner = user.emailVerified === true && email === platformOwnerEmail
             // Browser requests (Google callback) carry `request`; server-side auth.api calls carry `headers`.
             const headers = new Headers(hookCtx?.request?.headers ?? hookCtx?.headers ?? undefined)
-            if (!isPlatformOwner && !(await canSignUp({ email, headers }))) {
-              logEvent('signup.refused', { reason: 'not_invited', via: hookCtx?.path, addressHash: await sha256Hex(email) })
+            const verdict = isPlatformOwner || (await canSignUp({ email, headers }))
+            if (verdict !== true) {
+              logEvent('signup.refused', { reason: verdict, via: hookCtx?.path, addressHash: await sha256Hex(email) })
               return false // Better Auth aborts the sign-up
             }
             // Google's name gets the same cleaning as a typed one (code sign-ups are already clean).
