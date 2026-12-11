@@ -1,7 +1,7 @@
 // Cleans the HTML of a party message (domain/party-messages.ts) that a host sent from the Trix
 // editor, or that's coming back out of the database. Nothing a browser sends is trusted: the
-// result is rebuilt from scratch, holding only paragraphs, line breaks, bold, italics, https
-// links and lists, text, and placeholders. Other people read it (in emails and on the reveal
+// result is rebuilt from scratch, holding only paragraphs, one level of heading (<h2>), line
+// breaks, bold, italics, https links and lists, text, and placeholders. Other people read it (in emails and on the reveal
 // page), so this is what stops a host putting a script, a tracking image, a form or a style in
 // front of them.
 //
@@ -10,8 +10,11 @@
 // balanced, whatever the input, because we close every element ourselves when we write it out.
 import { escapeHtml } from './escape-html'
 
-/** Stored and sent as <p>; Trix writes its paragraphs as <div>s (toEditorHtml turns them back). */
-export type MessageTag = 'p' | 'br' | 'strong' | 'em' | 'a' | 'ul' | 'ol' | 'li'
+/**
+ * Paragraphs are stored and sent as <p>; Trix writes them as <div>s (toEditorHtml turns them
+ * back). One heading level, <h2>: the page around a message has its own <h1>.
+ */
+export type MessageTag = 'p' | 'h2' | 'br' | 'strong' | 'em' | 'a' | 'ul' | 'ol' | 'li'
 
 export type MessageNode =
   | { type: 'text'; text: string }
@@ -25,6 +28,13 @@ export const PLACEHOLDER_CONTENT_TYPE = 'application/vnd.santa.placeholder'
 const KEPT: Record<string, MessageTag> = {
   p: 'p',
   div: 'p',
+  // Any heading, pasted from elsewhere, is our one heading.
+  h1: 'h2',
+  h2: 'h2',
+  h3: 'h2',
+  h4: 'h2',
+  h5: 'h2',
+  h6: 'h2',
   br: 'br',
   strong: 'strong',
   b: 'strong',
@@ -35,7 +45,9 @@ const KEPT: Record<string, MessageTag> = {
   ol: 'ol',
   li: 'li',
 }
-const BLOCKS = new Set<MessageTag>(['p', 'ul', 'ol', 'li'])
+const BLOCKS = new Set<MessageTag>(['p', 'h2', 'ul', 'ol', 'li'])
+/** Blocks that hold only text (and inline tags): another block starting closes them, as in a browser. */
+const TEXT_BLOCKS = new Set<MessageTag>(['p', 'h2'])
 
 /** Dropped with everything in them. Any other tag we don't keep goes, and its content stays. */
 const DROPPED = new Set([
@@ -166,8 +178,8 @@ type Open = { node: ElementNode; id: number | null }
 
 /**
  * Parses and cleans message HTML. Never fails: whatever it's given, it returns a tree holding
- * only what's allowed. Text outside any paragraph goes into a <p> of its own, and paragraphs
- * never nest (a block closes the paragraph it's in, as in a browser).
+ * only what's allowed. Text outside any paragraph goes into a <p> of its own, and paragraphs and
+ * headings never hold another block (one starting closes them, as in a browser).
  */
 export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
   const root: MessageNode[] = []
@@ -239,8 +251,8 @@ export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
     }
     if (BLOCKS.has(tag)) {
       if (inInline()) continue // a block inside bold or a link: its content stays inline
-      const paragraph = stack.findLastIndex((o) => o.node.tag === 'p')
-      if (tag !== 'li' && paragraph !== -1) stack.length = paragraph // closes it
+      const textBlock = stack.findLastIndex((o) => TEXT_BLOCKS.has(o.node.tag))
+      if (tag !== 'li' && textBlock !== -1) stack.length = textBlock // closes it
     } else {
       ensureBlock()
     }
@@ -254,7 +266,7 @@ export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
 }
 
 /**
- * Drops empty bold, italics, links and paragraphs: they'd be invisible, and only clutter the
+ * Drops empty bold, italics, links, paragraphs and headings: they'd be invisible, and only clutter the
  * stored HTML. The text either side then joins up, and is split into placeholders again:
  * `{{guest_<b></b>name}}` is a placeholder once stored, so it must be one now, when it's checked.
  */
@@ -262,7 +274,8 @@ function prune(nodes: MessageNode[]): MessageNode[] {
   const kept: MessageNode[] = []
   let text = ''
   const flush = () => {
-    if (text) kept.push(...textNodes(text))
+    // Each piece had its spaces collapsed; where two meet (across a tag that went), they could double.
+    if (text) kept.push(...textNodes(text.replace(/ {2,}/g, ' ')))
     text = ''
   }
   for (const node of nodes) {
@@ -276,7 +289,7 @@ function prune(nodes: MessageNode[]): MessageNode[] {
       continue
     }
     const children = prune(node.children)
-    if (children.length === 0 && (node.tag === 'strong' || node.tag === 'em' || node.tag === 'a' || node.tag === 'p')) continue
+    if (children.length === 0 && ['strong', 'em', 'a', 'p', 'h2'].includes(node.tag)) continue
     flush()
     kept.push({ ...node, children })
   }

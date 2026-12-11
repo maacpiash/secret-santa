@@ -33,10 +33,12 @@
   const Trix = /** @type {any} */ (window).Trix
   if (!holder || !toolbarTemplate || !Trix) return
 
-  // Only what the server keeps: without these, pasting a heading, a quote, code or strikethrough
-  // can't make one. Before any editor starts, as Trix reads its config as it goes.
+  // Only what the server keeps: without these, pasting a quote, code or strikethrough can't make
+  // one, and a pasted heading is ours only if it's an <h2>. Before any editor starts, as Trix reads its config as it goes.
   for (const name of ['heading1', 'quote', 'code']) delete Trix.config.blockAttributes[name]
   delete Trix.config.textAttributes.strike
+  // Our one heading, <h2> (the page has its own <h1>): a line of its own, like Trix's heading1.
+  Trix.config.blockAttributes.heading2 = { tagName: 'h2', terminal: true, breakOnReturn: true, group: false }
 
   /** @type {Placeholder[]} */
   const placeholders = JSON.parse(holder.dataset.placeholders ?? '[]')

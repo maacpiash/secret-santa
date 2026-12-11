@@ -109,9 +109,8 @@ describe('parseMessageHtml removes everything else', () => {
     expect(await clean('<div><span style="x">a</span><font color="red">b</font><u>c</u><del>d</del><code>e</code></div>')).toBe('<p>abcde</p>')
   })
 
-  it('unwraps headings, quotes and code blocks: their text joins the paragraph around it', async () => {
-    expect(await clean('<h1>Title</h1><blockquote>quoted</blockquote><pre>code</pre>')).toBe('<p>Titlequotedcode</p>')
-    expect(await clean('<p>a</p><h2>b</h2><p>c</p>')).toBe('<p>a</p><p>b</p><p>c</p>')
+  it('unwraps quotes and code blocks: their text joins the paragraph around it', async () => {
+    expect(await clean('<p>a</p><blockquote>quoted</blockquote><pre>code</pre>')).toBe('<p>a</p><p>quotedcode</p>')
   })
 
   it('drops comments, and other figures with their content', async () => {
@@ -129,8 +128,38 @@ describe('parseMessageHtml removes everything else', () => {
     expect(decodeEntities('&#0; &#xD800; &#x110000; &nbsp;')).toBe('� � �  ')
   })
 
+  it('collapses spaces that meet across a tag it took out', async () => {
+    expect(await clean('<p>a <span> b</span> <u> c</u></p>')).toBe('<p>a b c</p>')
+  })
+
   it('drops bidi controls and control characters, and collapses whitespace', async () => {
     expect(await clean('<div>a\u202eb\u2066c\u0000d\u0007e\n\n   f  g\u00a0\u00a0h</div>')).toBe('<p>abcde f g\u00a0\u00a0h</p>')
+  })
+})
+
+describe('parseMessageHtml keeps one heading level', () => {
+  it('keeps <h2>, and makes any other heading one', async () => {
+    expect(await clean('<h2>Gift <strong>ideas</strong> for {{guest_name}}</h2><div>text</div>')).toBe(
+      '<h2>Gift <strong>ideas</strong> for {{guest_name}}</h2><p>text</p>',
+    )
+    expect(await clean('<h1>a</h1><h3>b</h3><h6 class="x">c</h6>')).toBe('<h2>a</h2><h2>b</h2><h2>c</h2>')
+  })
+
+  it('never puts a block inside a heading, or a heading inside a paragraph', async () => {
+    expect(await clean('<h2>a<ul><li>b</li></ul>c</h2>')).toBe('<h2>a</h2><ul><li>b</li></ul><p>c</p>')
+    expect(await clean('<p>a<h2>b</h2>c</p>')).toBe('<p>a</p><h2>b</h2><p>c</p>')
+    expect(await clean('<h2>a<h2>b</h2></h2>')).toBe('<h2>a</h2><h2>b</h2>')
+    expect(await clean('<strong><h2>inline</h2></strong>')).toBe('<p><strong>inline</strong></p>')
+  })
+
+  it('drops an empty heading', async () => {
+    expect(await clean('<h2></h2><h2><br></h2>x')).toBe('<h2><br></h2><p>x</p>')
+  })
+
+  it('goes to the editor as an <h2>, and comes back the same', async () => {
+    const tree = await parseMessageHtml('<h2>Title</h2><p>Body</p>')
+    expect(toEditorHtml(tree, () => null)).toBe('<h2>Title</h2><div>Body</div>')
+    expect(await parseMessageHtml(toEditorHtml(tree, () => null))).toEqual(tree)
   })
 })
 
@@ -170,7 +199,7 @@ describe('parseMessageHtml always gives a balanced tree', () => {
   it('cleans what it has already cleaned to the same thing', async () => {
     // Random soup of fragments: whatever comes out, cleaning it again changes nothing.
     const parts = ['<div>', '</div>', '<strong>', '</strong>', '<em>', '</a>', '<a href="https://x.example/">', '<ul>', '<li>', '</li>',
-      '</ul>', '<blockquote>', '</blockquote>', '<h1>', '</p>', '<br>', '{', '}', '{{', '}}', 'a', '_', ' ', '&amp;', '<', '>', '"', trixChip('guest_name'),
+      '</ul>', '<blockquote>', '</blockquote>', '<h1>', '<h2>', '</h2>', '</p>', '<br>', '{', '}', '{{', '}}', 'a', '_', ' ', '&amp;', '<', '>', '"', trixChip('guest_name'),
       '<script>', '</script>', '<span>', '<li>', '<p>', ' ', '{{party_name}}'] // prettier-ignore
     let seed = 7
     const random = (n: number) => ((seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31), seed % n)

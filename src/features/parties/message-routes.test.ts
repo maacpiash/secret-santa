@@ -106,7 +106,7 @@ describe('the editor page', () => {
     const toolbar = (html: string) => html.slice(html.indexOf('<template id="message-toolbar-template">'), html.indexOf('</template>'))
     const invite = toolbar(await (await request(`/parties/${partyId}/messages/invite`, { cookie })).text())
     const attributes = Array.from(invite.matchAll(/data-trix-attribute="(\w+)"/g), (m) => m[1])
-    expect(attributes).toEqual(['bold', 'italic', 'href', 'bullet', 'number'])
+    expect(attributes).toEqual(['bold', 'italic', 'href', 'heading2', 'bullet', 'number'])
     expect(invite).toContain('Insert field ▾')
     const fields = (html: string) => Array.from(html.matchAll(/data-field="(\w+)"/g), (m) => m[1])
     expect(fields(invite)).toEqual(['party_name', 'host_names', 'budget', 'swap_date', 'inviter_name'])

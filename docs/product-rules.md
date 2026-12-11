@@ -143,7 +143,7 @@ Hosts can write three messages in their own words, at **Party messages** (`/part
 
 - **Until a host saves one, the default is used** (the wording the app always had; the reveal page has no note). "Go back to the default" (confirmed first) deletes theirs. Any host can edit any of them; the last save wins.
 - **The app keeps the frame:** where the button goes, "Or paste this link into your browser", who an invite is for and until when, and "You're invited as a co-host" on co-host invites. Hosts can't remove or change these. Other emails (cancelled draw, new recipient, login) keep the app's wording.
-- **Formatting:** paragraphs, bold, italics, links (`https` only, never with a placeholder in them) and bulleted and numbered lists. Nothing else survives saving: no headings, quotes, images, colours, fonts or attachments. Links open in a new tab. Up to **5,000 characters** of text (and 20,000 of HTML, so formatting can't make it huge). Subjects up to 120 characters, button labels up to 60, each on one line.
+- **Formatting:** paragraphs, one level of heading, bold, italics, links (`https` only, never with a placeholder in them) and bulleted and numbered lists. Any pasted heading becomes that one level. Nothing else survives saving: no quotes, images, colours, fonts or attachments. Links open in a new tab. Up to **5,000 characters** of text (and 20,000 of HTML, so formatting can't make it huge). Subjects up to 120 characters, button labels up to 60, each on one line.
 - **Placeholders**, filled in when the message is sent or shown; anything else written `{{like_this}}` is refused. In the editor they're chips, from the toolbar's **Insert field** menu or by typing `{{` and picking one:
 
 | Placeholder | Becomes | In |

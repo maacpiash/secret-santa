@@ -206,7 +206,7 @@ export function MessageEditorPage(props: {
 
 /**
  * Trix's toolbar, our own: words instead of trix.css's icons (data: images, which the CSP blocks).
- * Bold, italics, links and lists: what the server keeps (sanitise.ts). Then the Insert field menu,
+ * Bold, italics, links, a heading and lists: what the server keeps (sanitise.ts). Then the Insert field menu,
  * which the editor script runs. Inert in a <template> until that script puts it on the page; Trix
  * finds it by id.
  */
@@ -227,6 +227,9 @@ function EditorToolbar({ placeholders }: { placeholders: { name: string; label: 
             </button>
           </span>
           <span class="trix-button-group">
+            <button type="button" class="trix-button" data-trix-attribute="heading2" title="Heading">
+              Heading
+            </button>
             <button type="button" class="trix-button" data-trix-attribute="bullet" title="Bulleted list">
               • List
             </button>

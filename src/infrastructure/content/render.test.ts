@@ -33,9 +33,10 @@ describe('renderMessageHtml', () => {
   })
 
   it('styles emails inline, top-level blocks only', async () => {
-    const tree = await parseMessageHtml('<p>a <a href="https://x.example/">l</a></p><ul><li>b<ul><li>c</li></ul></li></ul>')
+    const tree = await parseMessageHtml('<h2>T</h2><p>a <a href="https://x.example/">l</a></p><ul><li>b<ul><li>c</li></ul></li></ul>')
     expect(renderMessageHtml(tree, {}, 'email')).toBe(
-      `<p style="margin:0 0 16px;">a <a href="https://x.example/" style="color:#b3261e" ${LINK}>l</a></p>` +
+      '<h2 style="margin:0 0 12px;font-size:18px;line-height:1.3">T</h2>' +
+        `<p style="margin:0 0 16px;">a <a href="https://x.example/" style="color:#b3261e" ${LINK}>l</a></p>` +
         '<ul style="margin:0 0 16px;padding-left:24px"><li>b<ul style="margin:0;padding-left:24px"><li>c</li></ul></li></ul>',
     )
     expect(renderMessageHtml(tree, {}, 'page')).not.toContain('style=')
@@ -52,13 +53,16 @@ describe('renderMessageHtml', () => {
 describe('renderMessageText', () => {
   it('reads like the email, without markup', async () => {
     const tree = await parseMessageHtml(
-      '<p>Hi {{guest_name}},<br><strong>welcome</strong>&nbsp;to {{party_name}}{{budget}}</p>' +
+      '<h2>Hello<br>there</h2>' +
+        '<p>Hi {{guest_name}},<br><strong>welcome</strong>&nbsp;to {{party_name}}{{budget}}</p>' +
         '<p>See <a href="https://x.example/">the list</a> or <a href="https://y.example/">https://y.example/</a></p>' +
         '<ul><li>one<br>more</li><li>two<ol><li>first</li><li>second</li></ol></li></ul>' +
         '<p><br></p><p>&lt;b&gt;bye&lt;/b&gt;</p>',
     )
     expect(renderMessageText(tree, values)).toBe(
       [
+        '## Hello there',
+        '',
         'Hi Ann,',
         'welcome to Tom & Jerry\'s "party" <script>alert(1)</script>',
         '',
@@ -82,7 +86,7 @@ describe('renderMessageText', () => {
 
 describe('messageTextWithTokens', () => {
   it('keeps placeholders as {{name}}, for the text box without JavaScript', async () => {
-    const tree = await parseMessageHtml('<p>Hi {{guest_name}}</p><ul><li>{{party_name}}</li></ul>')
-    expect(messageTextWithTokens(tree)).toBe('Hi {{guest_name}}\n\n- {{party_name}}')
+    const tree = await parseMessageHtml('<h2>Note</h2><p>Hi {{guest_name}}</p><ul><li>{{party_name}}</li></ul>')
+    expect(messageTextWithTokens(tree)).toBe('Note\n\nHi {{guest_name}}\n\n- {{party_name}}') // no ## to save back as text
   })
 })
