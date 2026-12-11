@@ -42,6 +42,10 @@ Hosts mark pairs who mustn't draw each other (both ways) on `/parties/:id/exclus
 
 `features/platform/`, for the platform owner only (anyone else gets a 404): `/platform` lists every party with its status, hosts (names and addresses) and member counts, **no pairings**; `/platform/organisers` invites organisers by email (resend, cancel) and removes the role (their parties carry on). `GET /o/:token` sets the join cookie so the invited address can sign up; `POST /o/:token` makes them an organiser in one guarded batch. Audit events `organiser_invite.*` and `organiser.removed`. See [product-rules.md](product-rules.md#organiser-invite-otoken), decisions #54–55.
 
+### 7b. Custom party messages ✅
+
+Hosts write the invite email, the draw email and a note on the reveal page in their own words, at `/parties/:id/messages`: a Trix editor (vendored, `bun run vendor:trix`), placeholders as chips (Insert field menu, or type `{{`), cleaned on the server (`infrastructure/content/`), saved with a guarded upsert while the message can still go out. Preview, "Email me a test" (10 an hour) and "Go back to the default". Migration 0007. See [product-rules.md](product-rules.md#custom-party-messages), decisions #57–60.
+
 ## Next
 
 ### 8. Hardening (before the first real party)

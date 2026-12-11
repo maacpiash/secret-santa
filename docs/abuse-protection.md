@@ -7,7 +7,7 @@ What limits floods, bots and guessing on each route. Details of the login limits
 - **Cloudflare's DDoS protection**: always on for the proxied custom domain. This is what absorbs floods; nothing in the app does.
 - **CSRF**: `csrf()` refuses form POSTs from other origins.
 - **Security headers**: strict CSP and Permissions-Policy (`presentation/security-headers.ts`). They protect browsers, not against floods.
-- **`/styles.css`**: a static asset (`public/`), served by Cloudflare without running the Worker.
+- **`/styles.css`**, and the message editor's scripts (`/vendor/trix/…`, `/js/message-editor.js`): static assets (`public/`), served by Cloudflare without running the Worker.
 
 ## Login (no session needed)
 
@@ -35,7 +35,8 @@ What limits floods, bots and guessing on each route. Details of the login limits
 | --- | --- |
 | `POST /parties/:id/invites`, `POST /parties/:id/invites/:inviteId/resend` | **5 sends a minute per host** (per account, `INVITE_LIMITER`). |
 | `POST /platform/organisers/invite`, `POST /platform/organisers/invites/:inviteId/resend` | The platform owner only (anyone else gets a 404), and the **same per-account budget** as party invites. |
-| Parties, members, leave, share-link changes, account, logout | **Session only.** Getting one means passing the login limits above. Every action checks the user's role in that party. |
+| `POST /parties/:id/messages/:slug` with "Email me a test" | Hosts only. **10 test emails an hour per host** (`message_test_sends`, D1, a guarded insert), each only to the host's own address. |
+| Parties, members, leave, share-link changes, party messages (saving, previewing), account, logout | **Session only.** Getting one means passing the login limits above. Every action checks the user's role in that party. |
 
 The invite limit counts **form submissions, not addresses**: one send holds up to 50 addresses (`MAX_INVITES_PER_SEND`), so a host can invite 16 friends in one send, and up to 250 people a minute. A resend covers one invite, so resending to many people at once hits the limit after 5.
 
@@ -46,5 +47,5 @@ Every limiter and the Turnstile check **fail closed**: if the check itself error
 ## Known gaps
 
 - **GET pages have no app-level limit.** A flood of GETs from many IPs is left to Cloudflare's DDoS protection, and the Worker requests are billed. If that becomes a concern, a WAF rate-limiting rule on the zone (the free plan includes one) can cap requests per IP before the Worker runs.
-- **Logged-in POSTs other than invites have no limit.** They need an account and don't send email.
+- **Logged-in POSTs other than invites and test emails have no limit.** They need an account and don't send email. Saving or previewing a party message parses up to 64 KB of HTML; that's cheap.
 - **Code guessing is bounded, not zero**: 5 codes × 3 tries = 15 guesses a day per address, about 0.5% over a year of nonstop attack against one invited address that hasn't signed up.

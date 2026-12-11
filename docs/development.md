@@ -55,7 +55,9 @@ The docs assume these exist:
   "auth:generate": "auth generate --config scripts/auth-cli.ts --adapter drizzle --dialect sqlite --output src/infrastructure/data/auth-schema.ts --yes",
   "db:generate": "drizzle-kit generate",
   "db:migrate:local": "wrangler d1 migrations apply santa --local",
-  "db:migrate:remote": "wrangler d1 migrations apply santa --remote"
+  "db:migrate:remote": "wrangler d1 migrations apply santa --remote",
+  "postinstall": "bun scripts/vendor-trix.ts",
+  "vendor:trix": "bun scripts/vendor-trix.ts"
 }
 ```
 
@@ -70,6 +72,7 @@ The docs assume these exist:
 | Reset local DB | Delete `.wrangler/state`, then `bun run db:migrate:local` |
 | Try the draw without the app | `bun scripts/try-draw.ts Ann Bob Cat Dan --not Ann:Bob [--leave Cat]` (prints a loop from the real draw code; `--leave` shows the drop-out fix) |
 | Schema change | See [data-model.md](data-model.md#migrations-workflow) |
+| Update Trix (the message editor) | Change its exact version in `package.json`, then `bun install`: it copies the new one into `public/vendor/trix/` (not in git). `scripts/vendor-trix.test.ts` fails if the copy doesn't match. |
 | Better Auth option change | `bun run auth:generate`, then `bunx drizzle-kit generate --name=<name>` |
 
 Local resources only: when Wrangler asks whether to connect to remote resources for local dev, answer **No**.
@@ -94,3 +97,5 @@ Local resources only: when Wrangler asks whether to connect to remote resources 
 - **Triggers fire on cascading deletes.** Don't add `DELETE` triggers on child tables that would block deleting a party.
 - **Hono's `csrf()`** rejects cross-origin **form** POSTs. When testing with `curl`, send `-H "Origin: http://localhost:8787"`.
 - **Cookies on localhost** use plain names; on https they're `__Host-…`. Tests that set cookies by hand must use the right name for the URL.
+- **Trix is served from `public/`, not bundled.** The Worker never imports it: the browser loads `public/vendor/trix/trix.umd.min.js` on the message editor page. That folder is a copy `bun install` makes from `node_modules` (`postinstall`), so git ignores it, but `wrangler deploy` still uploads it (assets skip only what `.assetsignore` lists). Without it (no `bun install` yet), the editor page falls back to its plain text box and `scripts/vendor-trix.test.ts` fails. Keep the version pinned exactly (no `^`).
+- **HTMLRewriter doesn't decode entities** in text or attribute values, and builds no tree. `infrastructure/content/sanitise.ts` uses it only to split HTML into tags and text, decodes what browsers write, and builds the tree itself.

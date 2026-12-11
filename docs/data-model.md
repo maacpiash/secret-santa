@@ -17,8 +17,8 @@ D1 (SQLite) through Drizzle ORM. Schema source files:
 | Emails | Stored trimmed + lowercased; `invites` has a `CHECK` enforcing it |
 | Link tokens | Only `sha256Hex(token)` is stored; the raw token lives only in the URL |
 | Enums | `TEXT` + a `CHECK (col in (...))` built from the same `as const` tuple as the TypeScript union (`oneOf()` in `schema.ts`) |
-| Deletes | No hard deletes, except deleting a whole party (cascades). Members are `removed`, invites `revoked`. |
-| Foreign keys | Enforced (D1's default). Our tables reference `user` **without** cascade, so a user who's in a party can't be deleted by accident. |
+| Deletes | No hard deletes, except deleting a whole party (cascades). Members are `removed`, invites `revoked`. A party message goes back to the default by deleting its row. |
+| Foreign keys | Enforced (D1's default). Our tables reference `user` **without** cascade, so a user who's in a party can't be deleted by accident. Exceptions, where losing the link loses nothing: `party_messages.updated_by` (`SET NULL`) and `message_test_sends.user_id` (`CASCADE`). |
 
 ## Tables
 
@@ -50,6 +50,10 @@ Plus `email`, `token_hash` (unique), `invited_by`, `created_at`, `expires_at`, `
 **`login_email_requests`**: `address_hash` (SHA-256 of the normalised address, never the address), `requested_at`. One row per login-email request that passed the bot check, for the daily cap per address (`features/auth/login-email-cap.ts`). Rows older than a day are deleted as new ones come in; the only table that forgets on its own.
 
 **`exclusions`**: primary key `(party_id, user_a, user_b)`, `CHECK user_a < user_b` (one row per pair, both ways), `created_at`. Both ids are composite foreign keys to `party_members`, cascading (account deletion removes the pairs). Hosts-only; see [product-rules.md](product-rules.md#who-cant-draw-whom).
+
+**`party_messages`**: a party's own wording for a message; no row means the default ([product-rules.md](product-rules.md#custom-party-messages)). Primary key `(party_id, kind)`, `kind` one of `invite_email`/`draw_email`/`reveal_page` (`PARTY_MESSAGE_KINDS`). `subject` and `button_label` (plain text with `{{placeholders}}`) are set for the two emails and `NULL` for `reveal_page` (`CHECK`). `body_html` is only ever stored **cleaned** (`infrastructure/content/sanitise.ts`): `p`, `br`, `strong`, `em`, `ul`, `ol`, `li` and `a href` (https only), placeholders written `{{name}}`, and cleaned again whenever it's read. `updated_at`, `updated_by` (`SET NULL` when they delete their account). Cascades with the party.
+
+**`message_test_sends`**: `user_id` (cascades), `sent_at`. One row per test email a host sends themselves from the message editor, for the hourly cap (`features/parties/send-test-message.ts`). Rows older than an hour are deleted as new ones come in, like `login_email_requests`.
 
 **`assignments`**: primary key `(party_id, giver_id)`; unique `(party_id, recipient_id)`; `CHECK giver_id <> recipient_id`; both ids are composite foreign keys to `party_members`. **Never listed in any UI.**
 
@@ -87,6 +91,15 @@ UPDATE parties SET status = 'open', locked_at = NULL WHERE id = ? AND status = '
 
 -- Draw: insert all assignments, then mark drawn, in ONE db.batch()
 UPDATE parties SET status = 'drawn', drawn_at = ?, drawn_by = ? WHERE id = ? AND status = 'locked';
+
+-- Save a party message: only while its party's status allows it (invite: open; draw: open or locked)
+INSERT INTO party_messages (...) SELECT ... FROM parties WHERE id = ? AND status IN (...)
+  ON CONFLICT (party_id, kind) DO UPDATE SET subject = excluded.subject, ...;
+-- Back to the default: the same guard
+DELETE FROM party_messages WHERE party_id = ? AND kind = ? AND party_id IN (SELECT id FROM parties WHERE id = ? AND status IN (...));
+
+-- A capped count (login emails a day, test emails an hour): insert only while under the cap
+INSERT INTO message_test_sends SELECT ?, ? WHERE (SELECT count(*) FROM message_test_sends WHERE user_id = ? AND sent_at > ?) < 10;
 ```
 
 Dropping out after the draw (`application/drop-out.ts`), in one batch:

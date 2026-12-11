@@ -6,7 +6,7 @@ Security and audit events go to **Workers Logs** as one JSON object per line (`o
 
 **Ids only**: `userId` (the logged-in user, or `null`), `partyId`, `memberId`, `inviteId`, `organiserId`, counts and flags, and on refusals the caller's `ip` (`cf-connecting-ip`), to trace abuse.
 
-**Never**: an email address, a name, a code, a token, a link or a cookie. Where attempts on one address need following, log `addressHash`: SHA-256 of the normalised address, the same value `login_email_requests` stores. `audit-log.test.ts` checks this for a full sign-up, login and host flow.
+**Never**: an email address, a name, a code, a token, a link, a cookie, or what a party message says. Where attempts on one address need following, log `addressHash`: SHA-256 of the normalised address, the same value `login_email_requests` stores. `audit-log.test.ts` checks this for a full sign-up, login and host flow.
 
 Request logs (Cloudflare's own, one per request) are kept too, with **query strings redacted** (`redact_query_string`), because magic links carry their token in the query. Paths are kept, so share and invite links (`/p/…`, `/i/…`) do appear there; using one still needs a login, and a share-link join needs a host's approval.
 
@@ -35,6 +35,8 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 | `account.deleted` | `userId` | `POST /account/delete` |
 | `party.created`, `party.updated` | `partyId` | party routes |
 | `share_link.created`, `share_link.disabled` | `partyId` | share-link routes |
+| `party_message.updated`, `party_message.reset` | `partyId`, `kind` (`invite_email`, `draw_email`, `reveal_page`) | `/parties/:id/messages/:slug` |
+| `party_message.test_sent` | `partyId`, `kind` (never the address it went to) | `POST /parties/:id/messages/:slug` |
 | `invites.sent` | `partyId`, `role`, `sent` (count) | `POST /parties/:id/invites` |
 | `invite.resent`, `invite.revoked` | `partyId`, `inviteId` | invite routes |
 | `invite.accepted` | `partyId` | `POST /i/:token` |
