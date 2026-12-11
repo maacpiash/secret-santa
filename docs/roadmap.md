@@ -14,7 +14,7 @@ Per-request services middleware, cookies, layout; one email box; codes tied to t
 
 ### 3. Parties ✅
 
-`features/parties/`: create (admins and organisers; creator becomes owner in one batch), my parties as the home page, party page with an owners' management view, edit details (until drawn), share link create/replace/turn off (raw token shown once, hash stored). Shared `requirePartyRole` in `src/application/`.
+`features/parties/`: create (admins and organisers; creator becomes owner in one batch), my parties as the home page, party page with an owners' management view, edit details (all of them until drawn; the budget and swap date after the draw too), share link create/replace/turn off (raw token shown once, hash stored). Shared `requirePartyRole` in `src/application/`.
 
 ### 4. Membership ✅
 

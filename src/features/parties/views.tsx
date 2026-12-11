@@ -102,6 +102,25 @@ const EMAIL_ADDRESS_SCRIPT = `(() => {
   })
 })()`
 
+/** The budget and swap date: all a drawn party's form has. */
+function GiftDetailsFields(props: { values: PartyDetailsForm; errors: PartyDetailsErrors; autofocus?: boolean }) {
+  const { values, errors } = props
+  return (
+    <>
+      <label>
+        Budget per gift (AUD, optional)
+        <input name="budget" value={values.budget} inputmode="decimal" placeholder="50" autofocus={props.autofocus} />
+        {errors.budget && <span class="error">{errors.budget}</span>}
+      </label>
+      <label>
+        Swap date (optional)
+        <input type="date" name="swapDate" value={values.swapDate} />
+        {errors.swapDate && <span class="error">{errors.swapDate}</span>}
+      </label>
+    </>
+  )
+}
+
 function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDetailsErrors; email: EmailAddressHint }) {
   const { values, errors, email } = props
   return (
@@ -111,16 +130,7 @@ function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDeta
         <input name="name" value={values.name} maxlength={MAX_NAME_LENGTH} required autofocus />
         {errors.name && <span class="error">{errors.name}</span>}
       </label>
-      <label>
-        Budget per gift (AUD, optional)
-        <input name="budget" value={values.budget} inputmode="decimal" placeholder="50" />
-        {errors.budget && <span class="error">{errors.budget}</span>}
-      </label>
-      <label>
-        Swap date (optional)
-        <input type="date" name="swapDate" value={values.swapDate} />
-        {errors.swapDate && <span class="error">{errors.swapDate}</span>}
-      </label>
+      <GiftDetailsFields values={values} errors={errors} />
       <label>
         Party email name (optional)
         <input
@@ -168,15 +178,32 @@ export function NewPartyPage(props: { values: PartyDetailsForm; errors?: PartyDe
   )
 }
 
-export function EditPartyPage(props: { partyId: string; values: PartyDetailsForm; errors?: PartyDetailsErrors; email: EmailAddressHint }) {
+/**
+ * Before the draw, every detail. Once drawn (`drawn`), only the budget and swap date: the name and
+ * the address party emails come from stay as the draw email had them.
+ */
+export function EditPartyPage(
+  props: { partyId: string; values: PartyDetailsForm; errors?: PartyDetailsErrors } & ({ drawn: true } | { drawn?: false; email: EmailAddressHint }),
+) {
+  const errors = props.errors ?? {}
   return (
     <Layout title="Edit party">
       <p>
         <a href={`/parties/${props.partyId}`}>← Back to the party</a>
       </p>
       <h1>Edit party</h1>
+      {props.drawn && (
+        <p class="muted">
+          Names have been drawn, so only the budget and the swap date can change. Everyone sees the new ones on their page
+          straight away; nobody is emailed about it.
+        </p>
+      )}
       <form method="post" action={`/parties/${props.partyId}`}>
-        <PartyDetailsFields values={props.values} errors={props.errors ?? {}} email={props.email} />
+        {props.drawn ? (
+          <GiftDetailsFields values={props.values} errors={errors} autofocus />
+        ) : (
+          <PartyDetailsFields values={props.values} errors={errors} email={props.email} />
+        )}
         <button class="primary" type="submit">
           Save
         </button>
@@ -214,13 +241,11 @@ export function PartyPage(props: { page: PartyPageData; newShareLink?: string })
 
       {management && (
         <>
-          {party.status !== 'drawn' && (
-            <p>
-              <a class="button" href={`/parties/${party.id}/edit`}>
-                Edit details
-              </a>
-            </p>
-          )}
+          <p>
+            <a class="button" href={`/parties/${party.id}/edit`}>
+              {party.status === 'drawn' ? 'Change budget or swap date' : 'Edit details'}
+            </a>
+          </p>
           {party.status === 'open' && (
             <p>
               {/* The invites feature's page. */}

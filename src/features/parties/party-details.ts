@@ -1,5 +1,6 @@
 // The editable details of a party (name, budget, swap date, email name): validating what an owner
 // typed, and turning stored values back into form values. Pure, so it's shared by create and edit.
+// After the draw only the gift details (budget, swap date) can change: see update-party.ts.
 import { charCount, oneLine } from '../../domain/text'
 import type { IsoDate } from '../../domain/types'
 
@@ -25,11 +26,30 @@ export type PartyDetails = {
   emailName: string
 }
 
+/** What hosts can still change after the draw: neither changes who's buying for whom. */
+export type GiftDetails = Pick<PartyDetails, 'budgetCents' | 'swapDate'>
+
 /** Raw form values, as typed. */
 export type PartyDetailsForm = { name: string; budget: string; swapDate: string; emailName: string }
+export type GiftDetailsForm = Pick<PartyDetailsForm, 'budget' | 'swapDate'>
 export type PartyDetailsErrors = Partial<Record<keyof PartyDetailsForm, string>>
 
 export type ParsedPartyDetails = { ok: true; value: PartyDetails } | { ok: false; errors: PartyDetailsErrors }
+export type ParsedGiftDetails = { ok: true; value: GiftDetails } | { ok: false; errors: PartyDetailsErrors }
+
+/** The budget and swap date alone: the edit form of a drawn party. */
+export function parseGiftDetails(form: GiftDetailsForm): ParsedGiftDetails {
+  const errors: PartyDetailsErrors = {}
+  const budgetCents = parseBudget(form.budget)
+  if (budgetCents === undefined) errors.budget = 'Enter the budget as an amount, like 50 or 49.95.'
+  else if (budgetCents !== null && budgetCents > MAX_BUDGET_CENTS) errors.budget = 'That budget looks too high.'
+
+  const swapDate = parseIsoDate(form.swapDate)
+  if (swapDate === undefined) errors.swapDate = 'Enter a real date.'
+
+  if (Object.keys(errors).length > 0) return { ok: false, errors }
+  return { ok: true, value: { budgetCents: budgetCents!, swapDate: swapDate! } }
+}
 
 /** `reserved`: extra names to refuse, e.g. the local part of the app's default sender. */
 export function parsePartyDetails(form: PartyDetailsForm, reserved: readonly string[] = []): ParsedPartyDetails {
@@ -40,12 +60,8 @@ export function parsePartyDetails(form: PartyDetailsForm, reserved: readonly str
   if (!name) errors.name = 'Give the party a name.'
   else if (charCount(name) > MAX_NAME_LENGTH) errors.name = `Keep the name under ${MAX_NAME_LENGTH} characters.`
 
-  const budgetCents = parseBudget(form.budget)
-  if (budgetCents === undefined) errors.budget = 'Enter the budget as an amount, like 50 or 49.95.'
-  else if (budgetCents !== null && budgetCents > MAX_BUDGET_CENTS) errors.budget = 'That budget looks too high.'
-
-  const swapDate = parseIsoDate(form.swapDate)
-  if (swapDate === undefined) errors.swapDate = 'Enter a real date.'
+  const gift = parseGiftDetails(form)
+  if (!gift.ok) Object.assign(errors, gift.errors)
 
   const typed = form.emailName.trim().toLowerCase()
   const emailName = emailNameFor(form, taken)
@@ -55,8 +71,8 @@ export function parsePartyDetails(form: PartyDetailsForm, reserved: readonly str
     errors.emailName = 'That address is reserved. Pick another.'
   }
 
-  if (Object.keys(errors).length > 0) return { ok: false, errors }
-  return { ok: true, value: { name, budgetCents: budgetCents!, swapDate: swapDate!, emailName } }
+  if (Object.keys(errors).length > 0 || !gift.ok) return { ok: false, errors }
+  return { ok: true, value: { name, ...gift.value, emailName } }
 }
 
 /** The built-in reserved names plus `extra` (e.g. the local part of the app's default sender). */

@@ -40,6 +40,7 @@ open ──lock──► locked ──draw──► drawn
 
 - **Locking** requires that nobody is `pending`: approve or remove them first.
 - **Co-hosts** can still be added or removed (role changes) while locked or drawn.
+- **Party details:** hosts can change the name and the party email name until the draw, and the **budget and swap date at any time**, after the draw too. Nobody is emailed about a change: the party page and everyone's reveal page show the new budget and date straight away, while a draw email that's already gone out keeps what it said.
 - **There's no redraw**, except after [a cancelled draw](#dropping-out-after-the-draw), when the party starts over. Someone dropping out is handled by the Santa taking over; anything else, the platform owner fixes by hand.
 
 ## Joining a party

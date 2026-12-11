@@ -26,7 +26,7 @@ import {
   ResetMessagePage,
   type MessageEditorForm,
 } from './message-views'
-import { parsePartyDetails, reservedEmailNames, toPartyDetailsForm, type PartyDetailsForm } from './party-details'
+import { parseGiftDetails, parsePartyDetails, reservedEmailNames, toPartyDetailsForm, type PartyDetailsForm } from './party-details'
 import { previewPartyMessage, type MessageEditorData } from './preview-party-message'
 import { resetPartyMessage } from './reset-party-message'
 import { rotateShareLink } from './rotate-share-link'
@@ -46,14 +46,16 @@ partyRoutes.use('/parties/*', requireUser)
 // Branded at the boundary; an id that isn't a party simply matches nothing.
 const partyIdParam = (c: Ctx) => c.req.param('id') as PartyId
 
-const readDetailsForm = async (c: Ctx): Promise<PartyDetailsForm> => {
+/** `hasName`: whether the form had a name field at all (a drawn party's form doesn't). */
+const readDetailsForm = async (c: Ctx): Promise<{ values: PartyDetailsForm; hasName: boolean }> => {
   const form = await c.req.parseBody()
-  return {
+  const values = {
     name: formString(form.name),
     budget: formString(form.budget),
     swapDate: formString(form.swapDate),
     emailName: formString(form.emailName),
   }
+  return { values, hasName: typeof form.name === 'string' }
 }
 
 // The address parties send from is `<emailName>@<sending domain>`; the app's own sender name is off limits.
@@ -81,7 +83,14 @@ function accessError(c: Ctx, error: PartyAccessError | 'party_drawn' | 'party_no
     case 'forbidden':
       return c.html(<MessagePage title="Hosts only" message="Only the party's hosts can do that." backTo={back} />, 403)
     case 'party_drawn':
-      return c.html(<MessagePage title="Already drawn" message="The draw has happened, so this party can't be changed." backTo={back} />, 409)
+      return c.html(
+        <MessagePage
+          title="Already drawn"
+          message="Names have been drawn, so only the budget and the swap date can change now."
+          backTo={`${back}/edit`}
+        />,
+        409,
+      )
     case 'party_not_open':
       return c.html(<MessagePage title="Party locked" message="Unlock the party before making a share link." backTo={back} />, 409)
   }
@@ -105,7 +114,7 @@ partyRoutes.get('/parties/new', (c) => {
 })
 
 partyRoutes.post('/parties', async (c) => {
-  const values = await readDetailsForm(c)
+  const { values } = await readDetailsForm(c)
   const parsed = parseDetails(c, values)
   if (!parsed.ok) return detailsPage(c, (email) => <NewPartyPage values={values} errors={parsed.errors} email={email} />, 400)
 
@@ -129,13 +138,25 @@ partyRoutes.get('/parties/:id/edit', async (c) => {
   if (!result.ok) return notFound(c)
   // Only for showing the form; updateParty checks again on submit.
   if (!result.value.management) return accessError(c, 'forbidden', partyId)
-  if (result.value.party.status === 'drawn') return accessError(c, 'party_drawn', partyId)
-  return detailsPage(c, (email) => <EditPartyPage partyId={partyId} values={toPartyDetailsForm(result.value.party)} email={email} />)
+  const values = toPartyDetailsForm(result.value.party)
+  // Drawn: only the budget and swap date, and no script (the email address can't change).
+  if (result.value.party.status === 'drawn') return c.html(<EditPartyPage partyId={partyId} values={values} drawn />)
+  return detailsPage(c, (email) => <EditPartyPage partyId={partyId} values={values} email={email} />)
 })
 
 partyRoutes.post('/parties/:id', async (c) => {
   const partyId = partyIdParam(c)
-  const values = await readDetailsForm(c)
+  const { values, hasName } = await readDetailsForm(c)
+  // A drawn party's form has only the budget and swap date: no name field at all (the full form
+  // always sends one, if empty). updateParty still refuses the full details once drawn.
+  if (!hasName) {
+    const gift = parseGiftDetails(values)
+    if (!gift.ok) return c.html(<EditPartyPage partyId={partyId} values={values} errors={gift.errors} drawn />, 400)
+    const result = await updateParty({ db: c.var.db }, currentActor(c), { partyId, details: gift.value })
+    if (!result.ok) return accessError(c, result.error, partyId)
+    audit(c, 'party.updated', { partyId })
+    return c.redirect(`/parties/${partyId}`, 303)
+  }
   const parsed = parseDetails(c, values)
   if (!parsed.ok) return detailsPage(c, (email) => <EditPartyPage partyId={partyId} values={values} errors={parsed.errors} email={email} />, 400)
 

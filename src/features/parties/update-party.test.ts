@@ -27,13 +27,26 @@ describe('updateParty', () => {
     const { partyId } = await createTestParty(db)
     const guest = await addMember(db, partyId)
     expect(await updateParty({ db }, guest, { partyId, details })).toEqual({ ok: false, error: 'forbidden' })
-    expect(await nameOf(partyId)).toBe('Office party')
+    expect(await updateParty({ db }, guest, { partyId, details: { budgetCents: 1, swapDate: null } })).toEqual({ ok: false, error: 'forbidden' })
+    expect(await db.select().from(parties).where(eq(parties.id, partyId)).get()).toMatchObject({ name: 'Office party', budgetCents: 5000 })
   })
 
-  it('refuses once the party is drawn', async () => {
+  it('once the party is drawn, changes only the budget and swap date', async () => {
     const { owner, partyId } = await createTestParty(db)
     await setPartyStatus(db, partyId, 'drawn')
     expect(await updateParty({ db }, owner, { partyId, details })).toEqual({ ok: false, error: 'party_drawn' })
     expect(await nameOf(partyId)).toBe('Office party')
+
+    const gift = { budgetCents: 7550, swapDate: '2026-12-24' as IsoDate }
+    expect(await updateParty({ db }, owner, { partyId, details: gift })).toEqual({ ok: true, value: null })
+    expect(await db.select().from(parties).where(eq(parties.id, partyId)).get()).toMatchObject({
+      ...gift,
+      name: 'Office party',
+      emailName: 'office-party',
+      status: 'drawn',
+    })
+    // And back to none.
+    await updateParty({ db }, owner, { partyId, details: { budgetCents: null, swapDate: null } })
+    expect(await db.select().from(parties).where(eq(parties.id, partyId)).get()).toMatchObject({ budgetCents: null, swapDate: null })
   })
 })

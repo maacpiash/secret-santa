@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { emailNameFor, parseBudget, parseIsoDate, parsePartyDetails, reservedEmailNames, toEmailName, toPartyDetailsForm } from './party-details'
+import {
+  emailNameFor,
+  parseBudget,
+  parseGiftDetails,
+  parseIsoDate,
+  parsePartyDetails,
+  reservedEmailNames,
+  toEmailName,
+  toPartyDetailsForm,
+} from './party-details'
 
 describe('parseBudget', () => {
   it.each([
@@ -26,6 +35,20 @@ describe('parseIsoDate', () => {
   it.each(['2026-13-01', '2026-02-30', '2027-02-29', '20/12/2026', '2026-1-5'])('rejects %j', (raw) =>
     expect(parseIsoDate(raw)).toBeUndefined(),
   )
+})
+
+describe('parseGiftDetails (a drawn party: budget and swap date only)', () => {
+  it('reads both, blank as none', () => {
+    expect(parseGiftDetails({ budget: '$75.50', swapDate: '2026-12-24' })).toEqual({ ok: true, value: { budgetCents: 7550, swapDate: '2026-12-24' } })
+    expect(parseGiftDetails({ budget: '', swapDate: '' })).toEqual({ ok: true, value: { budgetCents: null, swapDate: null } })
+  })
+
+  it('reports both errors, worded as on the full form', () => {
+    const r = parseGiftDetails({ budget: 'lots', swapDate: '2026-02-30' })
+    const full = parsePartyDetails({ name: 'x', budget: 'lots', swapDate: '2026-02-30', emailName: '' })
+    expect(r.ok || full.ok).toBe(false)
+    if (!r.ok && !full.ok) expect(r.errors).toEqual(full.errors)
+  })
 })
 
 describe('parsePartyDetails', () => {
