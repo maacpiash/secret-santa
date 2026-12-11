@@ -5,6 +5,7 @@
 - **Runner:** Vitest **4.x** with `@cloudflare/vitest-plugin`, so tests run **inside workerd** with a real local D1, the same runtime and compatibility date (`wrangler.jsonc`) as production.
 - **Run:** `bun run test` (Bun only launches the script; Vitest runs under Node and the tests under workerd). `bun test` works too: Bun can't run these tests itself (no workerd), so `bunfig.toml` points it at `tests/bun/vitest.test.js`, which runs the same suite and passes or fails with it.
 - **Location:** next to the file under test: `features/draw/shuffle.test.ts`, `features/draw/lock-party.test.ts`.
+- **Flows** (`tests/flows/`): whole stories across features, as people use the app: everything through HTTP, each person a `Browser` (own cookies, follows redirects, checks every page's CSP and that strict pages have no script) and emails read from an `Inbox` (what the console mailer prints). Only the starting point comes from fixtures (an organiser's account). Example: `party-lifecycle.test.ts`.
 - **Database:** `vitest.config.ts` reads `migrations/` (`readD1Migrations`) into a `TEST_MIGRATIONS` binding; `tests/apply-migrations.ts` applies them before each test file (`applyD1Migrations` from `cloudflare:test`).
 - **Fixtures:** `tests/fixtures.ts` seeds users, parties and members with fresh ids, so tests never depend on each other.
 - **Bindings:** fixed test values in `vitest.config.ts` override `.env`, so tests don't depend on a developer's secrets.
@@ -18,7 +19,8 @@
 | Pure rules (`domain/`, noun-named feature files) | Plain unit tests, no setup | Shuffle produces one loop, never self-assigns, includes everyone exactly once |
 | Use cases | Against local D1 with migrations | `lockParty` refuses with pending members; two concurrent locks → exactly one succeeds |
 | Database rules | SQL against local D1 | Each trigger and `CHECK` accepts the valid case and rejects the invalid one |
-| Routes + flows | `SELF.fetch()` / the app's `fetch` with cookies | Full login flow; CSRF; redirects |
+| Routes | The app's `fetch` with cookies | One route's answers, CSRF, redirects |
+| Flows | `tests/flows/browser.ts` | Set up, invite, join, draw, reveal; leaving after the draw; deleting the party |
 
 ## Cases that must stay covered
 
