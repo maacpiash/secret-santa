@@ -34,6 +34,7 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 | `account.google_unlinked` | `userId` | `POST /account/google/unlink` |
 | `account.deleted` | `userId` | `POST /account/delete` |
 | `party.created`, `party.updated` | `partyId` | party routes |
+| `party.deleted` | `partyId` | `POST /parties/:id/delete` |
 | `share_link.created`, `share_link.disabled` | `partyId` | share-link routes |
 | `party_message.updated`, `party_message.reset` | `partyId`, `kind` (`invite_email`, `draw_email`, `reveal_page`) | `/parties/:id/messages/:slug` |
 | `party_message.test_sent` | `partyId`, `kind` (never the address it went to) | `POST /parties/:id/messages/:slug` |

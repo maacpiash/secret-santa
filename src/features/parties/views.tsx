@@ -27,10 +27,15 @@ function roleText(role: MemberRole, status: MemberStatus) {
 
 // ─── Home ───────────────────────────────────────────────────────────────────
 
-export function HomePage(props: { userName: string; parties: MyParty[]; canCreate: boolean }) {
+export function HomePage(props: { userName: string; parties: MyParty[]; canCreate: boolean; notice?: string }) {
   return (
     <Layout title="My parties">
       <h1>Hi {props.userName} 👋</h1>
+      {props.notice && (
+        <p>
+          <strong>{props.notice}</strong>
+        </p>
+      )}
       {props.parties.length === 0 ? (
         <p class="muted">
           {props.canCreate ? "You're not in any parties yet. Create one to get started." : "You're not in any parties yet. Open an invite or party link to join one."}
@@ -255,6 +260,7 @@ export function PartyPage(props: { page: PartyPageData; newShareLink?: string })
           />
           <PeopleSection partyId={party.id} status={party.status} viewerId={viewer.userId} members={management.members} />
           <DrawSection partyId={party.id} partyName={party.name} status={party.status} members={management.members} />
+          <DeletePartyControl party={{ id: party.id, name: party.name, status: party.status, people: management.members.length }} />
         </>
       )}
 
@@ -311,6 +317,86 @@ function LeaveControl(props: { partyId: string; partyName: string; isOwner: bool
         </button>
       </dialog>
     </>
+  )
+}
+
+// ─── Deleting the party ─────────────────────────────────────────────────────
+
+/** What the confirmation needs: `people` counts everyone still in it, pending included. */
+export type PartyToDelete = { id: string; name: string; status: PartyStatus; people: number }
+
+/**
+ * "Delete this party", for hosts, confirmed in a popover by typing DELETE (like deleting an
+ * account). Browsers without the Popover API get a link to the confirmation page instead.
+ */
+function DeletePartyControl(props: { party: PartyToDelete }) {
+  return (
+    <section>
+      <h2>Delete the party</h2>
+      <p>
+        <a class="without-popover" href={`/parties/${props.party.id}/delete`}>
+          Delete this party
+        </a>
+        <button type="button" class="link with-popover" popovertarget="delete-party-dialog">
+          Delete this party
+        </button>
+      </p>
+      <dialog id="delete-party-dialog" popover="auto" aria-labelledby="delete-party-dialog-title">
+        <h2 id="delete-party-dialog-title">Delete {props.party.name}?</h2>
+        <DeletePartyDetails party={props.party} />
+        <DeletePartyForm partyId={props.party.id} />
+        <button type="button" popovertarget="delete-party-dialog" popovertargetaction="hide">
+          Keep the party
+        </button>
+      </dialog>
+    </section>
+  )
+}
+
+function DeletePartyDetails(props: { party: PartyToDelete }) {
+  const { people, status } = props.party
+  return (
+    <>
+      <p>
+        It's deleted for everyone in it ({people === 1 ? 'just you' : `${people} people`}), with its invites, share link and party
+        messages. This can't be undone.
+      </p>
+      {status === 'drawn' && <p>Names have been drawn: nobody will be able to see who they're buying for any more.</p>}
+      <p class="muted">Nobody is told, so let everyone know yourself.</p>
+    </>
+  )
+}
+
+function DeletePartyForm(props: { partyId: string; error?: string }) {
+  return (
+    <form method="post" action={`/parties/${props.partyId}/delete`}>
+      <label>
+        Type DELETE to confirm
+        <input name="confirm" required pattern="DELETE" autocomplete="off" autocapitalize="characters" spellcheck={false} />
+        {props.error && <span class="error">{props.error}</span>}
+      </label>
+      <button class="primary" type="submit">
+        Delete the party
+      </button>
+    </form>
+  )
+}
+
+/** The confirmation as a page: for browsers without popovers, and to show a mistyped DELETE. */
+export function DeletePartyPage(props: { party: PartyToDelete; error?: string }) {
+  const back = `/parties/${props.party.id}`
+  return (
+    <Layout title={`Delete ${props.party.name}`}>
+      <p>
+        <a href={back}>← {props.party.name}</a>
+      </p>
+      <h1>Delete {props.party.name}?</h1>
+      <DeletePartyDetails party={props.party} />
+      <DeletePartyForm partyId={props.party.id} error={props.error} />
+      <p>
+        <a href={back}>Keep the party</a>
+      </p>
+    </Layout>
   )
 }
 

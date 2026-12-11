@@ -161,6 +161,14 @@ Hosts can write three messages in their own words, at **Party messages** (`/part
 - **Email me a test** sends the email as it's written (saved or not) to the host's own address only, subject marked "[Test]", its button opening the party page. At most **10 an hour** per host.
 - Without JavaScript the message is a plain text box: saving keeps the words and line breaks, and drops formatting.
 
+## Deleting a party
+
+Any host can delete the party, at any stage, from the bottom of the party page, after typing `DELETE`:
+
+- It's **deleted for everyone in it**, with its members, invites (their links stop working), share link, exclusions and party messages. After the draw, the draw goes too: nobody can see who they're buying for any more.
+- **Nobody is emailed**; the confirmation tells the host to let everyone know. Links in emails already sent say the party doesn't exist.
+- There's no undo.
+
 ## Deleting an account
 
 Anyone but the platform owner can delete their own account from **Your account**, after typing `DELETE` and with a login from the last day. The confirmation lists what will happen:

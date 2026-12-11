@@ -12,6 +12,7 @@ import { currentActor, requireUser } from '../../presentation/middleware'
 import { editorCsp, inlineScriptCsp, newNonce } from '../../presentation/security-headers'
 import { MessagePage } from '../../presentation/views/message-page'
 import { createParty } from './create-party'
+import { deleteParty } from './delete-party'
 import { disableShareLink } from './disable-share-link'
 import { getParty } from './get-party'
 import { listMyParties } from './list-my-parties'
@@ -33,7 +34,7 @@ import { rotateShareLink } from './rotate-share-link'
 import { sendTestMessage, HOURLY_TEST_EMAILS } from './send-test-message'
 import { updateParty } from './update-party'
 import { updatePartyMessage, type PartyMessageError } from './update-party-message'
-import { EditPartyPage, EMPTY_PARTY_FORM, HomePage, NewPartyPage, PartyPage, type EmailAddressHint } from './views'
+import { DeletePartyPage, EditPartyPage, EMPTY_PARTY_FORM, HomePage, NewPartyPage, PartyPage, type EmailAddressHint, type PartyToDelete } from './views'
 
 type Ctx = Context<AppEnv>
 
@@ -102,7 +103,12 @@ partyRoutes.get('/', async (c) => {
   const actor = currentActor(c)
   const parties = await listMyParties({ db: c.var.db }, actor)
   return c.html(
-    <HomePage userName={c.var.user!.name} parties={parties} canCreate={canCreateParties(actor.role)} />,
+    <HomePage
+      userName={c.var.user!.name}
+      parties={parties}
+      canCreate={canCreateParties(actor.role)}
+      notice={c.req.query('deleted') ? 'The party has been deleted.' : undefined}
+    />,
   )
 })
 
@@ -190,6 +196,36 @@ partyRoutes.post('/parties/:id/share-link/disable', async (c) => {
   if (!result.ok) return accessError(c, result.error, partyId)
   audit(c, 'share_link.disabled', { partyId })
   return c.redirect(`/parties/${partyId}`, 303)
+})
+
+// ─── Delete ─────────────────────────────────────────────────────────────────
+
+/** The party, as the confirmation shows it, for a host; otherwise the error page to answer with. */
+async function partyToDelete(c: Ctx, partyId: PartyId): Promise<PartyToDelete | Response> {
+  const result = await getParty({ db: c.var.db }, currentActor(c), partyId)
+  if (!result.ok) return notFound(c)
+  const { party, management } = result.value
+  if (!management) return accessError(c, 'forbidden', partyId)
+  return { id: party.id, name: party.name, status: party.status, people: management.members.length }
+}
+
+// The confirmation as a page: for browsers without popovers, and to show errors.
+partyRoutes.get('/parties/:id/delete', async (c) => {
+  const party = await partyToDelete(c, partyIdParam(c))
+  return party instanceof Response ? party : c.html(<DeletePartyPage party={party} />)
+})
+
+partyRoutes.post('/parties/:id/delete', async (c) => {
+  const partyId = partyIdParam(c)
+  if (formString((await c.req.parseBody()).confirm) !== 'DELETE') {
+    const party = await partyToDelete(c, partyId)
+    if (party instanceof Response) return party
+    return c.html(<DeletePartyPage party={party} error="Type DELETE, in capitals, to confirm." />, 400)
+  }
+  const result = await deleteParty({ db: c.var.db }, currentActor(c), partyId)
+  if (!result.ok) return accessError(c, result.error, partyId)
+  audit(c, 'party.deleted', { partyId })
+  return c.redirect('/?deleted=1', 303)
 })
 
 // ─── Party messages ─────────────────────────────────────────────────────────

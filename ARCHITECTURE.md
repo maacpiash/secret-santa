@@ -47,7 +47,7 @@ src/
     views/message-page.tsx       full-page messages (errors, dead links)
   features/
     auth/                        routes.tsx, views.tsx, start-login.ts, sign-up-eligibility.ts, sign-up-policy.ts, find-invite-mismatch.ts
-    parties/                     create/list/get/update party, rotate/disable share link, party-details.ts; party messages (message-*.ts, get-party-messages.ts, *-party-message.ts, send-test-message.ts, example-email.ts)
+    parties/                     create/list/get/update/delete party, rotate/disable share link, party-details.ts; party messages (message-*.ts, get-party-messages.ts, *-party-message.ts, send-test-message.ts, example-email.ts)
     membership/                  share-link landing + join, approve/remove, co-host, in/out of the draw
     invites/                     invite by email, resend/cancel, invite landing + accept (also how people rejoin)
     draw/                        lock/unlock, run the draw (shuffle.ts), the reveal page (get-my-recipient: the only place that shows a pairing), exclusions

@@ -22,6 +22,7 @@ export type AuditEvent =
   // Hosts and guests
   | 'party.created'
   | 'party.updated'
+  | 'party.deleted'
   | 'share_link.created'
   | 'share_link.disabled'
   | 'party_message.updated'
