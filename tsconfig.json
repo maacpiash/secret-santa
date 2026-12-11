@@ -8,5 +8,7 @@
 		"lib": ["ESNext"],
 		"jsx": "react-jsx",
 		"jsxImportSource": "hono/jsx"
-	}
+	},
+	// Node and browser code, with its own tsconfig.json.
+	"exclude": ["node_modules", "tests/e2e"]
 }

@@ -6,6 +6,7 @@
 - **Run:** `bun run test` (Bun only launches the script; Vitest runs under Node and the tests under workerd). `bun test` works too: Bun can't run these tests itself (no workerd), so `bunfig.toml` points it at `tests/bun/vitest.test.js`, which runs the same suite and passes or fails with it.
 - **Location:** next to the file under test: `features/draw/shuffle.test.ts`, `features/draw/lock-party.test.ts`.
 - **Flows** (`tests/flows/`): whole stories across features, as people use the app: everything through HTTP, each person a `Browser` (own cookies, follows redirects, checks every page's CSP and that strict pages have no script) and emails read from an `Inbox` (what the console mailer prints). Only the starting point comes from fixtures (an organiser's account). Example: `party-lifecycle.test.ts`.
+- **End-to-end** (`tests/e2e/`, Playwright): real browsers (Chromium, Firefox, WebKit) against the app under `wrangler dev`. See [below](#end-to-end-tests).
 - **Database:** `vitest.config.ts` reads `migrations/` (`readD1Migrations`) into a `TEST_MIGRATIONS` binding; `tests/apply-migrations.ts` applies them before each test file (`applyD1Migrations` from `cloudflare:test`).
 - **Fixtures:** `tests/fixtures.ts` seeds users, parties and members with fresh ids, so tests never depend on each other.
 - **Bindings:** fixed test values in `vitest.config.ts` override `.env`, so tests don't depend on a developer's secrets.
@@ -21,6 +22,19 @@
 | Database rules | SQL against local D1 | Each trigger and `CHECK` accepts the valid case and rejects the invalid one |
 | Routes | The app's `fetch` with cookies | One route's answers, CSRF, redirects |
 | Flows | `tests/flows/browser.ts` | Set up, invite, join, draw, reveal; leaving after the draw; deleting the party |
+| End-to-end | Playwright, `tests/e2e/fixtures.ts` | The same story through the real forms; popover menus and confirmations; the reveal note in Trix; a phone-sized screen; accessibility |
+
+## End-to-end tests
+
+`bun run test:e2e` (Playwright, which runs on Node). Once per machine, and after upgrading `@playwright/test`: `bunx playwright install chromium firefox webkit`. Add Playwright options straight after the script: `bun run test:e2e --project=firefox`, `bun run test:e2e party.spec`, `--headed` (watch it), `--ui`. A failed test keeps a trace: `bunx playwright show-trace .wrangler/e2e/results/<test>/trace.zip`; the HTML report is in `.wrangler/e2e/report/`.
+
+- **Server** (`server.ts`, Playwright's global setup): wipes `.wrangler/e2e/`, migrates a fresh local D1 there, and starts `wrangler dev` on **port 8788** with fixed test values (not `.env`) and `BETTER_AUTH_URL=http://localhost:8788`. Port 8787 and `.wrangler/state` stay yours, so `bun run dev` can keep running. If 8788 is taken, the run stops and says so.
+- **Turnstile:** each browser gets a stand-in for Turnstile's script that fills in the hidden field, and the Worker checks it against a fake siteverify on localhost (`TURNSTILE_SITEVERIFY_URL`, decision #65). Nothing else may leave the machine: any other outside request is blocked and fails the test.
+- **Email:** read from what the console mailer prints in `.wrangler/e2e/wrangler.log` (`inbox.ts`). Each email is read once per test.
+- **People:** `newPerson('Ann')` is someone new in a browser of their own, with their own IP (`cf-connecting-ip`), so per-IP login limits count them separately. `host` is the one organiser every spec hosts as, made once by `accounts.setup.ts` (the platform owner signs up and invites them). Specs share it, so a spec must never log the host out; name parties with `unique()`.
+- **Every page is checked:** anything the security policy blocks, script errors and failed requests fail the test (`fixtures.ts`). Known, unfixed issues are listed in `KNOWN_ISSUES` there, each with its reason. Firefox's test browser doesn't fetch `/favicon.ico` (`browser.chrome.site_icons` in `playwright.config.ts`): there's no favicon, and the strict policy blocks the request before it's sent, so serving one wouldn't help.
+- **Selectors** are what a person sees: roles, labels and text (`getByRole`, `getByLabel`), not classes, except the reveal card's `.recipient`. A hidden element (the stand-in links for browsers without popovers) needs `includeHidden: true`.
+- **Not part of `bun run test`**: Vitest excludes `tests/e2e/`, which has its own `tsconfig.json` (Node and DOM types); `bun run typecheck` checks both.
 
 ## Cases that must stay covered
 

@@ -54,7 +54,8 @@ src/
     platform/                    the platform owner: invite, resend, cancel and remove organisers; accept at /o/:token; the overview of every party (no pairings)
 public/                          static assets, served by Cloudflare without running the Worker: styles.css, the message editor
                                  (js/message-editor.js) and Trix (vendor/trix/, copied by scripts/vendor-trix.ts)
-tests/                           Vitest setup (migrations), seed fixtures, a fake Google (fake-google.ts)
+tests/                           Vitest setup (migrations), seed fixtures, a fake Google (fake-google.ts), flows/ (whole stories over HTTP)
+tests/e2e/                       Playwright: real browsers against `wrangler dev` on port 8788 (see docs/testing.md)
 scripts/auth-cli.ts              config used only by Better Auth's CLI
 scripts/try-draw.ts              prints a draw for names and exclusions given on the command line
 scripts/vendor-trix.ts           copies the pinned Trix into public/vendor/trix/ (not in git) on `bun install`

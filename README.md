@@ -22,7 +22,7 @@ Nobody, including hosts, can see the full list of pairings in the app.
 | Database | Cloudflare D1 (SQLite) via [Drizzle ORM](https://orm.drizzle.team) |
 | Auth | [Better Auth](https://www.better-auth.com): email codes, magic links, Google |
 | Package manager | Bun (package manager only; the app runs on workerd) |
-| Tests | Vitest 4 with `@cloudflare/vitest-plugin` |
+| Tests | Vitest 4 with `@cloudflare/vitest-plugin`; Playwright for end-to-end tests in real browsers |
 
 ## Getting started
 
@@ -43,8 +43,9 @@ To log in the first time, use the address in `PLATFORM_OWNER_EMAIL`. That accoun
 | Script | What it does |
 |---|---|
 | `bun run dev` | Local dev server (workerd + local D1) |
-| `bun run typecheck` | `tsc --noEmit` |
+| `bun run typecheck` | `tsc` for the app and for the end-to-end tests |
 | `bun run test` | Vitest (tests run inside workerd) |
+| `bun run test:e2e` | Playwright: Chromium, Firefox and WebKit against `wrangler dev` on port 8788 |
 | `bun run cf-typegen` | Regenerate `worker-configuration.d.ts` after changing `wrangler.jsonc` |
 | `bun run auth:generate` | Regenerate Better Auth's tables after changing its options |
 | `bun run db:generate` | Create a migration from schema changes |

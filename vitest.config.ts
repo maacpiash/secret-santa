@@ -35,8 +35,9 @@ export default defineConfig(async () => {
 		],
 		test: {
 			setupFiles: ['./tests/apply-migrations.ts'],
-			// `bun test`'s stand-in, which runs this suite (bunfig.toml): not one of our tests.
-			exclude: [...configDefaults.exclude, 'tests/bun/**'],
+			// `bun test`'s stand-in, which runs this suite (bunfig.toml), and the Playwright specs
+			// (`bun run test:e2e`): not Vitest's.
+			exclude: [...configDefaults.exclude, 'tests/bun/**', 'tests/e2e/**'],
 		},
 	}
 })

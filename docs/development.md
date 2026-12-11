@@ -5,6 +5,7 @@
 - Bun (package manager and script runner)
 - A Cloudflare account with Wrangler logged in (`bunx wrangler login`) for anything remote
 - A Google OAuth client (only needed to test Google sign-in)
+- Node, for the end-to-end tests (Playwright runs on Node), and its browsers: `bunx playwright install chromium firefox webkit`
 
 ## First-time setup
 
@@ -51,8 +52,9 @@ The docs assume these exist:
   "dev": "wrangler dev",
   "deploy": "wrangler deploy --minify",
   "cf-typegen": "wrangler types --env-interface CloudflareBindings",
-  "typecheck": "tsc --noEmit",
+  "typecheck": "tsc --noEmit && tsc -p tests/e2e",
   "test": "vitest",
+  "test:e2e": "playwright test -c tests/e2e",
   "auth:generate": "auth generate --config scripts/auth-cli.ts --adapter drizzle --dialect sqlite --output src/infrastructure/data/auth-schema.ts --yes",
   "db:generate": "drizzle-kit generate",
   "db:migrate:local": "wrangler d1 migrations apply santa --local",
@@ -69,6 +71,7 @@ The docs assume these exist:
 | Run locally | `bun run dev` |
 | Type-check | `bun run typecheck` |
 | Tests | `bun run test` |
+| End-to-end tests (real browsers, port 8788) | `bun run test:e2e` |
 | Query local DB | `bunx wrangler d1 execute santa --local --command "select email, role from user"` |
 | Reset local DB | Delete `.wrangler/state`, then `bun run db:migrate:local` |
 | Try the draw without the app | `bun scripts/try-draw.ts Ann Bob Cat Dan --not Ann:Bob [--leave Cat]` (prints a loop from the real draw code; `--leave` shows the drop-out fix) |
@@ -84,7 +87,7 @@ Local resources only: when Wrangler asks whether to connect to remote resources 
 - **Existing account:** `/login` again with the same email → magic link in terminal → open it → **Continue**.
 - **Friend sign-up:** open a share link (`/p/…`) or an invite link (`/i/…`, or `/o/…` for an organiser) first: it sets the join cookie, then `/login` with the invited address sends a code.
 - **Google:** needs the **dev** OAuth client's `GOOGLE_CLIENT_ID`/`SECRET` in `.env` (its only redirect URI is `http://localhost:8787/api/auth/callback/google`), never production's.
-- **Turnstile:** the email form needs `TURNSTILE_SECRET` in `.env` (the production widget, which lists `localhost`). Open the app at `http://localhost:8787`, not `127.0.0.1`: tokens must come from `BETTER_AUTH_URL`'s hostname. Cloudflare's test keys don't work here, because their answers have no `action` and the hostname `example.com`.
+- **Turnstile:** the email form needs `TURNSTILE_SECRET` in `.env` (the production widget, which lists `localhost`). Open the app at `http://localhost:8787`, not `127.0.0.1`: tokens must come from `BETTER_AUTH_URL`'s hostname. Cloudflare's test keys don't work here, because their answers have no `action` and the hostname `example.com`. (The end-to-end tests use a fake siteverify instead: see [testing.md](testing.md#end-to-end-tests).)
 
 ## Gotchas
 

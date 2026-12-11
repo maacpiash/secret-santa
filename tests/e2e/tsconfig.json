@@ -1,0 +1,15 @@
+{
+	// The end-to-end tests run in Node and drive browsers: Node's and the DOM's types, not the
+	// Worker's (the root tsconfig.json leaves this folder out).
+	"compilerOptions": {
+		"target": "ESNext",
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
+		"strict": true,
+		"skipLibCheck": true,
+		"noEmit": true,
+		"lib": ["ESNext", "DOM"],
+		"types": ["node"]
+	},
+	"include": ["./**/*.ts"]
+}
