@@ -87,7 +87,7 @@ Local resources only: when Wrangler asks whether to connect to remote resources 
 
 ## Gotchas
 
-- **Bun is not the runtime.** Code in `src/` runs on workerd. No `Bun.*`, no `bun:sqlite`. Node built-ins only via `nodejs_compat`, and only when necessary.
+- **Bun is not the runtime.** Code in `src/` runs on workerd. No `Bun.*`, no `bun:sqlite`. Node built-ins only via `nodejs_compat`, and only when necessary; only the `nodejs_als` flag is on (AsyncLocalStorage, for `contextStorage()`).
 - **`env` only exists inside a request.** Never create the Better Auth instance or Drizzle client at module level; the `services` middleware does it per request.
 - **Types come from `wrangler types`.** Don't install `@cloudflare/workers-types` and don't add `"DOM"` to `lib`. If `crypto` or `D1Database` is "not found", run `bun run cf-typegen` and check `tsconfig.json` has `"types": ["./worker-configuration.d.ts"]`.
 - **Vitest 4 only.** `@cloudflare/vitest-pool-workers` doesn't support Vitest 5; `bun add -d vitest` without a version will break it.

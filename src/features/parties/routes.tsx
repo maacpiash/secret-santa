@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import type { PartyAccessError } from '../../application/require-party-role'
 import { isPlaceholderName, kindFromSlug, MESSAGE_SLUGS, PLACEHOLDERS } from '../../domain/party-messages'
-import { canCreateParties, isPlatformOwner, type PartyId, type PartyMessageKind } from '../../domain/types'
+import { canCreateParties, type PartyId, type PartyMessageKind } from '../../domain/types'
 import { messageTextWithTokens } from '../../infrastructure/content/render'
 import { toEditorHtml, type MessageNode } from '../../infrastructure/content/sanitise'
 import type { AppEnv } from '../../presentation/app-env'
@@ -102,7 +102,7 @@ partyRoutes.get('/', async (c) => {
   const actor = currentActor(c)
   const parties = await listMyParties({ db: c.var.db }, actor)
   return c.html(
-    <HomePage userName={c.var.user!.name} parties={parties} canCreate={canCreateParties(actor.role)} isPlatformOwner={isPlatformOwner(actor.role)} />,
+    <HomePage userName={c.var.user!.name} parties={parties} canCreate={canCreateParties(actor.role)} />,
   )
 })
 

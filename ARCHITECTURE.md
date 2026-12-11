@@ -42,7 +42,8 @@ src/
     audit.ts                     audit() / auditRefusal(): route events with the user id (and IP on refusals)
     rate-limit.tsx               Workers Rate Limiting bindings: per-IP login, per-address email, per-host invite limits
     security-headers.ts          HSTS, nosniff, Permissions-Policy; the CSP: strict (no scripts), turnstileCsp(nonce) for the login form, inlineScriptCsp(nonce) for the party form, editorCsp(nonce) for the message editor
-    views/layout.tsx             page shell
+    views/layout.tsx             page shell; the header (who's logged in, account menu) for logged-in users
+    views/menu.tsx               Menu: a button that opens a popover of links and form buttons
     views/message-page.tsx       full-page messages (errors, dead links)
   features/
     auth/                        routes.tsx, views.tsx, start-login.ts, sign-up-eligibility.ts, sign-up-policy.ts, find-invite-mismatch.ts
@@ -84,7 +85,7 @@ These rules aren't enforced by tooling yet; `dependency-cruiser` rules are on th
 ## Request lifecycle
 
 0. A request for a file in `public/` (the stylesheet, the editor's scripts) is answered by Cloudflare's static assets; the Worker never runs.
-1. `baseSecurityHeaders` (Hono's `secureHeaders` plus a Permissions-Policy), `contentSecurityPolicy` (strict, unless the page set its own) `csrf()` and a 64 KB body limit run first. `csrf()` rejects form POSTs from other origins; Better Auth's JSON endpoints are unaffected.
+1. `contextStorage()` keeps the request's context where the layout can read it (`tryGetContext`), so the header knows who's logged in without every page passing the user in. Then `baseSecurityHeaders` (Hono's `secureHeaders` plus a Permissions-Policy), `contentSecurityPolicy` (strict, unless the page set its own) `csrf()` and a 64 KB body limit run first. `csrf()` rejects form POSTs from other origins; Better Auth's JSON endpoints are unaffected.
 2. `services(...)` builds a Drizzle client and a Better Auth instance **for this request**, then loads the session into `c.var.user` (or `null`).
 3. `/api/auth/callback/google` goes straight to Better Auth's handler (Google sign-in and linking). Every other `/api/auth/*` path is a 404: our routes call `auth.api.*` on the server instead.
 4. Everything else goes to feature routes: validate input → call the use case → render a view or `303` redirect.

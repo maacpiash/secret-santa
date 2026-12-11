@@ -1,4 +1,5 @@
 // Composition root: the only place that wires features into the app.
+import { contextStorage } from 'hono/context-storage'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
@@ -19,6 +20,8 @@ const MAX_BODY_BYTES = 64 * 1024 // not exported: named exports of a Worker's ma
 
 const app = new Hono<AppEnv>()
 
+// The request, for the layout's header (who's logged in) without every page passing it. Needs nodejs_als.
+app.use(contextStorage())
 app.use(baseSecurityHeaders) // HSTS, nosniff, Referrer-Policy, Permissions-Policy, ...
 app.use(contentSecurityPolicy) // no scripts, styles only from public/; the login page allows Turnstile's
 app.use(csrf()) // form POSTs must come from our own origin

@@ -1,5 +1,6 @@
 import { MIN_DRAW_PARTICIPANTS, type MemberRole, type MemberStatus, type PartyStatus } from '../../domain/types'
 import { Layout } from '../../presentation/views/layout'
+import { Menu } from '../../presentation/views/menu'
 import type { MyParty } from './list-my-parties'
 import type { PartyPage as PartyPageData } from './get-party'
 import { emailNameFor, MAX_EMAIL_NAME_LENGTH, MAX_NAME_LENGTH, type PartyDetailsErrors, type PartyDetailsForm } from './party-details'
@@ -26,7 +27,7 @@ function roleText(role: MemberRole, status: MemberStatus) {
 
 // ─── Home ───────────────────────────────────────────────────────────────────
 
-export function HomePage(props: { userName: string; parties: MyParty[]; canCreate: boolean; isPlatformOwner: boolean }) {
+export function HomePage(props: { userName: string; parties: MyParty[]; canCreate: boolean }) {
   return (
     <Layout title="My parties">
       <h1>Hi {props.userName} 👋</h1>
@@ -56,19 +57,6 @@ export function HomePage(props: { userName: string; parties: MyParty[]; canCreat
           </a>
         </p>
       )}
-      <p>
-        {/* The platform feature's page, then the auth feature's. */}
-        {props.isPlatformOwner && (
-          <>
-            <a href="/platform">Platform: all parties and organisers</a>
-            <br />
-          </>
-        )}
-        <a href="/account">Your account</a>
-      </p>
-      <form method="post" action="/logout">
-        <button type="submit">Log out</button>
-      </form>
     </Layout>
   )
 }
@@ -452,6 +440,13 @@ function PeopleSection(props: { partyId: string; status: PartyStatus; viewerId: 
       <button type="submit">{label}</button>
     </form>
   )
+  // In a menu: the same forms, without the inline-button look.
+  const menuAction = (m: Member, path: string, label: string, field?: [string, string]) => (
+    <form method="post" action={`${base(m)}/${path}`}>
+      {field && <input type="hidden" name={field[0]} value={field[1]} />}
+      <button type="submit">{label}</button>
+    </form>
+  )
 
   return (
     <section>
@@ -487,19 +482,16 @@ function PeopleSection(props: { partyId: string; status: PartyStatus; viewerId: 
                 {!m.participates && ' · not in the draw'}
               </span>
             </span>
-            <span class="actions">
-              {m.role === 'guest' ? action(m, 'co-host', 'Make host', ['coHost', '1']) : action(m, 'co-host', 'Make guest', ['coHost', '0'])}
+            <Menu id={`member-menu-${m.userId}`} label="⋯" title={`Actions for ${m.name}`}>
+              {m.role === 'guest' ? menuAction(m, 'co-host', 'Make host', ['coHost', '1']) : menuAction(m, 'co-host', 'Make guest', ['coHost', '0'])}
               {open &&
                 (m.participates
-                  ? action(m, 'participates', 'Leave out of draw', ['participates', '0'])
-                  : action(m, 'participates', 'Put in draw', ['participates', '1']))}
-              {open && m.role === 'guest' && action(m, 'remove', 'Remove')}
-              {props.status === 'drawn' && m.role === 'guest' && (
-                <a class="button small" href={`${base(m)}/remove`}>
-                  Remove
-                </a>
-              )}
-            </span>
+                  ? menuAction(m, 'participates', 'Leave out of draw', ['participates', '0'])
+                  : menuAction(m, 'participates', 'Put in draw', ['participates', '1']))}
+              {open && m.role === 'guest' && menuAction(m, 'remove', 'Remove')}
+              {/* A drawn party: confirmed on its own page first, as it changes the draw. */}
+              {props.status === 'drawn' && m.role === 'guest' && <a href={`${base(m)}/remove`}>Remove…</a>}
+            </Menu>
           </li>
         ))}
       </ul>

@@ -1,8 +1,12 @@
 /* Every page links this file; the CSP (src/presentation/security-headers.ts) allows styles
    only from this site, so no inline <style> or style= attributes. */
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
-body { margin: 0; padding: 2rem 1rem; }
-main { max-width: 26rem; margin: 0 auto; }
+body { margin: 0; }
+main { max-width: 26rem; margin: 0 auto; padding: 2rem 1rem; }
+/* Who's logged in, and their menu (presentation/views/layout.tsx). Lined up with main. */
+.site-header { padding: .5rem 1rem; border-bottom: 1px solid #8884; }
+.site-header-inner { max-width: 26rem; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.logged-in-as { min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
 h1 { font-size: 1.5rem; margin: 0 0 1rem; }
 form { display: grid; gap: .75rem; margin: 1rem 0; }
 label { display: grid; gap: .25rem; font-weight: 500; }
@@ -44,6 +48,28 @@ dd { margin: 0; }
 input.share-link { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: .85rem; }
 .recipient { font-size: 2rem; font-weight: 700; margin: .25rem 0 1rem; }
 code { font-size: .85em; }
+/* Menus (presentation/views/menu.tsx): a popover, right-aligned under its button where the browser
+   has anchor positioning (the button is its implicit anchor), else in the middle of the screen. */
+.menu { display: inline-block; }
+.menu-button { padding: .3rem .6rem; }
+ul.people .menu { margin-left: auto; } /* right-aligned, even on a line of its own */
+.menu-list { min-width: 11rem; padding: .25rem; border: 1px solid #8886; border-radius: .5rem;
+  background: Canvas; color: CanvasText; box-shadow: 0 4px 16px #0003; }
+.menu-list:popover-open { display: grid; }
+.menu-list form { display: block; margin: 0; }
+.menu-list a, .menu-list button { display: block; width: 100%; box-sizing: border-box; padding: .45rem .75rem; border: 0;
+  border-radius: .35rem; background: none; color: inherit; font: inherit; font-weight: normal; text-align: left;
+  text-decoration: none; cursor: pointer; }
+.menu-list a:hover, .menu-list a:focus-visible, .menu-list button:hover, .menu-list button:focus-visible { background: #b3261e26; outline: none; }
+@supports (position-area: bottom) {
+  .menu-list { inset: auto; margin: .25rem 0 0; position-area: bottom span-left; position-try-fallbacks: flip-block; }
+}
+/* No Popover API: no button, and the items show inline, as buttons. */
+@supports not selector(:popover-open) {
+  .menu-button { display: none; }
+  .menu-list { display: inline-flex; flex-wrap: wrap; gap: .25rem; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+  .menu-list a, .menu-list button { width: auto; padding: .3rem .6rem; border: 1px solid #8886; border-radius: .5rem; font-size: .85rem; }
+}
 .field { display: grid; gap: .25rem; }
 .field > label { font-weight: 500; }
 

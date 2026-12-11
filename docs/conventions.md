@@ -42,6 +42,7 @@ features/draw/
 - **HTML from users** (party messages) only ever goes through `parseMessageHtml()` (`infrastructure/content/sanitise.ts`) on the way in and again on the way out, then `raw()` in a view. Never put other user HTML in a page or an email.
 - Styles go in `public/styles.css`, never in a `<style>` element or a `style=` attribute: the CSP allows styles only from that file. (hono/jsx would also escape `>` inside `<style>`, which breaks the selector.)
 - **Confirming an action:** a `<dialog popover>` opened by `popovertarget` (no JS), plus a link to a confirmation page for browsers without the Popover API; CSS swaps them with `@supports selector(:popover-open)` (`.with-popover` / `.without-popover` in the layout). Example: `LeaveControl` in `features/parties/views.tsx`.
+- **Menus of actions:** `Menu` (`presentation/views/menu.tsx`): a button that opens a `popover` of `<a>`s and `<form>`s with one submit button each, no JS. It opens under the button where the browser has CSS anchor positioning, and in the middle of the screen where it doesn't; without the Popover API its items show inline. Give each a unique `id`, and a `title` when the label is a symbol (`⋯`). Examples: the account menu in the layout's header, the People list in `features/parties/views.tsx`.
 - Never show other members' email addresses on guest-facing pages; show names.
 
 ## Types
