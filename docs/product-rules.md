@@ -78,7 +78,7 @@ Only:
 2. someone who arrived through an **open** party's share link, or
 3. someone with a **live** invite (party or organiser) to **that exact email**.
 
-Everyone else sees the normal "enter your code" screen but never receives a code. See [auth.md](auth.md).
+Everyone else sees the normal "enter your code" screen but never receives a code. The exception: someone who opened an invite and then typed (or used Google with) a different address is told which address the invite is for, and that to use another one they should ask for an invite to it. See [auth.md](auth.md#one-email-box).
 
 ## Membership
 

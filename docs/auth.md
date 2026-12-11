@@ -28,8 +28,9 @@ Better Auth 1.7 with the **email OTP** and **magic link** plugins, plus **Google
 | Account exists | Magic link emailed | "We've sent a login link" |
 | New + allowed to sign up | 6-digit code emailed; `code_for` cookie set | "Enter your code" + name |
 | New + not allowed | Nothing sent; `code_for` cookie set | "Enter your code" + name (identical) |
+| New + this browser opened a live invite for **another** address | Nothing sent, nothing counted | The login form again: "Your invite is for x@…" |
 
-The last two look the same on purpose, so the form can't be used to probe who's allowed in.
+The two "New" rows look the same on purpose, so the form can't be used to probe who's allowed in. The last row is the exception (`find-invite-mismatch.ts`): the invite page already showed this browser the invited address, so naming it gives nothing away, and without it they'd wait for a code that never comes. It's checked after Turnstile and before both per-address limits.
 
 ### New account: code, tied to the browser
 
@@ -53,7 +54,7 @@ Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed.
 - `POST /auth/google` → `auth.api.signInSocial` → `303` to Google (`prompt=select_account`). Better Auth handles the callback at `/api/auth/callback/google`.
 - Account linking is on, without `trustedProviders`: a Google sign-in whose email matches an existing user is linked to that user only when Google says the address is verified (`email_verified`) and the user's own email is verified (Better Auth's `requireLocalEmailVerified`, on by default). Listing Google as trusted would skip the first check.
 - The `user.create` hook refuses any new account whose email isn't verified, so an unverified Google address can't sign up, not even with a share link.
-- On a refused sign-up, Better Auth redirects to `/login?error=google`, which shows an explanation (including how to link Google from an existing account).
+- On a refused sign-up, Better Auth redirects to `/login?error=google&next=…` (so logging in another way still returns to the invite or link), which shows an explanation: how to link Google from an existing account, or, when this browser opened a live invite, which address the invite is for.
 
 ### Linking Google with a different address
 

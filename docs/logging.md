@@ -22,7 +22,7 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 | Event | Fields | Logged by |
 |---|---|---|
 | `login.email_requested` | `method` (`magic-link`: has an account; `code`: new, sent only if allowed to sign up), `addressHash` | `POST /login` |
-| `login.refused` | `reason` (`bot_check`, `daily_cap`), `addressHash`, `ip` | `POST /login` |
+| `login.refused` | `reason` (`bot_check`, `daily_cap`, `not_invited_address`: opened an invite, typed another address), `addressHash`, `ip` | `POST /login` |
 | `login.code_failed` | `reason` (`other_browser`, `wrong_code`), `addressHash`, `ip` | `POST /login/verify` |
 | `login.link_failed` | `ip` | `POST /auth/continue` |
 | `login.succeeded` | `userId`, `via` (Better Auth endpoint: `/sign-in/email-otp`, `/magic-link/verify`, `/callback/:id`) | Better Auth session hook |

@@ -41,14 +41,14 @@ src/
     views/layout.tsx             page shell
     views/message-page.tsx       full-page messages (errors, dead links)
   features/
-    auth/                        routes.tsx, views.tsx, start-login.ts, sign-up-eligibility.ts, sign-up-policy.ts
+    auth/                        routes.tsx, views.tsx, start-login.ts, sign-up-eligibility.ts, sign-up-policy.ts, find-invite-mismatch.ts
     parties/                     create/list/get/update party, rotate/disable share link, party-details.ts
     membership/                  share-link landing + join, approve/remove, co-host, in/out of the draw
     invites/                     invite by email, resend/cancel, invite landing + accept (also how people rejoin)
     draw/                        lock/unlock, run the draw (shuffle.ts), the reveal page (get-my-recipient: the only place that shows a pairing), exclusions
     platform/                    the platform owner: invite, resend, cancel and remove organisers; accept at /o/:token; the overview of every party (no pairings)
 public/                          static assets, served by Cloudflare without running the Worker (styles.css)
-tests/                           Vitest setup (migrations) and seed fixtures
+tests/                           Vitest setup (migrations), seed fixtures, a fake Google (fake-google.ts)
 scripts/auth-cli.ts              config used only by Better Auth's CLI
 scripts/try-draw.ts              prints a draw for names and exclusions given on the command line
 migrations/                      Drizzle-generated + custom SQL migrations (applied by Wrangler)

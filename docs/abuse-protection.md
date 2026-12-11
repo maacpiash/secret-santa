@@ -14,7 +14,7 @@ What limits floods, bots and guessing on each route. Details of the login limits
 | Route | Protection |
 | --- | --- |
 | `GET /login` | None needed: renders the form, which carries the Turnstile widget. |
-| `POST /login` (sends a code or magic link) | In order: **per-IP limit** (`AUTH_IP_LIMITER`, 10 POSTs a minute, shared with the three routes below) → **Turnstile**, failing closed → **3 emails a minute per address** (`LOGIN_EMAIL_LIMITER`) → **5 emails a day per address** (`claimLoginEmail`, D1, counted whether or not an email goes out). |
+| `POST /login` (sends a code or magic link) | In order: **per-IP limit** (`AUTH_IP_LIMITER`, 10 POSTs a minute, shared with the three routes below) → **Turnstile**, failing closed → (a browser that opened an invite for another address is told so, and nothing is sent or counted) → **3 emails a minute per address** (`LOGIN_EMAIL_LIMITER`) → **5 emails a day per address** (`claimLoginEmail`, D1, counted whether or not an email goes out). |
 | `POST /login/verify` (code + name) | **Per-IP limit**, plus the code is **tied to the browser that asked for it**, allows **3 tries**, **expires in 5 minutes** and is single-use. Each new code needs a `POST /login`, so it passes Turnstile and both per-address limits. |
 | `GET /auth/continue` (magic-link landing) | None needed: shows a button and doesn't use up the token. |
 | `POST /auth/continue` | **Per-IP limit**, plus an unguessable, **single-use, 15-minute** token that can't create accounts. |
