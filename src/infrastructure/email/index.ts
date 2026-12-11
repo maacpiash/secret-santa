@@ -7,7 +7,7 @@ import { cloudflareMailer } from './cloudflare'
  * `kind` is what logs show: never log the subject, the body or the recipient (a code's subject holds the code).
  */
 export type Email = {
-  kind: 'code' | 'magic-link' | 'invite' | 'draw' | 'recipient-changed' | 'draw-cancelled'
+  kind: 'code' | 'magic-link' | 'invite' | 'organiser-invite' | 'draw' | 'recipient-changed' | 'draw-cancelled'
   to: string
   subject: string
   text: string
@@ -105,6 +105,19 @@ export const emails = {
       subject: `${p.inviterName} invited you to ${p.partyName} on Secret Santa`,
       text: `${intro}\n\nOpen this link to accept:\n\n${p.url}\n\n${outro}`,
       html: toHtml([intro, { link: p.url, label: 'Accept the invite' }, outro]),
+    }
+  },
+
+  /** From the platform owner: become an organiser, who can create parties. From the app's own sender. */
+  organiserInvite: (to: string, p: { inviterName: string; url: string; expires: string }): Email => {
+    const intro = `${p.inviterName} has invited you to be an organiser on Secret Santa, so you can create parties and invite people to them.`
+    const outro = `The link is just for ${to} and works until ${p.expires}. If you weren't expecting it, you can ignore this email.`
+    return {
+      kind: 'organiser-invite',
+      to,
+      subject: `${p.inviterName} invited you to organise parties on Secret Santa`,
+      text: `${intro}\n\nOpen this link to accept:\n\n${p.url}\n\n${outro}`,
+      html: toHtml([intro, { link: p.url, label: 'Become an organiser' }, outro]),
     }
   },
 

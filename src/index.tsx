@@ -8,6 +8,7 @@ import { signUpPolicy } from './features/auth/sign-up-policy'
 import { inviteRoutes } from './features/invites/routes'
 import { membershipRoutes } from './features/membership/routes'
 import { partyRoutes } from './features/parties/routes'
+import { platformRoutes } from './features/platform/routes'
 import { createMailer } from './infrastructure/email'
 import type { AppEnv } from './presentation/app-env'
 import { services } from './presentation/middleware'
@@ -46,5 +47,6 @@ app.route('/', partyRoutes)
 app.route('/', membershipRoutes)
 app.route('/', inviteRoutes)
 app.route('/', drawRoutes)
+app.route('/', platformRoutes)
 
 export default app

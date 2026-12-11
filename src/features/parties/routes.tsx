@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import type { PartyAccessError } from '../../application/require-party-role'
-import { canCreateParties, type PartyId } from '../../domain/types'
+import { canCreateParties, isPlatformOwner, type PartyId } from '../../domain/types'
 import type { AppEnv } from '../../presentation/app-env'
 import { defaultLocalPart, sendingDomain } from '../../infrastructure/email'
 import { formString } from '../../presentation/http'
@@ -74,7 +74,9 @@ function accessError(c: Ctx, error: PartyAccessError | 'party_drawn' | 'party_no
 partyRoutes.get('/', async (c) => {
   const actor = currentActor(c)
   const parties = await listMyParties({ db: c.var.db }, actor)
-  return c.html(<HomePage userName={c.var.user!.name} parties={parties} canCreate={canCreateParties(actor.role)} />)
+  return c.html(
+    <HomePage userName={c.var.user!.name} parties={parties} canCreate={canCreateParties(actor.role)} isPlatformOwner={isPlatformOwner(actor.role)} />,
+  )
 })
 
 // ─── Create ─────────────────────────────────────────────────────────────────

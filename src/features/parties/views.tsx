@@ -26,7 +26,7 @@ function roleText(role: MemberRole, status: MemberStatus) {
 
 // ─── Home ───────────────────────────────────────────────────────────────────
 
-export function HomePage(props: { userName: string; parties: MyParty[]; canCreate: boolean }) {
+export function HomePage(props: { userName: string; parties: MyParty[]; canCreate: boolean; isPlatformOwner: boolean }) {
   return (
     <Layout title="My parties">
       <h1>Hi {props.userName} 👋</h1>
@@ -57,7 +57,13 @@ export function HomePage(props: { userName: string; parties: MyParty[]; canCreat
         </p>
       )}
       <p>
-        {/* The auth feature's page. */}
+        {/* The platform feature's page, then the auth feature's. */}
+        {props.isPlatformOwner && (
+          <>
+            <a href="/platform">Platform: all parties and organisers</a>
+            <br />
+          </>
+        )}
         <a href="/account">Your account</a>
       </p>
       <form method="post" action="/logout">

@@ -25,6 +25,17 @@ export async function createUser(db: Db, role: PlatformRole = 'user', name = 'Te
   return { id, role }
 }
 
+/**
+ * The platform owner (the one 'admin'), made on first use. There can only be one, so tests that
+ * share storage share it too; `email` is theirs whoever made them.
+ */
+export async function platformOwner(db: Db): Promise<{ actor: Actor; email: string }> {
+  const existing = await db.select({ id: user.id, email: user.email }).from(user).where(eq(user.role, 'admin')).get()
+  if (existing) return { actor: { id: existing.id as UserId, role: 'admin' }, email: existing.email }
+  const actor = await createUser(db, 'admin', 'Pat Platform')
+  return { actor, email: emailOf(actor) }
+}
+
 /** A party created through the real use case, owned by a fresh organiser. */
 export async function createTestParty(db: Db, name = 'Office party') {
   const owner = await createUser(db, 'organiser', 'Olive Owner')

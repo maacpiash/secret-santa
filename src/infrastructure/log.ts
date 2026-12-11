@@ -43,6 +43,12 @@ export type AuditEvent =
   | 'draw.cancelled'
   | 'exclusion.added'
   | 'exclusion.removed'
+  // The platform owner and organisers
+  | 'organiser_invite.sent'
+  | 'organiser_invite.resent'
+  | 'organiser_invite.revoked'
+  | 'organiser_invite.accepted'
+  | 'organiser.removed'
 
 export type AuditFields = Record<string, string | number | boolean | null | undefined>
 

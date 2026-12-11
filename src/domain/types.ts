@@ -21,6 +21,9 @@ export type PlatformRole = (typeof PLATFORM_ROLES)[number]
 
 export const canCreateParties = (role: PlatformRole) => role === 'admin' || role === 'organiser'
 
+/** The platform owner: invites organisers and sees every party (never a pairing). */
+export const isPlatformOwner = (role: PlatformRole) => role === 'admin'
+
 /** open → locked → drawn. Unlocking (locked → open) is allowed until the draw. */
 export const PARTY_STATUSES = ['open', 'locked', 'drawn'] as const
 export type PartyStatus = (typeof PARTY_STATUSES)[number]
