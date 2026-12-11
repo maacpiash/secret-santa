@@ -31,3 +31,6 @@ lerna-debug.log*
 
 # misc
 .DS_Store
+
+# Trix, copied from node_modules by `bun install` (scripts/vendor-trix.ts); still deployed as a static asset
+public/vendor/trix/

@@ -10,7 +10,9 @@
     "auth:generate": "auth generate --config scripts/auth-cli.ts --adapter drizzle --dialect sqlite --output src/infrastructure/data/auth-schema.ts --yes",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply santa --local",
-    "db:migrate:remote": "wrangler d1 migrations apply santa --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply santa --remote",
+    "postinstall": "bun scripts/vendor-trix.ts",
+    "vendor:trix": "bun scripts/vendor-trix.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.30",
