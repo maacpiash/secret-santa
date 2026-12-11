@@ -131,7 +131,7 @@ function inviteError(c: Ctx, error: AcceptOrganiserInviteError) {
       return c.html(<MessagePage title="Invite expired" message="This invite has expired. Ask for it to be sent again." />, 410)
     case 'wrong_email':
       return c.html(
-        <MessagePage title="Different email" message="This invite was sent to a different email address. Log in with that address to accept it." />,
+        <MessagePage title="Different email" message="This invite was sent to a different email address. Log in with that address to accept it, or ask for an invite to the address you're using." />,
         403,
       )
   }

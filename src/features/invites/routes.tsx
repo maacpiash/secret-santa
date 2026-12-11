@@ -125,7 +125,7 @@ function inviteError(c: Ctx, error: AcceptInviteError) {
     case 'party_not_open':
       return c.html(<MessagePage title="Party closed" message="This party isn't taking new people any more." />, 410)
     case 'wrong_email':
-      return c.html(<MessagePage title="Different email" message="This invite was sent to a different email address. Log in with that address to accept it." />, 403)
+      return c.html(<MessagePage title="Different email" message="This invite was sent to a different email address. Log in with that address to accept it, or ask the host to invite the address you're using." />, 403)
   }
 }
 

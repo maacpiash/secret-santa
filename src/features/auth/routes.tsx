@@ -11,14 +11,25 @@ import { newNonce, turnstileCsp } from '../../presentation/security-headers'
 import { MessagePage } from '../../presentation/views/message-page'
 import { readCode, readName } from './code-form'
 import { deleteAccount, previewDeleteAccount } from './delete-account'
+import { findInviteMismatch } from './find-invite-mismatch'
 import { claimLoginEmail } from './login-email-cap'
 import { findGoogleAccount } from './google-account'
+import { invitedAddress } from './sign-up-eligibility'
 import { startLogin } from './start-login'
 import { AccountPage, CheckEmailPage, DeleteAccountPage, CodePage, ContinuePage, LinkExpiredPage, LoginPage, type LoginPageProps } from './views'
 
 const GOOGLE_ERROR =
   "That Google account isn't linked to an account here, and can't sign up without an invite. " +
   'If you already have an account with a different email, log in with that email, then link Google from "Your account".'
+
+// Someone opened an invite in this browser, then tried another address (find-invite-mismatch.ts).
+// Naming the invited address gives nothing away: the invite page already showed it to them.
+const typedNotInvited = (invited: string, typed: string) =>
+  `Your invite is for ${invited}, so codes only go to that address: enter it below. ` +
+  `To use ${typed} instead, ask whoever invited you to invite that address.`
+const googleNotInvited = (invited: string) =>
+  `Your invite is for ${invited}, so only that address can sign up: enter it below, or continue with a Google account ` +
+  'that uses it. To use a different address, ask whoever invited you to invite that one instead.'
 
 // Shown on the account page after `?google=…` (ours) or `?error=…` (ours, or Better Auth's OAuth error codes).
 const ACCOUNT_NOTICES: Record<string, string> = {
@@ -52,11 +63,18 @@ function loginPage(c: Context<AppEnv>, props: Omit<LoginPageProps, 'turnstile'>,
 // Every login form counts towards one per-IP budget (rate-limit.tsx).
 for (const path of ['/login', '/login/verify', '/auth/continue', '/auth/google']) authRoutes.use(path, limitLoginsByIp)
 
-authRoutes.get('/login', (c) => {
+authRoutes.get('/login', async (c) => {
   const next = safeNext(c.req.query('next'))
   if (c.var.user) return c.redirect(next)
   const notice = c.req.query('deleted') ? 'Your account has been deleted.' : undefined
-  return loginPage(c, { next, notice, error: c.req.query('error') ? GOOGLE_ERROR : undefined })
+  let error: string | undefined
+  if (c.req.query('error')) {
+    // Google didn't log them in. With a live invite open in this browser, the likely reason is
+    // that the Google account's address isn't the invited one.
+    const invited = await invitedAddress(c.var.db, await getJoinContext(c))
+    error = invited ? googleNotInvited(invited) : GOOGLE_ERROR
+  }
+  return loginPage(c, { next, notice, error })
 })
 
 // Step 1: email → magic link (existing account) or code (new account, if allowed).
@@ -77,6 +95,16 @@ authRoutes.post('/login', async (c) => {
     auditRefusal(c, 'login.refused', { reason: 'bot_check', addressHash: await addressHash(email) })
     const error = "We couldn't confirm you're not a bot. Wait for the check above the button to finish, then try again."
     return loginPage(c, { next, email, error }, 403)
+  }
+  // Opened an invite, then typed another address with no account: say so, instead of a code page
+  // for a code that never comes. Before both limits: nothing is sent, so nothing is counted.
+  const invited = await findInviteMismatch(
+    { db: c.var.db, platformOwnerEmail: c.env.PLATFORM_OWNER_EMAIL },
+    { email, join: await getJoinContext(c) },
+  )
+  if (invited) {
+    auditRefusal(c, 'login.refused', { reason: 'not_invited_address', addressHash: await addressHash(email) })
+    return loginPage(c, { next, email, error: typedNotInvited(invited, normalizeEmail(email)) }, 400)
   }
   // Each address gets a few login emails a minute, whoever asks, so nobody can flood a friend's inbox.
   if (!(await underLimit(c, 'LOGIN_EMAIL_LIMITER', normalizeEmail(email)))) {
@@ -157,7 +185,8 @@ authRoutes.post('/auth/continue', async (c) => {
 authRoutes.post('/auth/google', async (c) => {
   const next = safeNext((await c.req.parseBody()).next)
   const res = await c.var.auth.api.signInSocial({
-    body: { provider: 'google', callbackURL: next, errorCallbackURL: '/login?error=google' },
+    // `next` survives a refusal too, so logging in the right way afterwards still lands there.
+    body: { provider: 'google', callbackURL: next, errorCallbackURL: `/login?error=google&next=${encodeURIComponent(next)}` },
     headers: c.req.raw.headers,
     asResponse: true,
   })

@@ -131,6 +131,7 @@ export function InviteLandingPage(props: { token: string; invite: InvitePreview 
             <input type="hidden" name="next" value={here} />
             <button type="submit">Log out and use {invite.email}</button>
           </form>
+          <p class="muted">To join as {viewer.email} instead, ask the host to invite that address.</p>
         </>
       ) : (
         <form method="post" action={here}>

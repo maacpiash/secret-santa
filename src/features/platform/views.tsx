@@ -224,6 +224,7 @@ export function OrganiserInviteLandingPage(props: { token: string; invite: Organ
             <input type="hidden" name="next" value={here} />
             <button type="submit">Log out and use {invite.email}</button>
           </form>
+          <p class="muted">To be an organiser as {viewer.email} instead, ask {invite.inviterName} to invite that address.</p>
         </>
       ) : viewer.canCreateParties ? (
         <p>
