@@ -1,4 +1,4 @@
-// How long an invite link works, and how its expiry reads in emails and pages.
+// How long an invite link works (party and organiser invites), and how its expiry reads in emails and pages.
 
 export const INVITE_TTL_DAYS = 14
 

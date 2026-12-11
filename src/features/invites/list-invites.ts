@@ -5,7 +5,7 @@ import { requirePartyRole, type PartyAccessError } from '../../application/requi
 import type { Actor, PartyId, Result } from '../../domain/types'
 import type { Db } from '../../infrastructure/data/client'
 import { invites, parties } from '../../infrastructure/data/schema'
-import { isExpired } from './invite-expiry'
+import { isExpired } from '../../domain/invite-expiry'
 
 export type InvitesPageData = Awaited<ReturnType<typeof load>>
 

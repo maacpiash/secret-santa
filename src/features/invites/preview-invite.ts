@@ -5,7 +5,7 @@ import { user } from '../../infrastructure/data/auth-schema'
 import type { Db } from '../../infrastructure/data/client'
 import { partyMembers } from '../../infrastructure/data/schema'
 import { findInviteByToken } from './find-invite'
-import { isExpired } from './invite-expiry'
+import { isExpired } from '../../domain/invite-expiry'
 
 export type InvitePreview = {
   partyId: PartyId

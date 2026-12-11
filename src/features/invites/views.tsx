@@ -1,6 +1,6 @@
 import type { MemberRole } from '../../domain/types'
 import { Layout } from '../../presentation/views/layout'
-import { formatExpiry } from './invite-expiry'
+import { formatExpiry } from '../../domain/invite-expiry'
 import type { InvitesPageData } from './list-invites'
 import type { InvitePreview } from './preview-invite'
 

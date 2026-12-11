@@ -7,7 +7,7 @@ import { user } from '../../infrastructure/data/auth-schema'
 import { invites, parties } from '../../infrastructure/data/schema'
 import { randomToken, sha256Hex } from '../../infrastructure/security/tokens'
 import { inviteEmail } from './invite-email'
-import { inviteExpiresAt } from './invite-expiry'
+import { inviteExpiresAt } from '../../domain/invite-expiry'
 import type { InviteDeps } from './send-invites'
 
 export async function resendInvite(

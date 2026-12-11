@@ -2,7 +2,7 @@
 // It comes from the party's own address (`<emailName>@<sending domain>`, named after the party) when it has one.
 import type { MemberRole } from '../../domain/types'
 import { emails, type Email } from '../../infrastructure/email'
-import { formatExpiry } from './invite-expiry'
+import { formatExpiry } from '../../domain/invite-expiry'
 
 export function inviteEmail(
   to: string,

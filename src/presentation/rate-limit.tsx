@@ -38,11 +38,18 @@ export const limitLoginsByIp: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next()
 }
 
-/** For sending and resending invites: POSTs per host. Goes after requireUser. */
-export const limitInviteSends: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (c.req.method === 'POST' && !(await underLimit(c, 'INVITE_LIMITER', c.var.user!.id))) {
-    const back = `/parties/${c.req.param('id')}/invites`
-    return tooManyRequests(c, "You've sent a lot of invites in the last minute. Wait a minute, then try again.", back)
+/**
+ * For sending and resending invites (party and organiser invites share one budget): POSTs per
+ * account. Goes after requireUser. `backTo`: the page to offer when refused.
+ */
+export const limitInviteSendsFrom =
+  (backTo: (c: Context<AppEnv>) => string): MiddlewareHandler<AppEnv> =>
+  async (c, next) => {
+    if (c.req.method === 'POST' && !(await underLimit(c, 'INVITE_LIMITER', c.var.user!.id))) {
+      return tooManyRequests(c, "You've sent a lot of invites in the last minute. Wait a minute, then try again.", backTo(c))
+    }
+    await next()
   }
-  await next()
-}
+
+/** Party invites: back to the party's invites page. */
+export const limitInviteSends = limitInviteSendsFrom((c) => `/parties/${c.req.param('id')}/invites`)

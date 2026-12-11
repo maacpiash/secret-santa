@@ -9,7 +9,7 @@ import { invites, parties, partyMembers } from '../../infrastructure/data/schema
 import type { Mailer } from '../../infrastructure/email'
 import { randomToken, sha256Hex } from '../../infrastructure/security/tokens'
 import { inviteEmail } from './invite-email'
-import { inviteExpiresAt, isExpired } from './invite-expiry'
+import { inviteExpiresAt, isExpired } from '../../domain/invite-expiry'
 
 export type InviteDeps = { db: Db; mailer: Mailer; baseUrl: string; now?: () => Date; newToken?: () => string }
 
