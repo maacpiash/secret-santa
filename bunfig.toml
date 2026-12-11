@@ -1,0 +1,4 @@
+# `bun test` runs test files in Bun, which has no Workers runtime (no cloudflare:workers, no D1), so
+# it only looks in tests/bun/, whose one test runs the real suite: Vitest, in workerd. See docs/testing.md.
+[test]
+root = "tests/bun"

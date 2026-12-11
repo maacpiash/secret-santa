@@ -22,7 +22,7 @@ Nobody, including hosts, can see the full list of pairings in the app.
 | Database | Cloudflare D1 (SQLite) via [Drizzle ORM](https://orm.drizzle.team) |
 | Auth | [Better Auth](https://www.better-auth.com): email codes, magic links, Google |
 | Package manager | Bun (package manager only; the app runs on workerd) |
-| Tests | Vitest 4 with `@cloudflare/vitest-pool-workers` |
+| Tests | Vitest 4 with `@cloudflare/vitest-plugin` |
 
 ## Getting started
 

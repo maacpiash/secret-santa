@@ -1,6 +1,6 @@
 // Tests run inside workerd with a real local D1 (see docs/testing.md).
-import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-pool-workers'
-import { defineConfig } from 'vitest/config'
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 export default defineConfig(async () => {
   const migrations = await readD1Migrations('./migrations')
@@ -9,10 +9,6 @@ export default defineConfig(async () => {
       cloudflareTest({
         wrangler: { configPath: './wrangler.jsonc' },
         miniflare: {
-          // @cloudflare/vitest-pool-workers is deprecated and frozen on a workerd that supports dates
-          // only up to 2026-08-22, older than wrangler.jsonc's. Remove this once we move to its
-          // successor, @cloudflare/vitest-plugin.
-          compatibilityDate: '2026-08-22',
           // Fixed test values, so tests never depend on (or leak) a developer's .env.
           bindings: {
             TEST_MIGRATIONS: migrations,
@@ -37,6 +33,10 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { setupFiles: ['./tests/apply-migrations.ts'] },
+    test: {
+      setupFiles: ['./tests/apply-migrations.ts'],
+      // `bun test`'s stand-in, which runs this suite (bunfig.toml): not one of our tests.
+      exclude: [...configDefaults.exclude, 'tests/bun/**'],
+    },
   }
 })
