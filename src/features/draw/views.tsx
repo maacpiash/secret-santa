@@ -1,3 +1,4 @@
+import { raw } from 'hono/html'
 import { MIN_DRAW_PARTICIPANTS } from '../../domain/types'
 import { Layout } from '../../presentation/views/layout'
 import type { MyRecipient } from './get-my-recipient'
@@ -66,6 +67,8 @@ export function RecipientPage({ data }: { data: MyRecipient }) {
             <dt>Swap date</dt>
             <dd>{party.swapDate ? formatDate(party.swapDate) : 'Not set'}</dd>
           </dl>
+          {/* Cleaned when the hosts saved it, its values escaped since: see application/party-message.ts. */}
+          {data.message && <div class="host-message">{raw(data.message)}</div>}
           <p class="muted">Keep it a secret! Only you can see this: not the hosts, not anyone.</p>
         </>
       ) : outcome.kind === 'not_in_draw' ? (

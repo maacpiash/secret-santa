@@ -1,9 +1,11 @@
 // Owners run the draw on a locked party: one gift loop through everyone who's approved and in the
 // draw, with nobody buying for someone they're excluded from, written with the status change in
-// ONE db.batch() (a transaction), then an email to each participant. A double-click, a retry or
+// ONE db.batch() (a transaction), then an email to each participant: the party's draw message,
+// in the hosts' words or the default, addressed to each by name. A double-click, a retry or
 // two owners at once can't draw twice: the second batch fails on the assignments' primary key, or
 // on the trigger that only allows them while locked, and nothing of it is written.
 import { and, eq } from 'drizzle-orm'
+import { loadPartyMessage, loadPartyValues, renderEmailMessage } from '../../application/party-message'
 import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
 import { notExcluded } from '../../domain/gift-loop'
 import { MIN_DRAW_PARTICIPANTS, type Actor, type PartyId, type Result, type UserId } from '../../domain/types'
@@ -46,7 +48,7 @@ export async function runDraw(
   const [party, people, excluded] = await Promise.all([
     db.select({ name: parties.name, emailName: parties.emailName }).from(parties).where(eq(parties.id, partyId)).get(),
     db
-      .select({ id: partyMembers.userId, email: user.email })
+      .select({ id: partyMembers.userId, email: user.email, name: user.name })
       .from(partyMembers)
       .innerJoin(user, eq(user.id, partyMembers.userId))
       .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.status, 'approved'), eq(partyMembers.participates, true)))
@@ -92,9 +94,14 @@ export async function runDraw(
     }
   }
 
-  // Each email links to the reveal page, never names anyone (see emails.drawDone).
+  // Each email links to the reveal page, and names only the person it's to (see emails.drawDone).
+  const [message, values] = await Promise.all([loadPartyMessage(db, partyId, 'draw_email'), loadPartyValues(db, partyId)])
   const url = new URL(`/parties/${partyId}/recipient`, baseUrl).toString()
   const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
-  await Promise.all(people.map((p) => mailer.send(emails.drawDone(p.email, { partyName: party.name, url, from }))))
+  await Promise.all(
+    people.map((p) =>
+      mailer.send(emails.drawDone(p.email, { message: renderEmailMessage(message, { ...values, guest_name: p.name }), url, from })),
+    ),
+  )
   return { ok: true, value: { participants: people.length } }
 }

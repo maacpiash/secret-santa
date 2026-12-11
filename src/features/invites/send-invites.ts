@@ -5,10 +5,10 @@ import { requirePartyRole, type PartyAccessError } from '../../application/requi
 import { newInviteId, type Actor, type MemberRole, type PartyId, type Result } from '../../domain/types'
 import { user } from '../../infrastructure/data/auth-schema'
 import type { Db } from '../../infrastructure/data/client'
-import { invites, parties, partyMembers } from '../../infrastructure/data/schema'
+import { invites, partyMembers } from '../../infrastructure/data/schema'
 import type { Mailer } from '../../infrastructure/email'
 import { randomToken, sha256Hex } from '../../infrastructure/security/tokens'
-import { inviteEmail } from './invite-email'
+import { prepareInviteEmails } from './invite-email'
 import { inviteExpiresAt, isExpired } from '../../domain/invite-expiry'
 
 export type InviteDeps = { db: Db; mailer: Mailer; baseUrl: string; now?: () => Date; newToken?: () => string }
@@ -29,13 +29,8 @@ export async function sendInvites(
   const outcome: SendInvitesOutcome = { invited: [], alreadyMembers: [], alreadyInvited: [] }
   if (emails.length === 0) return { ok: true, value: outcome }
 
-  const [names, members, open] = await Promise.all([
-    db
-      .select({ partyName: parties.name, emailName: parties.emailName, inviterName: user.name })
-      .from(parties)
-      .innerJoin(user, eq(user.id, actor.id))
-      .where(eq(parties.id, partyId))
-      .get(),
+  const [inviteEmail, members, open] = await Promise.all([
+    prepareInviteEmails(db, { partyId, inviterId: actor.id, baseUrl }),
     // People who left or were removed are NOT here: inviting them is how they come back.
     db
       .select({ email: user.email })
@@ -51,6 +46,7 @@ export async function sendInvites(
       )
       .all(),
   ])
+  if (!inviteEmail) return { ok: false, error: 'party_not_found' }
   const memberEmails = new Set(members.map((m) => m.email))
   const openByEmail = new Map(open.map((i) => [i.email, i]))
 
@@ -90,9 +86,7 @@ export async function sendInvites(
       continue
     }
 
-    await mailer.send(
-      inviteEmail(email, { baseUrl, token, ...names!, role, expiresAt }),
-    )
+    await mailer.send(inviteEmail(email, { token, role, expiresAt }))
     outcome.invited.push(email)
   }
   return { ok: true, value: outcome }

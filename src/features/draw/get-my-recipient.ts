@@ -1,7 +1,9 @@
 // Who the logged-in user is buying for, after the draw. The only place that shows a pairing, and
 // it reads one row: the one where giver_id is the current user. No screen lists pairings, not even
-// for owners or the platform owner (AGENTS.md hard rule 2).
+// for owners or the platform owner (AGENTS.md hard rule 2). The hosts' note for this page (a
+// party message) is filled in here too, with that one name: only its reader sees it.
 import { and, eq } from 'drizzle-orm'
+import { loadPartyMessage, loadPartyValues, renderPageMessage } from '../../application/party-message'
 import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
 import type { Actor, IsoDate, PartyId, Result } from '../../domain/types'
 import { user } from '../../infrastructure/data/auth-schema'
@@ -15,6 +17,8 @@ export type MyRecipient = {
    * `no_recipient`: you were in the draw but your recipient has since gone (a manual fix for now).
    */
   outcome: { kind: 'buying_for'; name: string } | { kind: 'not_in_draw' } | { kind: 'no_recipient' }
+  /** The hosts' note, as HTML that's safe to put in the page as it is. Only with a recipient; null when they wrote none. */
+  message: string | null
 }
 
 export async function getMyRecipient(
@@ -33,8 +37,9 @@ export async function getMyRecipient(
       .where(eq(parties.id, partyId))
       .get(),
     db
-      .select({ participates: partyMembers.participates })
+      .select({ participates: partyMembers.participates, name: user.name })
       .from(partyMembers)
+      .innerJoin(user, eq(user.id, partyMembers.userId))
       .where(and(eq(partyMembers.partyId, partyId), eq(partyMembers.userId, actor.id)))
       .get(),
     db
@@ -51,5 +56,10 @@ export async function getMyRecipient(
     : me.participates
       ? { kind: 'no_recipient' }
       : { kind: 'not_in_draw' }
-  return { ok: true, value: { party, outcome } }
+  let message: string | null = null
+  if (mine) {
+    const [template, values] = await Promise.all([loadPartyMessage(db, partyId, 'reveal_page'), loadPartyValues(db, partyId)])
+    message = renderPageMessage(template, { ...values, guest_name: me.name, recipient_name: mine.name })
+  }
+  return { ok: true, value: { party, outcome, message } }
 }

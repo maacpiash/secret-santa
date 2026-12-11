@@ -1,7 +1,8 @@
 // Domain tables. Better Auth's tables (user, session, account, verification) live in ./auth-schema.ts.
 // Conventions: IDs are TEXT, timestamps are INTEGER unix ms, emails are stored trimmed + lowercased,
 // secret tokens are stored only as SHA-256 hex hashes. Rows are never hard-deleted except via party deletion
-// (and account deletion), apart from login_email_requests, which only keeps the last day.
+// (and account deletion), apart from login_email_requests and message_test_sends, which only keep recent
+// rows, and party_messages, deleted when a host goes back to the default message.
 
 import { sql } from 'drizzle-orm'
 import {
@@ -22,6 +23,7 @@ import {
   MEMBER_STATUSES,
   MEMBER_SOURCES,
   INVITE_KINDS,
+  PARTY_MESSAGE_KINDS,
   type PartyId,
   type UserId,
   type InviteId,
@@ -216,6 +218,50 @@ export const loginEmailRequests = sqliteTable(
   ],
 )
 
+// ─── party_messages ─────────────────────────────────────────────────────────
+// A party's own wording for a message (domain/party-messages.ts). No row: the default. Hosts write
+// it; other people read it, so body_html is only ever stored cleaned (infrastructure/content/).
+
+export const partyMessages = sqliteTable(
+  'party_messages',
+  {
+    partyId: text('party_id').$type<PartyId>().notNull().references(() => parties.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: PARTY_MESSAGE_KINDS }).notNull(),
+    /** Plain text with `{{placeholders}}`. Emails only. */
+    subject: text('subject'),
+    /** The button's words; the app sets where it goes. Emails only. */
+    buttonLabel: text('button_label'),
+    /** Cleaned HTML, placeholders written `{{name}}`. */
+    bodyHtml: text('body_html').notNull(),
+    updatedAt: ms('updated_at').notNull(),
+    /** Who saved it last. NULL once they delete their account. */
+    updatedBy: text('updated_by').$type<UserId>().references(() => user.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.partyId, t.kind] }),
+    check('party_messages_kind_ck', oneOf(t.kind, PARTY_MESSAGE_KINDS)),
+    check(
+      'party_messages_shape_ck',
+      // Explicit `is not null`: a CHECK that evaluates to NULL passes in SQLite.
+      sql`(${t.kind} = 'reveal_page' and ${t.subject} is null and ${t.buttonLabel} is null)
+       or (${t.kind} <> 'reveal_page' and ${t.subject} is not null and ${t.buttonLabel} is not null)`,
+    ),
+  ],
+)
+
+// ─── message_test_sends ─────────────────────────────────────────────────────
+// One row per test email a host sends themselves from the message editor, for the hourly cap
+// (features/parties/send-test-message.ts). Rows older than an hour are deleted as new ones come in.
+
+export const messageTestSends = sqliteTable(
+  'message_test_sends',
+  {
+    userId: text('user_id').$type<UserId>().notNull().references(() => user.id, { onDelete: 'cascade' }),
+    sentAt: ms('sent_at').notNull(),
+  },
+  (t) => [index('message_test_sends_user_idx').on(t.userId, t.sentAt), index('message_test_sends_time_idx').on(t.sentAt)],
+)
+
 // ─── Row types ──────────────────────────────────────────────────────────────
 
 export type Party = typeof parties.$inferSelect
@@ -227,3 +273,4 @@ export type NewPartyMember = typeof partyMembers.$inferInsert
 export type Assignment = typeof assignments.$inferSelect
 export type NewAssignment = typeof assignments.$inferInsert
 export type Exclusion = typeof exclusions.$inferSelect
+export type PartyMessage = typeof partyMessages.$inferSelect

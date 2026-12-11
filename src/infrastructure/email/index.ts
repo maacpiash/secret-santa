@@ -1,5 +1,6 @@
 // Email sending behind a tiny interface: Cloudflare Email Sending in production (./cloudflare.ts),
 // the console in local dev, and a capturing mailer in tests.
+import { escapeHtml } from '../content/escape-html'
 import { cloudflareMailer } from './cloudflare'
 
 /**
@@ -58,10 +59,14 @@ export function createMailer(env: MailerEnv): Mailer {
   return cloudflareMailer(env.EMAIL, { email: env.EMAIL_FROM, name: env.EMAIL_FROM_NAME }, sendingDomain(env))
 }
 
-const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!)
+/**
+ * A party's own message (application/party-message.ts), placeholders filled in, for the frame
+ * below to wrap. `html` was cleaned when the hosts saved it and its values escaped since, so it
+ * goes in as it is; everything else here is escaped.
+ */
+export type PartyEmailContent = { subject: string; buttonLabel: string; html: string; text: string }
 
-type Block = string | { strong: string } | { link: string; label: string }
+type Block = string | { strong: string } | { link: string; label: string } | { cleanHtml: string }
 
 /**
  * The HTML part, built from the same content as the text part. Everything is escaped: party and
@@ -72,10 +77,12 @@ function toHtml(blocks: Block[]): string {
     .map((b) =>
       typeof b === 'string'
         ? `<p style="margin:0 0 16px">${escapeHtml(b)}</p>`
-        : 'strong' in b
-          ? `<p style="margin:0 0 16px;font-size:28px;font-weight:700;letter-spacing:4px">${escapeHtml(b.strong)}</p>`
-          : `<p style="margin:0 0 16px"><a href="${escapeHtml(b.link)}" style="display:inline-block;padding:12px 20px;background:#b3261e;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${escapeHtml(b.label)}</a></p>` +
-            `<p style="margin:0 0 16px;font-size:13px;color:#555555">Or paste this link into your browser: ${escapeHtml(b.link)}</p>`,
+        : 'cleanHtml' in b
+          ? b.cleanHtml
+          : 'strong' in b
+            ? `<p style="margin:0 0 16px;font-size:28px;font-weight:700;letter-spacing:4px">${escapeHtml(b.strong)}</p>`
+            : `<p style="margin:0 0 16px"><a href="${escapeHtml(b.link)}" style="display:inline-block;padding:12px 20px;background:#b3261e;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">${escapeHtml(b.label)}</a></p>` +
+              `<p style="margin:0 0 16px;font-size:13px;color:#555555">Or paste this link into your browser: ${escapeHtml(b.link)}</p>`,
     )
     .join('')
   return `<!DOCTYPE html><html><body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1f1f1f"><div style="max-width:480px;margin:0 auto">${body}</div></body></html>`
@@ -91,20 +98,24 @@ export const emails = {
     html: toHtml(['Your Secret Santa code is', { strong: otp }, "It expires in 5 minutes. If you didn't ask for it, you can ignore this email."]),
   }),
 
-  /** `from`: the party's own sender, if it has one. */
+  /**
+   * The hosts' message (subject, words and button label), then what the app always says: that
+   * it's a co-host invite, the link, and who it's for and until when. `from`: the party's own
+   * sender, if it has one.
+   */
   partyInvite: (
     to: string,
-    p: { inviterName: string; partyName: string; url: string; expires: string; coHost: boolean; from?: Email['from'] },
+    p: { message: PartyEmailContent; url: string; expires: string; coHost: boolean; from?: Email['from'] },
   ): Email => {
-    const intro = `${p.inviterName} has invited you to join "${p.partyName}"${p.coHost ? ' as a co-host' : ''} on Secret Santa.`
+    const coHost = p.coHost ? "You're invited as a co-host, to help run the party." : null
     const outro = `The link is just for ${to} and works until ${p.expires}. If you weren't expecting it, you can ignore this email.`
     return {
       kind: 'invite',
       to,
       from: p.from,
-      subject: `${p.inviterName} invited you to ${p.partyName} on Secret Santa`,
-      text: `${intro}\n\nOpen this link to accept:\n\n${p.url}\n\n${outro}`,
-      html: toHtml([intro, { link: p.url, label: 'Accept the invite' }, outro]),
+      subject: p.message.subject,
+      text: [p.message.text, coHost, `${p.message.buttonLabel}\n${p.url}`, outro].filter(Boolean).join('\n\n'),
+      html: toHtml([{ cleanHtml: p.message.html }, ...(coHost ? [coHost] : []), { link: p.url, label: p.message.buttonLabel }, outro]),
     }
   },
 
@@ -122,21 +133,18 @@ export const emails = {
   },
 
   /**
-   * The draw is done. Only a link: the recipient's name stays behind the login, so a forwarded
-   * email, a shared inbox or a phone's notification preview gives nothing away.
+   * The draw is done: the hosts' message, then the link. Only a link: the recipient's name stays
+   * behind the login, so a forwarded email, a shared inbox or a phone's notification preview gives
+   * nothing away. (The message can't name them either: see domain/party-messages.ts.)
    */
-  drawDone: (to: string, p: { partyName: string; url: string; from?: Email['from'] }): Email => {
-    const intro = `Names have been drawn for "${p.partyName}".`
-    const outro = "We don't put the name in emails, so nobody who sees this one can find out. Keep it to yourself!"
-    return {
-      kind: 'draw',
-      to,
-      from: p.from,
-      subject: `Names are drawn for ${p.partyName}`,
-      text: `${intro}\n\nLog in to see who you're buying for:\n\n${p.url}\n\n${outro}`,
-      html: toHtml([intro, { link: p.url, label: "See who you're buying for" }, outro]),
-    }
-  },
+  drawDone: (to: string, p: { message: PartyEmailContent; url: string; from?: Email['from'] }): Email => ({
+    kind: 'draw',
+    to,
+    from: p.from,
+    subject: p.message.subject,
+    text: [p.message.text, `${p.message.buttonLabel}\n${p.url}`].filter(Boolean).join('\n\n'),
+    html: toHtml([{ cleanHtml: p.message.html }, { link: p.url, label: p.message.buttonLabel }]),
+  }),
 
   /** Someone left after the draw and this Santa takes over their recipient. A link only, like drawDone. */
   recipientChanged: (to: string, p: { partyName: string; url: string; from?: Email['from'] }): Email => {

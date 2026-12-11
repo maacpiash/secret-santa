@@ -60,19 +60,32 @@ describe('per-email sender', () => {
 })
 
 describe('email templates', () => {
-  it('escape user-typed names in the HTML part', () => {
-    const email = emails.partyInvite('ann@example.test', {
-      inviterName: '<b>Bob</b>',
-      partyName: 'Tom & Jerry\'s "party" <script>alert(1)</script>',
+  it('escape everything in the frame, and put the hosts’ already-clean message in as it is', () => {
+    const email = emails.partyInvite('ann+<x>@example.test', {
+      message: {
+        subject: 'Tom & Jerry\'s "party"',
+        buttonLabel: '<b>Come</b> & see',
+        html: '<p style="margin:0 0 16px;">Hi <strong>Ann</strong> &amp; co</p>',
+        text: 'Hi Ann & co',
+      },
       url: 'https://santa.example.test/i/abc?x=1&y=2',
       expires: 'Tue 22 December 2026',
-      coHost: false,
+      coHost: true,
     })
-    expect(email.html).not.toContain('<script>')
-    expect(email.html).not.toContain('<b>Bob</b>')
-    expect(email.html).toContain('Tom &amp; Jerry&#39;s &quot;party&quot; &lt;script&gt;')
+    expect(email.subject).toBe('Tom & Jerry\'s "party"') // a header, not HTML
+    expect(email.html).toContain('<p style="margin:0 0 16px;">Hi <strong>Ann</strong> &amp; co</p>')
+    expect(email.html).toContain('&lt;b&gt;Come&lt;/b&gt; &amp; see</a>')
     expect(email.html).toContain('href="https://santa.example.test/i/abc?x=1&amp;y=2"')
-    expect(email.text).toContain('Tom & Jerry\'s "party"') // the text part stays as typed
+    expect(email.html).toContain('ann+&lt;x&gt;@example.test')
+    expect(email.html).not.toContain('<x>')
+    expect(email.text).toBe(
+      [
+        'Hi Ann & co',
+        "You're invited as a co-host, to help run the party.",
+        '<b>Come</b> & see\nhttps://santa.example.test/i/abc?x=1&y=2',
+        "The link is just for ann+<x>@example.test and works until Tue 22 December 2026. If you weren't expecting it, you can ignore this email.",
+      ].join('\n\n'),
+    )
   })
 
   it('keep the login code email free of links', () => {

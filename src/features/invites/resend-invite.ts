@@ -3,10 +3,9 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
 import type { Actor, InviteId, PartyId, Result } from '../../domain/types'
-import { user } from '../../infrastructure/data/auth-schema'
-import { invites, parties } from '../../infrastructure/data/schema'
+import { invites } from '../../infrastructure/data/schema'
 import { randomToken, sha256Hex } from '../../infrastructure/security/tokens'
-import { inviteEmail } from './invite-email'
+import { prepareInviteEmails } from './invite-email'
 import { inviteExpiresAt } from '../../domain/invite-expiry'
 import type { InviteDeps } from './send-invites'
 
@@ -28,20 +27,8 @@ export async function resendInvite(
     .returning({ email: invites.email, role: invites.role })
   if (!updated) return { ok: false, error: 'invite_not_found' }
 
-  const names = await db
-    .select({ partyName: parties.name, emailName: parties.emailName, inviterName: user.name })
-    .from(parties)
-    .innerJoin(user, eq(user.id, actor.id))
-    .where(eq(parties.id, partyId))
-    .get()
-  await mailer.send(
-    inviteEmail(updated.email, {
-      baseUrl,
-      token,
-      ...names!,
-      role: updated.role ?? 'guest',
-      expiresAt,
-    }),
-  )
+  const inviteEmail = await prepareInviteEmails(db, { partyId, inviterId: actor.id, baseUrl })
+  if (!inviteEmail) return { ok: false, error: 'party_not_found' } // deleted since: the new link goes nowhere anyway
+  await mailer.send(inviteEmail(updated.email, { token, role: updated.role ?? 'guest', expiresAt }))
   return { ok: true, value: null }
 }
