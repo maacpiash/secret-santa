@@ -20,7 +20,9 @@
     "hono": "^4.13.23"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@cloudflare/vitest-plugin": "^1.11.3",
+    "@playwright/test": "^1.66.0",
     "auth": "^1.7.30",
     "drizzle-kit": "^0.31.11",
     "trix": "2.1.21",
