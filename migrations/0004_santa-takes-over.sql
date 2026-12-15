@@ -1,3 +1,19 @@
+-- Secret Santa: a web app for running Secret Santa gift swaps, with private draws.
+-- Copyright (C) 2026  Mohammad Abdul Ahad Chowdhury
+--
+-- This program is free software: you can redistribute it and/or modify
+-- it under the terms of the GNU Affero General Public License as published
+-- by the Free Software Foundation, either version 3 of the License, or
+-- (at your option) any later version.
+--
+-- This program is distributed in the hope that it will be useful,
+-- but WITHOUT ANY WARRANTY; without even the implied warranty of
+-- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+-- GNU Affero General Public License for more details.
+--
+-- You should have received a copy of the GNU Affero General Public License
+-- along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 -- Custom SQL migration file, put your code below! --
 -- When someone drops out after the draw, the Santa takes over: whoever drew them gets their
 -- recipient (product-rules.md, decision #45). Two triggers from 0001 change so the database

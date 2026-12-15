@@ -1,3 +1,20 @@
+/*
+ * Secret Santa: a web app for running Secret Santa gift swaps, with private draws.
+ * Copyright (C) 2026  Mohammad Abdul Ahad Chowdhury
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 // Party messages over HTTP: the editor's pages and their CSP, saving with and without JavaScript,
 // previews and test emails, and the hosts' words reaching invites, the draw and the reveal page.
 import { exports } from 'cloudflare:workers'

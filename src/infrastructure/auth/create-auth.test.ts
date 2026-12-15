@@ -1,3 +1,20 @@
+/*
+ * Secret Santa: a web app for running Secret Santa gift swaps, with private draws.
+ * Copyright (C) 2026  Mohammad Abdul Ahad Chowdhury
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 // The sign-up hook cleans every new account's name, however the account was made (a code
 // sign-up's name is cleaned by the form too; Google's comes straight from Google).
 import { eq } from 'drizzle-orm'
