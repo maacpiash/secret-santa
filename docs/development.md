@@ -60,7 +60,8 @@ The docs assume these exist:
   "db:migrate:local": "wrangler d1 migrations apply santa --local",
   "db:migrate:remote": "wrangler d1 migrations apply santa --remote",
   "postinstall": "bun scripts/vendor-trix.ts",
-  "vendor:trix": "bun scripts/vendor-trix.ts"
+  "vendor:trix": "bun scripts/vendor-trix.ts",
+  "link:skills": "bun scripts/link-skills.ts"
 }
 ```
 
