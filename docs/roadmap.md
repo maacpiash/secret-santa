@@ -36,15 +36,15 @@ Leaving, removal by a host (confirmed on a page after the draw) and account dele
 
 ### 6c. Who can't draw whom ✅
 
-Hosts mark pairs who mustn't draw each other (both ways) on `/parties/:id/exclusions`, while open; guests never see them. The draw reshuffles around them, or refuses if impossible; a takeover that would break one is repaired by moving one more person, or the draw is cancelled. Migrations 0005 (table) and 0006 (triggers). See [product-rules.md](product-rules.md#who-cant-draw-whom), decisions #49–52.
+Hosts mark pairs who mustn't draw each other (both ways) on `/parties/:id/exclusions`, while open; guests never see them. The draw reshuffles around them, or refuses if impossible; a takeover that would break one is repaired by moving one more person, or the draw is cancelled. Migrations 0005 (table) and 0006 (triggers). See [product-rules.md](product-rules.md#who-cant-draw-whom), [Let hosts keep pairs from drawing each other](decisions/024-let-hosts-keep-pairs-from-drawing-each-other.md) and [Repair the loop when someone drops out after the draw](decisions/023-repair-the-loop-when-someone-drops-out-after-the-draw.md).
 
 ### 7. Platform ✅
 
-`features/platform/`, for the platform owner only (anyone else gets a 404): `/platform` lists every party with its status, hosts (names and addresses) and member counts, **no pairings**; `/platform/organisers` invites organisers by email (resend, cancel) and removes the role (their parties carry on). `GET /o/:token` sets the join cookie so the invited address can sign up; `POST /o/:token` makes them an organiser in one guarded batch. Audit events `organiser_invite.*` and `organiser.removed`. See [product-rules.md](product-rules.md#organiser-invite-otoken), decisions #54–55.
+`features/platform/`, for the platform owner only (anyone else gets a 404): `/platform` lists every party with its status, hosts (names and addresses) and member counts, **no pairings**; `/platform/organisers` invites organisers by email (resend, cancel) and removes the role (their parties carry on). `GET /o/:token` sets the join cookie so the invited address can sign up; `POST /o/:token` makes them an organiser in one guarded batch. Audit events `organiser_invite.*` and `organiser.removed`. See [product-rules.md](product-rules.md#organiser-invite-otoken), [Make organisers by invite and give the platform owner an overview](decisions/025-make-organisers-by-invite-and-give-the-platform-owner-an-overview.md).
 
 ### 7b. Custom party messages ✅
 
-Hosts write the invite email, the draw email and a note on the reveal page in their own words, at `/parties/:id/messages`: a Trix editor (vendored, `bun run vendor:trix`), placeholders as chips (Insert field menu, or type `{{`), cleaned on the server (`infrastructure/content/`), saved with a guarded upsert while the message can still go out. Preview, "Email me a test" (10 an hour) and "Go back to the default". Migration 0007. See [product-rules.md](product-rules.md#custom-party-messages), decisions #57–60.
+Hosts write the invite email, the draw email and a note on the reveal page in their own words, at `/parties/:id/messages`: a Trix editor (vendored, `bun run vendor:trix`), placeholders as chips (Insert field menu, or type `{{`), cleaned on the server (`infrastructure/content/`), saved with a guarded upsert while the message can still go out. Preview, "Email me a test" (10 an hour) and "Go back to the default". Migration 0007. See [product-rules.md](product-rules.md#custom-party-messages), [Let hosts write party messages in a rich-text editor](decisions/026-let-hosts-write-party-messages-in-a-rich-text-editor.md).
 
 ## Next
 
@@ -71,6 +71,6 @@ Custom Domain, secrets, remote migrations, Google redirect URI, `pia.sh/santa`. 
 
 ## Open questions
 
-Decide these before building the step that needs them, then record the answer in [decisions.md](decisions.md):
+Decide these before building the step that needs them, then record the answer in [decisions/](decisions/index.md):
 
 - None open.

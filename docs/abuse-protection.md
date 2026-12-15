@@ -1,6 +1,6 @@
 # Abuse protection by route
 
-What limits floods, bots and guessing on each route. Details of the login limits are in [auth.md](auth.md#rate-limiting-and-bots); the reasons are in [decisions.md](decisions.md) (#39–#41).
+What limits floods, bots and guessing on each route. Details of the login limits are in [auth.md](auth.md#rate-limiting-and-bots); the reasons are in [Allow scripts only by nonce on the pages that need them](decisions/019-allow-scripts-only-by-nonce-on-the-pages-that-need-them.md) and [Guard the login email form with Turnstile and a daily cap](decisions/020-guard-the-login-email-form-with-turnstile-and-a-daily-cap.md).
 
 ## Everywhere, before any app code
 
@@ -44,7 +44,7 @@ The invite limit counts **form submissions, not addresses**: one send holds up t
 
 Every limiter and the Turnstile check **fail closed**: if the check itself errors or times out, the request is refused.
 
-The Turnstile check always asks Cloudflare's siteverify, except that `TURNSTILE_SITEVERIFY_URL` can point it at a fake on **localhost**, for the end-to-end tests (decision #65). Any other value is ignored, and a deployed Worker can't reach localhost, so the setting can't switch the check off in production.
+The Turnstile check always asks Cloudflare's siteverify, except that `TURNSTILE_SITEVERIFY_URL` can point it at a fake on **localhost**, for the end-to-end tests ([Test in real browsers with Playwright](decisions/028-test-in-real-browsers-with-playwright.md)). Any other value is ignored, and a deployed Worker can't reach localhost, so the setting can't switch the check off in production.
 
 ## Known gaps
 

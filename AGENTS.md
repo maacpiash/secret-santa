@@ -15,7 +15,7 @@ Secret Santa app on Cloudflare Workers: Hono + server-rendered `hono/jsx`, D1 vi
 | Tests | [docs/testing.md](docs/testing.md) |
 | Deploying | [docs/deployment.md](docs/deployment.md) |
 | What's next, open questions | [docs/roadmap.md](docs/roadmap.md) |
-| Why things are as they are (check before changing a design) | [docs/decisions.md](docs/decisions.md) |
+| Why things are as they are (check before changing a design) | [docs/decisions/](docs/decisions/index.md) |
 
 ## Before you finish
 

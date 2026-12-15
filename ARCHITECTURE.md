@@ -81,7 +81,7 @@ Feature folders are flat; a file's layer comes from its name (`routes.tsx`, verb
 
 These rules aren't enforced by tooling yet; `dependency-cruiser` rules are on the [roadmap](docs/roadmap.md).
 
-**Pragmatic exception:** use cases use Drizzle directly instead of repository interfaces. With one database and plain SQL, repositories would mostly pass calls through. The mailer, clock and token generation stay behind interfaces because tests replace them. See [docs/decisions.md](docs/decisions.md).
+**Pragmatic exception:** use cases use Drizzle directly instead of repository interfaces. With one database and plain SQL, repositories would mostly pass calls through. The mailer, clock and token generation stay behind interfaces because tests replace them. See [Organise code in flat feature folders](docs/decisions/008-organise-code-in-flat-feature-folders.md).
 
 ## Request lifecycle
 
