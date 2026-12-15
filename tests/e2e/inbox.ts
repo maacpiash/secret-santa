@@ -1,9 +1,9 @@
-// Everyone's email, read from what the console mailer prints in the server log (server.ts), as a
+// Everyone's email, read from what the console mailer prints in the server log (SERVER_LOG), as a
 // developer reads codes and links in `wrangler dev`. Emails go out after the response (waitUntil),
 // so every read waits for the email to turn up.
 import { readFileSync } from 'node:fs'
 import { expect } from '@playwright/test'
-import { SERVER_LOG } from './server'
+import { SERVER_LOG } from './env'
 
 export type Email = { to: string; subject: string; text: string }
 
@@ -29,6 +29,12 @@ export function allEmails(): Email[] {
  */
 export class Inbox {
 	private readonly read = new Set<number>()
+
+	constructor() {
+		// Only what's sent from now on: with `--ui` (or after an earlier run against the same server),
+		// the log already holds other tests' emails, codes and links that are used up.
+		for (let i = 0; i < allEmails().length; i++) this.read.add(i)
+	}
 
 	/** Waits for the next unread email to `address` that `matches`, and marks it read. */
 	async next(address: string, matches: (email: Email) => boolean = () => true): Promise<Email> {

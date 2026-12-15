@@ -5,7 +5,7 @@
 // same story over HTTP; this one presses the real buttons and fills in the real forms.
 import { expect, type Person, test, unique } from './fixtures'
 
-test.setTimeout(120_000)
+test.slow() // the longest spec: three times the usual time to finish
 
 test('a party, from setting it up to deleting it', async ({ host, newPerson, inbox }) => {
 	const partyName = unique('Office party')
