@@ -61,9 +61,12 @@ The docs assume these exist:
   "db:migrate:remote": "wrangler d1 migrations apply santa --remote",
   "postinstall": "bun scripts/vendor-trix.ts",
   "vendor:trix": "bun scripts/vendor-trix.ts",
-  "link:skills": "bun scripts/link-skills.ts"
+  "link:skills": "bun scripts/link-skills.ts",
+  "notices": "bun scripts/third-party-notices.ts"
 }
 ```
+
+After adding, removing or upgrading a dependency, run `bun run notices` to rewrite `THIRD-PARTY-NOTICES.md` (the licences of the packages the Worker bundles, and Trix), and commit it with the change.
 
 ## Everyday commands
 

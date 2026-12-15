@@ -15,7 +15,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply santa --remote",
     "postinstall": "bun scripts/vendor-trix.ts",
     "vendor:trix": "bun scripts/vendor-trix.ts",
-    "link:skills": "bun scripts/link-skills.ts"
+    "link:skills": "bun scripts/link-skills.ts",
+    "notices": "bun scripts/third-party-notices.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.30",
