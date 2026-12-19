@@ -71,7 +71,7 @@ ignorePatterns = ["worker-configuration.d.ts", "src/infrastructure/data/auth-sch
 "import/no-self-import" = "error"
 "import/no-useless-path-segments" = "warn"
 
-# Files are kebab-case (docs/conventions.md).
+# Files are kebab-case (.agents/docs/conventions.md).
 "unicorn/filename-case" = ["error", { case = "kebabCase" }]
 # Promises: `await` inside Promise.all([...]) runs the work one after another; a single promise
 # needs no Promise.all.

@@ -473,7 +473,7 @@ export function MessagePreview({ data }: { data: MessageEditorData }) {
 
 const RESET_EXPLAINED = 'Your wording goes, and the default is used from now on.'
 
-/** Confirmed in a popover, or on its own page without the Popover API (see conventions.md). */
+/** Confirmed in a popover, or on its own page without the Popover API (see .agents/docs/conventions.md). */
 function ResetControl({ url, kind }: { url: string; kind: PartyMessageKind }) {
 	return (
 		<>

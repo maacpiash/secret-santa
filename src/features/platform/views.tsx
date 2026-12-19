@@ -200,7 +200,7 @@ export function OrganisersPage(props: {
 const REMOVE_EXPLAINED =
 	"They won't be able to create new parties. They stay a host of the parties they already run, and those carry on."
 
-/** Confirmed in a popover, or on its own page without the Popover API (see conventions.md). */
+/** Confirmed in a popover, or on its own page without the Popover API (see .agents/docs/conventions.md). */
 function RemoveOrganiserControl({ organiser }: { organiser: { id: string; name: string } }) {
 	const url = `/platform/organisers/${organiser.id}/remove`
 	const dialog = `remove-${organiser.id}`

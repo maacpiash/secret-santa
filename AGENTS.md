@@ -5,7 +5,7 @@ Secret Santa app on Cloudflare Workers: Hono + server-rendered `hono/jsx`, D1 vi
 | Topic | Doc |
 |---|---|
 | Code layout, layer rules | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Coding conventions, adding a use case | [docs/conventions.md](docs/conventions.md) |
+| Coding conventions, adding a use case | [.agents/docs/conventions.md](.agents/docs/conventions.md) |
 | Roles, party lifecycle, privacy | [docs/product-rules.md](docs/product-rules.md) |
 | Tables, triggers, migrations | [docs/data-model.md](docs/data-model.md) |
 | Login and sign-up | [docs/auth.md](docs/auth.md) |

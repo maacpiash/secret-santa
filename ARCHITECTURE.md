@@ -62,7 +62,7 @@ scripts/vendor-trix.ts           copies the pinned Trix into public/vendor/trix/
 migrations/                      Drizzle-generated + custom SQL migrations (applied by Wrangler)
 ```
 
-Feature folders are flat; a file's layer comes from its name (`routes.tsx`, verb-first use cases, noun-named pure rules). See [docs/conventions.md](docs/conventions.md#inside-a-feature-folder).
+Feature folders are flat; a file's layer comes from its name (`routes.tsx`, verb-first use cases, noun-named pure rules). See [.agents/docs/conventions.md](.agents/docs/conventions.md#inside-a-feature-folder).
 
 ## Dependency rules
 

@@ -15,7 +15,7 @@ Request logs (Cloudflare's own, one per request) are kept too, with **query stri
 - In a route: `audit(c, event, fields)` (`presentation/audit.ts`) adds `userId`; `auditRefusal(...)` also adds `ip`. Log after the action succeeded.
 - Elsewhere (Better Auth hooks): `logEvent(event, fields)` (`infrastructure/log.ts`).
 - New event? Add it to the `AuditEvent` union and to the table below.
-- Errors stay `console.error`, also without secrets (see [conventions.md](conventions.md#style)).
+- Errors stay `console.error`, also without secrets (see [conventions.md](../.agents/docs/conventions.md#style)).
 
 ## Events
 

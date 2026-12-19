@@ -30,13 +30,13 @@ features/draw/
   - `input`: already validated by the route.
 - **Expected failures are return values**, not exceptions: `Result<T, E>` from `domain/types.ts`, i.e. `{ ok: true, value }` or `{ ok: false, error: 'party_not_open' }`. Reuse the database triggers' `RAISE` codes where they overlap. Routes map them to responses.
 - **Authorisation lives in the use case** (e.g. `requirePartyRole` from `application/`), so it holds whatever calls it. Middleware like `requireUser` is only a first gate.
-- Use Drizzle directly (no repositories). For join, lock and draw, use the guarded statements in [data-model.md](data-model.md#guarded-statements-race-safe-state-changes).
+- Use Drizzle directly (no repositories). For join, lock and draw, use the guarded statements in [data-model.md](../../docs/data-model.md#guarded-statements-race-safe-state-changes).
 
 ## Routes and views
 
 - Each feature exports one `Hono<AppEnv>` sub-app from `routes.tsx`, mounted in `src/index.tsx`.
 - Forms `POST`; success answers with a `303` redirect. Pass any user-supplied redirect through `safeNext()`. Exception: a response that must show a secret once (a new share link) renders the page directly, with `Cache-Control: no-store`.
-- **Validating input:** hand-written parsers, one per form, next to the route (`party-details.ts`, `email-list.ts`, `code-form.ts`); they return values or per-field errors. Read form fields with `formString()`, so a missing or repeated field is `''`. Any free text other people see (a person's or party's name) goes through `oneLine()` / `personName()` (`domain/text.ts`) and is counted in characters with `charCount()`. Addresses: `looksLikeEmail()`, then `normalizeEmail()`. Choices from a form are an allowlist (`role === 'owner' ? 'owner' : 'guest'`), and numbers from a query are whole and clamped. Ids from the URL need no format check: they're bound parameters, and one that matches nothing is a 404. Bodies over 64 KB are refused in `src/index.tsx`. See [Validate input with hand-written parsers](decisions/021-validate-input-with-hand-written-parsers.md) for why there's no schema library.
+- **Validating input:** hand-written parsers, one per form, next to the route (`party-details.ts`, `email-list.ts`, `code-form.ts`); they return values or per-field errors. Read form fields with `formString()`, so a missing or repeated field is `''`. Any free text other people see (a person's or party's name) goes through `oneLine()` / `personName()` (`domain/text.ts`) and is counted in characters with `charCount()`. Addresses: `looksLikeEmail()`, then `normalizeEmail()`. Choices from a form are an allowlist (`role === 'owner' ? 'owner' : 'guest'`), and numbers from a query are whole and clamped. Ids from the URL need no format check: they're bound parameters, and one that matches nothing is a 404. Bodies over 64 KB are refused in `src/index.tsx`. See [Validate input with hand-written parsers](../../docs/decisions/021-validate-input-with-hand-written-parsers.md) for why there's no schema library.
 - Read the current user from `c.var.user`, the database from `c.var.db`, Better Auth from `c.var.auth`, the mailer from `c.var.mailer` (sends after the response, via `waitUntil`).
 - Views are wrapped in `Layout`. No client framework, and JS only as a small, optional extra: by default the CSP (`presentation/security-headers.ts`) allows no scripts at all. A page that needs a script renders it inline with a fresh nonce and sets `inlineScriptCsp(nonce)` on every response that shows it (see `detailsPage()` in `features/parties/routes.tsx`). The page must still work without it. The one bigger script, the party message editor (Trix), is a file in `public/` loaded by nonce with `editorCsp(nonce)` (see `editorPage()`); without it, the page falls back to a plain text box.
 - **HTML from users** (party messages) only ever goes through `parseMessageHtml()` (`infrastructure/content/sanitise.ts`) on the way in and again on the way out, then `raw()` in a view. Never put other user HTML in a page or an email.
@@ -55,13 +55,13 @@ features/draw/
 - Files kebab-case (`bun run lint` checks). One use case per file.
 - Australian/British English in user-facing text and docs ("organiser", "authorise").
 - Comments explain *why*. Keep existing ones accurate when you change code.
-- Logs never hold secrets or personal data: no tokens, codes, links, cookies, email subjects or bodies (a code's subject is the code), and no addresses. Log what kind of thing failed (`email.kind`) and the error. Security and audit events go through `audit()` / `logEvent()`; see [logging.md](logging.md).
+- Logs never hold secrets or personal data: no tokens, codes, links, cookies, email subjects or bodies (a code's subject is the code), and no addresses. Log what kind of thing failed (`email.kind`) and the error. Security and audit events go through `audit()` / `logEvent()`; see [logging.md](../../docs/logging.md).
 
 ## Adding a use case
 
-1. Find the rule in [product-rules.md](product-rules.md). If it isn't there, ask.
-2. Schema change? Edit `src/infrastructure/data/schema.ts` → `bunx drizzle-kit generate --name=<kebab-case>` → review the SQL → `bun run db:migrate:local`. See [data-model.md](data-model.md#migrations-workflow).
+1. Find the rule in [product-rules.md](../../docs/product-rules.md). If it isn't there, ask.
+2. Schema change? Edit `src/infrastructure/data/schema.ts` → `bunx drizzle-kit generate --name=<kebab-case>` → review the SQL → `bun run db:migrate:local`. See [data-model.md](../../docs/data-model.md#migrations-workflow).
 3. Write the use case and its tests in `src/features/<feature>/`.
 4. Add the route and view. New feature? Mount its routes in `src/index.tsx`.
 5. `bun run typecheck && bun run lint && bun run test`, then try it in `bun run dev`.
-6. Tick it off in [roadmap.md](roadmap.md); record any design decision as a record in [decisions/](decisions/index.md).
+6. Tick it off in [roadmap.md](../../docs/roadmap.md); record any design decision as a record in [decisions/](../../docs/decisions/index.md).

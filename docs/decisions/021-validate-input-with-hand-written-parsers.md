@@ -41,7 +41,7 @@ The audit found gaps in *what* was checked, not in *how*: Google names, party na
 
 ### Confirmation
 
-`domain/text.test.ts`, the parser tests in each feature, `presentation/body-limit.test.ts`; [conventions.md](../conventions.md) asks for a parser per form.
+`domain/text.test.ts`, the parser tests in each feature, `presentation/body-limit.test.ts`; [conventions.md](../../.agents/docs/conventions.md) asks for a parser per form.
 
 ## Pros and Cons of the Options
 

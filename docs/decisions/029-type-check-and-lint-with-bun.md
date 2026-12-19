@@ -81,7 +81,7 @@ Chosen options: "`bun check`", "upgrade to 7.1.2", "`bun lint`, with type-aware 
 - Rules added to the defaults:
   - `import/no-restricted-paths` has one zone per feature, so features can't import each other (hard rule 1), and one per top-level folder, matching the table in ARCHITECTURE.md. Each error says which rule was broken. Test files are exempt (the zones target `!(*.test).{ts,tsx}`), because an integration test may use another feature to set up what it tests.
   - `import`: `no-cycle`, `no-duplicates`, `no-self-import` and `no-useless-path-segments`.
-  - `unicorn/filename-case` keeps file names kebab-case, as [conventions.md](../conventions.md) asks.
+  - `unicorn/filename-case` keeps file names kebab-case, as [conventions.md](../../.agents/docs/conventions.md) asks.
   - Four more unicorn rules, as warnings (which still fail `bun run lint`):
     - `no-await-in-promise-methods`: an `await` inside `Promise.all([...])` runs the work one after another instead of at the same time.
     - `no-single-promise-in-promise-methods`: one promise needs no `Promise.all`.
@@ -180,7 +180,7 @@ Each was turned on in a scratch copy and its findings counted.
 | `bun/no-side-effects-on-import` | 140 hits, nearly all from the editor script, which is wrapped in a function that runs as it loads. |
 | The rest of `unicorn` | All 138 rules were run on 20 December 2026: 34 fired, with 757 findings and no bugs. The biggest were `no-null` (190: the DOM, SQL `NULL` and Drizzle all use `null`), `no-await-expression-member` (177, nearly all in tests), `max-nested-calls` (145, ordinary Drizzle queries), `switch-case-braces` (36; `no-case-declarations` already catches the bug it guards against) and `no-array-sort` (34, nearly all in tests). `prefer-code-point`'s 5 hits all turn bytes into base64 and back, where `charCodeAt` and `fromCharCode` are right. Of the rules with no findings, those that catch bugs could be added as guards later. |
 | The rest of typescript-eslint | All 86 rules outside the defaults that aren't deprecated were run on 20 December 2026: 34 fired, with 3,186 findings. The biggest clash with the code's own conventions: `no-magic-numbers` (911: limits, HTTP statuses, money in cents), `prefer-readonly-parameter-types` (781), `explicit-function-return-type` (405), `naming-convention` (288), `promise-function-async` (154) and `strict-boolean-expressions` (91). `no-unnecessary-condition` (7) would do harm: it flags `if (!updated)` after a guarded `UPDATE … RETURNING`, where the types say the row is always there but it isn't when the guard matches nothing (hard rule 8). `consistent-return`'s 12 hits are Hono middleware, which returns a response or calls `next()`, and error mappers whose switches already handle every case. |
-| `bun/no-cast-to-brand` | 17 hits, all where an ID from the URL becomes a branded ID (`PartyId`, `UserId`). Those casts are by design: IDs from the URL need no format check, since they're bound parameters and one that matches nothing is a 404, and branded IDs are cast only at boundaries ([conventions.md](../conventions.md)). |
+| `bun/no-cast-to-brand` | 17 hits, all where an ID from the URL becomes a branded ID (`PartyId`, `UserId`). Those casts are by design: IDs from the URL need no format check, since they're bound parameters and one that matches nothing is a 404, and branded IDs are cast only at boundaries ([conventions.md](../../.agents/docs/conventions.md)). |
 
 ## More Information
 

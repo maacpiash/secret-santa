@@ -70,4 +70,4 @@ For the header: "`contextStorage()`", because passing the user through about 30 
 
 - 8 December 2026: server-rendered `hono/jsx` decided when the project was set up (`dd67e2c`, former decision 17).
 - 11 December 2026: `contextStorage()` for the header bar (`81dbbfa`, former decision 62).
-- Details: [ARCHITECTURE.md](../../ARCHITECTURE.md), [conventions.md](../conventions.md).
+- Details: [ARCHITECTURE.md](../../ARCHITECTURE.md), [conventions.md](../../.agents/docs/conventions.md).
