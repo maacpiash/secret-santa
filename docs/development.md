@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Bun 1.5 or later: package manager, script runner and type checker (`bun check`, which older versions lack)
+- Bun 1.5 or later: package manager, script runner, type checker (`bun check`) and linter (`bun lint`), which older versions lack
 - A Cloudflare account with Wrangler logged in (`bunx wrangler login`) for anything remote
 - A Google OAuth client (only needed to test Google sign-in)
 - Node, for the end-to-end tests (Playwright runs on Node), and its browsers: `bunx playwright install chromium firefox webkit`
@@ -53,6 +53,7 @@ The docs assume these exist:
   "deploy": "wrangler deploy --minify",
   "cf-typegen": "wrangler types --env-interface CloudflareBindings",
   "typecheck": "bun check && bun check -p tests/e2e",
+  "lint": "bun lint --max-warnings=0",
   "test": "vitest",
   "test:e2e": "playwright test -c tests/e2e",
   "auth:generate": "auth generate --config scripts/auth-cli.ts --adapter drizzle --dialect sqlite --output src/infrastructure/data/auth-schema.ts --yes",
@@ -74,6 +75,7 @@ After adding, removing or upgrading a dependency, run `bun run notices` to rewri
 |---|---|
 | Run locally | `bun run dev` |
 | Type-check | `bun run typecheck` |
+| Lint | `bun run lint` (`bun lint --fix` fixes what it can; the rules are in `bunfig.toml`) |
 | Tests | `bun run test` |
 | End-to-end tests (real browsers, port 8788) | `bun run test:e2e` |
 | Query local DB | `bunx wrangler d1 execute santa --local --command "select email, role from user"` |

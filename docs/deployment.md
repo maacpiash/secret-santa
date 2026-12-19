@@ -40,7 +40,7 @@ Production runs at **https://santa.ahadchowdhury.com** as a Cloudflare Worker wi
 ## Each deploy
 
 ```sh
-bun run typecheck && bun run test
+bun run typecheck && bun run lint && bun run test
 bun run db:migrate:remote        # only if there are new migrations
 bun run deploy
 ```

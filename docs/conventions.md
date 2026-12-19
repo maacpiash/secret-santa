@@ -63,5 +63,5 @@ features/draw/
 2. Schema change? Edit `src/infrastructure/data/schema.ts` → `bunx drizzle-kit generate --name=<kebab-case>` → review the SQL → `bun run db:migrate:local`. See [data-model.md](data-model.md#migrations-workflow).
 3. Write the use case and its tests in `src/features/<feature>/`.
 4. Add the route and view. New feature? Mount its routes in `src/index.tsx`.
-5. `bun run typecheck && bun run test`, then try it in `bun run dev`.
+5. `bun run typecheck && bun run lint && bun run test`, then try it in `bun run dev`.
 6. Tick it off in [roadmap.md](roadmap.md); record any design decision as a record in [decisions/](decisions/index.md).

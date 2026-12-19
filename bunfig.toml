@@ -33,3 +33,16 @@ useTabs = true
 semi = false
 singleQuote = true
 trailingComma = "es5"
+
+# `bun lint` (and `bun run lint`, which fails on warnings too): Bun's defaults, ESLint's and
+# typescript-eslint's recommended rules, plus the ones that need types. Each file is checked with
+# the tsconfig.json an editor would use for it, so tests/e2e/ gets Node's and the DOM's types.
+[lint]
+typeAware = true
+# Generated: Wrangler and Better Auth's CLI write these.
+ignorePatterns = ["worker-configuration.d.ts", "src/infrastructure/data/auth-schema.ts"]
+
+[lint.rules]
+# Async methods here implement interfaces that return a promise (Mailer.send, Better Auth's hooks).
+# Without `async`, a throw would escape as an exception instead of a rejected promise.
+"@typescript-eslint/require-await" = "off"

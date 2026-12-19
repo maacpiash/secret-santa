@@ -21,7 +21,7 @@ Nobody, including hosts, can see the full list of pairings in the app.
 | Web framework | [Hono](https://hono.dev) with server-rendered `hono/jsx` |
 | Database | Cloudflare D1 (SQLite) via [Drizzle ORM](https://orm.drizzle.team) |
 | Auth | [Better Auth](https://www.better-auth.com): email codes, magic links, Google |
-| Tooling | Bun: packages and type-checking (`bun check`); the app runs on workerd |
+| Tooling | Bun: packages, type-checking (`bun check`) and linting (`bun lint`); the app runs on workerd |
 | Tests | Vitest 4 with `@cloudflare/vitest-plugin`; Playwright for end-to-end tests in real browsers |
 
 ## Getting started
@@ -44,6 +44,7 @@ To log in the first time, use the address in `PLATFORM_OWNER_EMAIL`. That accoun
 |---|---|
 | `bun run dev` | Local dev server (workerd + local D1) |
 | `bun run typecheck` | `bun check` for the app and for the end-to-end tests |
+| `bun run lint` | `bun lint` with the rules that need types; fails on warnings too |
 | `bun run test` | Vitest (tests run inside workerd) |
 | `bun run test:e2e` | Playwright: Chromium, Firefox and WebKit against `wrangler dev` on port 8788 |
 | `bun run cf-typegen` | Regenerate `worker-configuration.d.ts` after changing `wrangler.jsonc` |
