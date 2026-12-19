@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Bun (package manager and script runner)
+- Bun 1.5 or later: package manager, script runner and type checker (`bun check`, which older versions lack)
 - A Cloudflare account with Wrangler logged in (`bunx wrangler login`) for anything remote
 - A Google OAuth client (only needed to test Google sign-in)
 - Node, for the end-to-end tests (Playwright runs on Node), and its browsers: `bunx playwright install chromium firefox webkit`
@@ -52,7 +52,7 @@ The docs assume these exist:
   "dev": "wrangler dev",
   "deploy": "wrangler deploy --minify",
   "cf-typegen": "wrangler types --env-interface CloudflareBindings",
-  "typecheck": "tsc --noEmit && tsc -p tests/e2e",
+  "typecheck": "bun check && bun check -p tests/e2e",
   "test": "vitest",
   "test:e2e": "playwright test -c tests/e2e",
   "auth:generate": "auth generate --config scripts/auth-cli.ts --adapter drizzle --dialect sqlite --output src/infrastructure/data/auth-schema.ts --yes",

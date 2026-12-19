@@ -19,7 +19,7 @@ Secret Santa app on Cloudflare Workers: Hono + server-rendered `hono/jsx`, D1 vi
 
 ## Before you finish
 
-`bun run typecheck && bun run test` must pass. Bun is the package manager only; code runs on workerd, so no `Bun.*` APIs.
+`bun run typecheck && bun run test` must pass. Bun installs packages and type-checks; the code runs on workerd, so no `Bun.*` APIs.
 
 ## Hard rules (ask before breaking any)
 
