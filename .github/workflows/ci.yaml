@@ -1,0 +1,199 @@
+# CI for Secret Santa (Hono on Cloudflare Workers + D1, Bun)
+# Order: cheap and static first, expensive last. Steps run in sequence in one
+# job, so the first failure stops everything after it.
+name: CI
+
+on:
+    push:
+        branches: [trunk, prod]
+        paths-ignore:
+            - '**.md'
+            - 'docs/**'
+            - '.agents/**'
+    pull_request:
+        paths-ignore:
+            - '**.md'
+            - 'docs/**'
+            - '.agents/**'
+    workflow_dispatch:
+    schedule:
+        # Weekly re-run so new CVEs and new OpenGrep rules are caught even
+        # when the code hasn't changed (Mon 08:17 Sydney, AEDT).
+        - cron: '17 21 * * 0'
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    # A newer push to the same branch cancels the older run, except on prod,
+    # where every commit gets a complete run.
+    cancel-in-progress: ${{ github.ref != 'refs/heads/prod' }}
+
+env:
+    # Renovate keeps these up to date (see .github/renovate.json).
+    # renovate: datasource=github-releases depName=gitleaks/gitleaks extractVersion=^v(?<version>.*)$
+    GITLEAKS_VERSION: 8.30.1
+    # renovate: datasource=github-releases depName=anchore/grant
+    GRANT_VERSION: v0.8.0
+    # renovate: datasource=github-releases depName=opengrep/opengrep
+    OPENGREP_VERSION: v2.1.0
+    # Cosign checks OpenGrep's release signature. The installer's verify command
+    # is written for cosign 2.x, so renovate.json holds it on 2.x.
+    # renovate: datasource=github-releases depName=sigstore/cosign
+    COSIGN_VERSION: v2.6.6
+    # Commit of github.com/opengrep/opengrep-rules (bump by hand now and then).
+    OPENGREP_RULES_REF: f1d2b562b414783763fd02a6ed2736eaed622efa
+
+jobs:
+    pipeline:
+        name: Checks, build and tests
+        runs-on: ubuntu-24.04
+        timeout-minutes: 25
+
+        steps:
+            - name: Check out (full history, for Gitleaks)
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Install Cosign (verifies the OpenGrep binary)
+              uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+              with:
+                  cosign-release: ${{ env.COSIGN_VERSION }}
+
+            - name: Install scanners (Gitleaks, Grant, OpenGrep)
+              run: |
+                  set -euo pipefail
+                  mkdir -p "$HOME/.local/bin"
+                  echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+                  cd "$RUNNER_TEMP"
+
+                  # Gitleaks: release tarball, checked against the published checksums
+                  base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+                  tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+                  sums="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+                  curl -fsSLO "$base/$tarball"
+                  curl -fsSLO "$base/$sums"
+                  sha256sum --check --ignore-missing "$sums"
+                  tar -xzf "$tarball" -C "$HOME/.local/bin" gitleaks
+
+                  # Grant and OpenGrep: official installers, pinned to the release tag.
+                  # Grant's checks the binary's checksum; OpenGrep's checks its Cosign
+                  # signature, and --verify-signatures makes that check mandatory.
+                  curl -fsSL "https://raw.githubusercontent.com/anchore/grant/${GRANT_VERSION}/install.sh" \
+                    | sh -s -- -b "$HOME/.local/bin" "$GRANT_VERSION"
+                  curl -fsSL "https://raw.githubusercontent.com/opengrep/opengrep/${OPENGREP_VERSION}/install.sh" \
+                    | bash -s -- -v "$OPENGREP_VERSION" --verify-signatures
+
+                  "$HOME/.local/bin/gitleaks" version
+                  "$HOME/.local/bin/grant" version
+                  "$HOME/.local/bin/opengrep" --version
+
+            # 1. Secrets: first, before any dependency is installed
+            - name: Gitleaks (secrets in full git history)
+              run: gitleaks git --redact --verbose --no-banner .
+
+            # 2. Dependencies, exactly as locked
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  # reads "packageManager": "bun@x.y.z" from package.json
+                  bun-version-file: package.json
+
+            - name: Install dependencies (frozen lockfile)
+              run: bun install --frozen-lockfile
+
+            # 3. Lint and typecheck
+            - name: Lint and format check
+              run: |
+                  bun run lint
+                  bun fmt --check
+
+            - name: Typecheck (bun check, app and E2E tests)
+              run: bun run typecheck
+
+            - name: Binding types up to date
+              run: |
+                  bun run cf-typegen
+                  git diff --exit-code -- worker-configuration.d.ts
+
+            # 4. Supply chain: SBOM of what actually ships, then licences, then CVEs
+            - name: Install production dependencies only (for the SBOM)
+              run: |
+                  set -euo pipefail
+                  mkdir -p "$RUNNER_TEMP/prod"
+                  cp package.json bun.lock "$RUNNER_TEMP/prod/"
+                  cd "$RUNNER_TEMP/prod"
+                  # --omit drops optional peers (drizzle-kit, vite, esbuild...): tools, not shipped
+                  bun install --production --frozen-lockfile --ignore-scripts --omit=optional --omit=peer
+
+            - name: Syft (SBOM)
+              uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+              with:
+                  path: ${{ runner.temp }}/prod
+                  format: spdx-json
+                  output-file: sbom.spdx.json
+                  upload-artifact: true
+
+            - name: Grant (licence policy in .github/grant.yaml)
+              run: grant check -c .github/grant.yaml sbom.spdx.json
+
+            - name: Grype (known vulnerabilities)
+              uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+              with:
+                  sbom: sbom.spdx.json
+                  fail-build: true
+                  severity-cutoff: high
+                  only-fixed: true # fail only when an upgrade exists
+                  output-format: table
+                  cache-db: true
+
+            # 5. SAST
+            - name: OpenGrep (SAST)
+              run: |
+                  set -euo pipefail
+                  rules="$RUNNER_TEMP/opengrep-rules"
+                  git init -q "$rules"
+                  git -C "$rules" fetch -q --depth 1 https://github.com/opengrep/opengrep-rules "$OPENGREP_RULES_REF"
+                  git -C "$rules" checkout -q FETCH_HEAD
+
+                  extra=()
+                  # Optional: your own rules (e.g. party-ownership checks) in .opengrep/
+                  if [ -d .opengrep ]; then extra+=(--config .opengrep); fi
+
+                  opengrep scan --error \
+                    --config "$rules/typescript" \
+                    --config "$rules/javascript" \
+                    "${extra[@]}" \
+                    --severity ERROR --severity WARNING \
+                    --jobs 2 --max-memory 2048 \
+                    .
+
+            # 6. Build: bundle the Worker exactly as `deploy` would, without deploying
+            - name: Build
+              run: bunx wrangler deploy --dry-run --minify --outdir dist
+
+            # 7. Tests
+            # `bun run test`, not `bun test`: the latter is Bun's own test runner
+            - name: Unit and integration tests (Vitest in workerd)
+              run: bun run test --run
+
+            # 8. E2E (Playwright; tests/e2e/server.ts starts the app)
+            - name: Install Playwright browsers
+              run: bunx playwright install --with-deps chromium firefox webkit
+
+            - name: E2E tests
+              run: bun run test:e2e
+
+            - name: Upload Playwright report
+              if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: playwright-report
+                  path: |
+                      .wrangler/e2e/report/
+                      .wrangler/e2e/results/
+                  retention-days: 7
+                  if-no-files-found: ignore

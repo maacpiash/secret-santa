@@ -1,0 +1,12 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": ["config:recommended", "helpers:pinGitHubActionDigests", "customManagers:githubActionsVersions"],
+	"minimumReleaseAge": "3 days",
+	"packageRules": [
+		{
+			"description": "OpenGrep's installer verifies with cosign 2.x commands",
+			"matchDepNames": ["sigstore/cosign"],
+			"allowedVersions": "<3"
+		}
+	]
+}
