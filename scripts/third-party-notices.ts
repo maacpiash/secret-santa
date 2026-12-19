@@ -17,8 +17,9 @@
  */
 // Writes THIRD-PARTY-NOTICES.md: the licence of every package that ships with the app. That's
 // what Wrangler bundles into the Worker (found from esbuild's metafile, so a package only a test
-// or a tool uses isn't listed) and Trix, which browsers load from public/vendor/trix/. Run it
-// again whenever a dependency is added, removed or upgraded:
+// or a tool uses isn't listed) and Trix, which browsers load from public/vendor/trix/, with the
+// packages its file bundles (DOMPurify). Run it again whenever a dependency is added, removed or
+// upgraded:
 //
 //   bun run notices
 //
@@ -116,7 +117,29 @@ function readPackage(dir: string): Package {
 	}
 }
 
-const packages = [...bundledPackageDirs(), join(root, 'node_modules/trix')]
+/**
+ * Trix, and the dependencies its browser file bundles (DOMPurify), resolved as Node would from
+ * Trix's folder. Throws if the vendored file bundles a different version from the one installed.
+ */
+function browserPackageDirs(): string[] {
+	const trix = join(root, 'node_modules/trix')
+	const bundle = readFileSync(join(root, 'public/vendor/trix/trix.umd.min.js'), 'utf8').toLowerCase()
+	const { dependencies = {} } = JSON.parse(readFileSync(join(trix, 'package.json'), 'utf8')) as {
+		dependencies?: Record<string, string>
+	}
+	const dirs = Object.keys(dependencies).map((name) => {
+		const nested = join(trix, 'node_modules', name)
+		const dir = existsSync(nested) ? nested : join(root, 'node_modules', name)
+		const { version } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as PackageJson
+		if (!bundle.includes(`@license ${name} ${version}`)) {
+			throw new Error(`public/vendor/trix/ doesn't bundle ${name} ${version}: run \`bun run vendor:trix\``)
+		}
+		return dir
+	})
+	return [trix, ...dirs]
+}
+
+const packages = [...bundledPackageDirs(), ...browserPackageDirs()]
 	.map(readPackage)
 	.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version, undefined, { numeric: true }))
 
@@ -133,7 +156,7 @@ const fence = '````'
 const lines = [
 	'# Third-party notices',
 	'',
-	'Secret Santa is licensed under the GNU Affero General Public License, version 3 or later ([LICENSE](LICENSE)). It ships with the open-source packages below: the ones bundled into the Worker, and Trix, which browsers load from `public/vendor/trix/`. Each is used under its own licence, reproduced in full.',
+	'Secret Santa is licensed under the GNU Affero General Public License, version 3 or later ([LICENSE](LICENSE)). It ships with the open-source packages below: the ones bundled into the Worker, and Trix, which browsers load from `public/vendor/trix/`, with the DOMPurify its file bundles. Each is used under its own licence, reproduced in full.',
 	'',
 	'Packages used only to build, test or develop the app (TypeScript, Vitest, Playwright, Wrangler and the like) are not part of what runs, and are not listed.',
 	'',
