@@ -1,7 +1,7 @@
 {
   "name": "secret-santa",
   "type": "module",
-  "license": "AGPL-3.0-only",
+  "license": "AGPL-3.0-or-later",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy --minify",
