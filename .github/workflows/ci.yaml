@@ -134,7 +134,10 @@ jobs:
                   mkdir -p "$RUNNER_TEMP/prod"
                   cp package.json bun.lock "$RUNNER_TEMP/prod/"
                   cd "$RUNNER_TEMP/prod"
-                  bun install --production --frozen-lockfile --ignore-scripts
+                  # --omit drops optional and peer packages (drizzle-kit, vite, esbuild...): build
+                  # tools, not shipped. Syft also reads binaries, and esbuild's would add Go
+                  # modules with no licence (github.com/evanw/esbuild, golang.org/x/sys).
+                  bun install --production --frozen-lockfile --ignore-scripts --omit=optional --omit=peer
 
             - name: Syft (SBOM)
               env:
