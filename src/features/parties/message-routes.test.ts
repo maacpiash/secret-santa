@@ -60,11 +60,11 @@ function request(path: string, opts: { cookie?: string; form?: Record<string, st
 /** The page's text, as someone reads it. */
 const textOf = (html: string) =>
 	html
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/&#39;/g, "'")
-		.replace(/&quot;/g, '"')
-		.replace(/&amp;/g, '&')
-		.replace(/\s+/g, ' ')
+		.replaceAll(/<[^>]+>/g, ' ')
+		.replaceAll('&#39;', "'")
+		.replaceAll('&quot;', '"')
+		.replaceAll('&amp;', '&')
+		.replaceAll(/\s+/g, ' ')
 
 const stored = (db: Db, partyId: PartyId, kind: PartyMessageKind) =>
 	db

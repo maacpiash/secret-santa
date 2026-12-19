@@ -71,7 +71,7 @@
 
 	/** @param {string} value */
 	const escapeHtml = (value) =>
-		value.replace(
+		value.replaceAll(
 			/[&<>"']/g,
 			(ch) =>
 				/** @type {Record<string, string>} */ ({
@@ -375,7 +375,7 @@
 			matches = placeholders.filter(
 				(p) =>
 					p.name.includes(query) ||
-					p.label.toLowerCase().includes(query.replace(/_/g, " ")),
+					p.label.toLowerCase().includes(query.replaceAll("_", " ")),
 			);
 			if (matches.length === 0) return close();
 			active = Math.min(active, matches.length - 1);

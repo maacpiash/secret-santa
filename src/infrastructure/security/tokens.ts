@@ -20,8 +20,8 @@
 
 const base64url = (bytes: Uint8Array) =>
 	btoa(String.fromCharCode(...bytes))
-		.replace(/\+/g, '-')
-		.replace(/\//g, '_')
+		.replaceAll('+', '-')
+		.replaceAll('/', '_')
 		.replace(/=+$/, '')
 
 /** 32 random bytes → 43 URL-safe characters. */

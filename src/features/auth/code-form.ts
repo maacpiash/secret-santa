@@ -25,7 +25,7 @@ export const MAX_NAME_LENGTH = MAX_PERSON_NAME_LENGTH
  * and spaces and hyphens ("493 817", "493-817") are dropped. Anything else is left for the
  * 6-digit check to refuse.
  */
-export const readCode = (value: string) => value.normalize('NFKC').replace(/[\s-]/g, '')
+export const readCode = (value: string) => value.normalize('NFKC').replaceAll(/[\s-]/g, '')
 
 /**
  * The person's name, on one line (domain/text.ts): no line breaks, control characters or bidi

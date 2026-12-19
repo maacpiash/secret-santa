@@ -141,7 +141,7 @@ const NAMED_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quo
  * and numeric ones. Any other named entity stays as written: it then shows as typed, which is safe.
  */
 export function decodeEntities(value: string): string {
-	return value.replace(
+	return value.replaceAll(
 		/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+));?/gi,
 		(whole, hex?: string, dec?: string, name?: string) => {
 			if (name !== undefined)
@@ -164,7 +164,7 @@ const cleanText = (raw: string) =>
 	decodeEntities(raw)
 		.normalize('NFC')
 		.replace(UNWANTED, '')
-		.replace(/[\t\n\f\r ]+/g, ' ')
+		.replaceAll(/[\t\n\f\r ]+/g, ' ')
 
 /** Text, with each `{{name}}` in it split out as a placeholder. */
 function textNodes(text: string): MessageNode[] {
@@ -320,7 +320,7 @@ function prune(nodes: MessageNode[]): MessageNode[] {
 	let text = ''
 	const flush = () => {
 		// Each piece had its spaces collapsed; where two meet (across a tag that went), they could double.
-		if (text) kept.push(...textNodes(text.replace(/ {2,}/g, ' ')))
+		if (text) kept.push(...textNodes(text.replaceAll(/ {2,}/g, ' ')))
 		text = ''
 	}
 	for (const node of nodes) {
@@ -388,7 +388,7 @@ export function toEditorHtml(nodes: readonly MessageNode[], label: (name: string
 			if (text === null) return escapeHtml(`{{${name}}}`)
 			const attachment = { content: placeholderChip(text), contentType: PLACEHOLDER_CONTENT_TYPE, field: name }
 			// Angle brackets escaped inside the JSON, as Trix writes it, so its paste sanitiser keeps it.
-			const json = JSON.stringify(attachment).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+			const json = JSON.stringify(attachment).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e')
 			return `<figure data-trix-attachment="${escapeHtml(json)}" data-trix-content-type="${PLACEHOLDER_CONTENT_TYPE}"></figure>`
 		},
 	})
@@ -403,7 +403,7 @@ export const placeholderChip = (label: string) => `<span class="placeholder-chip
  */
 export function textToMessageHtml(text: string): string {
 	return text
-		.replace(/\r\n?/g, '\n')
+		.replaceAll(/\r\n?/g, '\n')
 		.split(/\n[ \t]*\n\s*/)
 		.map((paragraph) => paragraph.trim())
 		.filter(Boolean)
@@ -440,7 +440,7 @@ export function textLength(nodes: readonly MessageNode[]): number {
 export const isBlank = (nodes: readonly MessageNode[]): boolean =>
 	nodes.every((node) =>
 		node.type === 'text'
-			? !node.text.replace(/\u00a0/g, ' ').trim()
+			? !node.text.replaceAll('\u00a0', ' ').trim()
 			: node.type === 'element'
 				? isBlank(node.children)
 				: false

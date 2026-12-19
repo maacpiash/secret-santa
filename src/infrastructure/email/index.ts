@@ -44,7 +44,7 @@ export interface Mailer {
 export function sendAfterResponse(mailer: Mailer, ctx: Pick<ExecutionContext, 'waitUntil'>): Mailer {
 	return {
 		async send(email) {
-			ctx.waitUntil(mailer.send(email).catch((err) => console.error('Email failed', email.kind, err)))
+			ctx.waitUntil(mailer.send(email).catch((err: unknown) => console.error('Email failed', email.kind, err)))
 		},
 	}
 }

@@ -31,8 +31,8 @@ export const joinCookies = (...parts: (string | string[])[]) => parts.flat().fil
 /** Base64url without padding, as in a JWT. */
 export const b64url = (bytes: Uint8Array | string) =>
 	btoa(typeof bytes === 'string' ? bytes : String.fromCharCode(...bytes))
-		.replace(/\+/g, '-')
-		.replace(/\//g, '_')
+		.replaceAll('+', '-')
+		.replaceAll('/', '_')
 		.replace(/=+$/, '')
 
 export async function fakeGoogle(profile: { sub: string; email: string; email_verified?: boolean }) {

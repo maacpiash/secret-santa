@@ -47,6 +47,6 @@ export async function findInviteByToken(db: Db, token: string) {
 		.where(eq(invites.tokenHash, await sha256Hex(token)))
 		.get()
 	// The CHECK guarantees party invites have both; narrowing for TypeScript.
-	if (!row || row.kind !== 'party' || !row.partyId || !row.role) return undefined
+	if (row?.kind !== 'party' || !row.partyId || !row.role) return undefined
 	return { ...row, partyId: row.partyId, role: row.role }
 }

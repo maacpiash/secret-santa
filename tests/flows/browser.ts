@@ -156,5 +156,5 @@ export class Browser {
 export const textIn = (html: string, pattern: RegExp) =>
 	pattern
 		.exec(html)?.[1]
-		?.replace(/<[^>]+>/g, '')
+		?.replaceAll(/<[^>]+>/g, '')
 		.trim()

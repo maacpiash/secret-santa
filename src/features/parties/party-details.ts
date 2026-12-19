@@ -128,18 +128,18 @@ export const isValidEmailName = (value: string) =>
 export function toEmailName(partyName: string, reserved: ReadonlySet<string> = new Set(RESERVED_EMAIL_NAMES)): string {
 	const slug = partyName
 		.normalize('NFKD')
-		.replace(/[\u0300-\u036f]/g, '') // "Noël" → "Noel"
+		.replaceAll(/[\u0300-\u036f]/g, '') // "Noël" → "Noel"
 		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
+		.replaceAll(/[^a-z0-9]+/g, '-')
 		.slice(0, MAX_EMAIL_NAME_LENGTH)
-		.replace(/^-+|-+$/g, '')
+		.replaceAll(/^-+|-+$/g, '')
 	if (!slug) return 'party'
 	return reserved.has(slug) ? `${slug.slice(0, MAX_EMAIL_NAME_LENGTH - 6)}-party` : slug
 }
 
 /** '' → null (no budget); '50', '$49.95', '1,000' → cents; anything else → undefined (invalid). */
 export function parseBudget(raw: string): number | null | undefined {
-	const value = raw.trim().replace(/^\$/, '').replace(/,/g, '')
+	const value = raw.trim().replace(/^\$/, '').replaceAll(',', '')
 	if (!value) return null
 	const match = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(value)
 	if (!match) return undefined

@@ -30,7 +30,7 @@ export function parseEmailList(raw: string): EmailList {
 	const invalid: string[] = []
 	for (const part of raw.split(/[\s,;]+/)) {
 		// Pasted from a mail client: "Name <a@b.com>" → a@b.com
-		const value = normalizeEmail(part.replace(/^<|>$/g, ''))
+		const value = normalizeEmail(part.replaceAll(/^<|>$/g, ''))
 		if (!value) continue
 		if (looksLikeEmail(value)) seen.add(value)
 		else invalid.push(part.trim())

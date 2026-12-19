@@ -144,7 +144,7 @@ describe('Content-Security-Policy', () => {
 						form: { name: '', budget: 'oops', swapDate: '', emailName: '', ...form },
 					})
 				).text()
-				return html.match(/<strong class="email-address">(.*?)<\/strong>/s)?.[1]?.replace(/<[^>]+>/g, '')
+				return html.match(/<strong class="email-address">(.*?)<\/strong>/s)?.[1]?.replaceAll(/<[^>]+>/g, '')
 			}
 			expect(await shown({ name: 'Noël at Mum’s' })).toBe(`noel-at-mum-s@${domain}`)
 			expect(await shown({ name: 'Anything', emailName: 'SydGang' })).toBe(`sydgang@${domain}`)

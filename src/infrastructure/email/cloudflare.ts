@@ -28,8 +28,8 @@ export type Sender = { email: string; name: string }
  */
 export const headerValue = (value: string) =>
 	value
-		.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
-		.replace(/ {2,}/g, ' ')
+		.replaceAll(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+		.replaceAll(/ {2,}/g, ' ')
 		.trim()
 
 /** `domain`: where per-email senders live (`<localPart>@domain`); onboarded, so any local part can send. */

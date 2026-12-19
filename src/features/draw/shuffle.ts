@@ -75,7 +75,7 @@ export function drawLoopAvoiding<T>(people: readonly T[], randomInt: RandomInt, 
 	}
 
 	const order = searchLoop(shuffle(people, randomInt), randomInt, allowed)
-	return order && order.map((giver, i) => ({ giver, recipient: order[(i + 1) % order.length] }))
+	return order?.map((giver, i) => ({ giver, recipient: order[(i + 1) % order.length] })) ?? null
 }
 
 /** Depth-first search for an allowed loop, trying people in random order at each step. */

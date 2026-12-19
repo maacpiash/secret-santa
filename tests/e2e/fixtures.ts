@@ -41,7 +41,7 @@ export const test = base.extend<Fixtures>({
 		await use(async (name, options = {}) => {
 			const context = await newBrowser(browser, problems, options.storageState)
 			contexts.push(context)
-			const email = options.email ?? fresh(name.toLowerCase().replace(/\W+/g, '-'))
+			const email = options.email ?? fresh(name.toLowerCase().replaceAll(/\W+/g, '-'))
 			return new Person(name, email, await context.newPage(), inbox)
 		})
 		for (const context of contexts) await context.close()

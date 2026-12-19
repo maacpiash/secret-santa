@@ -79,11 +79,11 @@ type TextOptions = { fill: Fill; heading: string }
 
 function plainText(nodes: readonly MessageNode[], options: TextOptions): string {
 	return textOf(nodes, options)
-		.replace(/\u00a0/g, ' ')
+		.replaceAll('\u00a0', ' ')
 		.split('\n')
 		.map((line) => line.trimEnd())
 		.join('\n')
-		.replace(/\n{3,}/g, '\n\n')
+		.replaceAll(/\n{3,}/g, '\n\n')
 		.trim()
 }
 
@@ -107,7 +107,7 @@ function textOf(nodes: readonly MessageNode[], options: TextOptions): string {
 				// An item's later lines (and any list inside it) line up under its first.
 				const body = textOf(child.children, options)
 					.trim()
-					.replace(/\n+/g, `\n${' '.repeat(marker.length)}`)
+					.replaceAll(/\n+/g, `\n${' '.repeat(marker.length)}`)
 				return `${marker}${body}`
 			})
 			out += `\n\n${items.filter(Boolean).join('\n')}\n\n`
@@ -115,7 +115,7 @@ function textOf(nodes: readonly MessageNode[], options: TextOptions): string {
 			// On one line, so the mark is before all of it.
 			out += `\n\n${options.heading}${textOf(node.children, options)
 				.trim()
-				.replace(/\s*\n\s*/g, ' ')}\n\n`
+				.replaceAll(/\s*\n\s*/g, ' ')}\n\n`
 		} else {
 			// p, li outside a list
 			out += `\n\n${textOf(node.children, options).trim()}\n\n`

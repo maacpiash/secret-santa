@@ -72,10 +72,56 @@ ignorePatterns = ["worker-configuration.d.ts", "src/infrastructure/data/auth-sch
 
 # Files are kebab-case (docs/conventions.md).
 "unicorn/filename-case" = ["error", { case = "kebabCase" }]
+# Promises: `await` inside Promise.all([...]) runs the work one after another; a single promise
+# needs no Promise.all.
+"unicorn/no-await-in-promise-methods" = "warn"
+"unicorn/no-single-promise-in-promise-methods" = "warn"
+# removeEventListener with a function written inline removes nothing: it's a new function.
+"unicorn/no-invalid-remove-event-listener" = "warn"
+# replaceAll says "every match" without relying on a regex's g flag.
+"unicorn/prefer-string-replace-all" = "warn"
 
 # A switch over a union (a party's status, an outcome's kind) must name every case; a default
 # counts, so a new member only goes unhandled where a default says what happens to it.
 "@typescript-eslint/switch-exhaustiveness-check" = ["error", { considerDefaultExhaustiveForUnions = true }]
+# Guards beyond typescript-eslint's type-checked recommended set, which typeAware already runs:
+#   return-await: inside a try, `return promise` without await skips the catch and finally on rejection
+#   no-deprecated: flags deprecated APIs as they appear, e.g. after upgrading Hono or Better Auth
+#   prefer-nullish-coalescing: `||` treats 0 and '' as missing (a budget of 0); `??` doesn't
+#   use-unknown-in-catch-callback-variable: the error in .catch((error) => …) is unknown, not any
+"@typescript-eslint/return-await" = "warn"
+"@typescript-eslint/no-deprecated" = "warn"
+"@typescript-eslint/prefer-nullish-coalescing" = "warn"
+"@typescript-eslint/use-unknown-in-catch-callback-variable" = "warn"
+# Using the result of something that returns nothing (`const x = clearCookie(c)`). Arrows without
+# braces, like `(c) => clearCookie(c, CODE)`, are fine.
+"@typescript-eslint/no-confusing-void-expression" = ["warn", { ignoreArrowShorthand = true }]
+# `a?.b` rather than `a && a.b`.
+"@typescript-eslint/prefer-optional-chain" = "warn"
+
+# oxc's bug patterns: code that can't do what it looks like. No findings when they were added.
+# Spreading the accumulator in a loop or reduce copies everything on every pass.
+"oxc/no-accumulating-spread" = "warn"
+# replaceAll with a regex missing its g flag throws when it runs.
+"oxc/bad-replace-all-arg" = "warn"
+"oxc/bad-match-all-arg" = "warn"
+# new Error(…) without throw.
+"oxc/missing-throw" = "warn"
+# Comparisons: a < b < c, x === {}, charAt(0) === 'ab', and ones always true or false.
+"oxc/bad-comparison-sequence" = "warn"
+"oxc/bad-object-literal-comparison" = "warn"
+"oxc/bad-char-at-comparison" = "warn"
+"oxc/const-comparisons" = "warn"
+"oxc/double-comparisons" = "warn"
+# Slips: a clamp that always gives one value, | for ||, x * 0, a += a + b, toString(37),
+# new Array(5).map(…) whose callback never runs, array methods on `arguments`.
+"oxc/bad-min-max-func" = "warn"
+"oxc/bad-bitwise-operator" = "warn"
+"oxc/erasing-op" = "warn"
+"oxc/misrefactored-assign-op" = "warn"
+"oxc/number-arg-out-of-range" = "warn"
+"oxc/uninvoked-array-callback" = "warn"
+"oxc/bad-array-method-on-arguments" = "warn"
 
 # Vitest. expect(value, message) is valid: the second argument is the message shown on failure.
 "vitest/valid-expect" = ["error", { maxArgs = 2 }]

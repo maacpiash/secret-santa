@@ -55,9 +55,9 @@ function request(path: string, opts: { cookie?: string; form?: Record<string, st
 /** The page's text, as someone reads it: tags dropped, apostrophes unescaped. */
 const textOf = async (res: Response) =>
 	(await res.text())
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/&#39;/g, "'")
-		.replace(/\s+/g, ' ')
+		.replaceAll(/<[^>]+>/g, ' ')
+		.replaceAll('&#39;', "'")
+		.replaceAll(/\s+/g, ' ')
 const fresh = (label: string) => `${label}-${crypto.randomUUID()}@example.test`
 const login = (email: string, cookie: string, next: string) =>
 	request('/login', { cookie, form: { email, next, [TURNSTILE_FIELD]: 'solved' } })
@@ -180,7 +180,7 @@ describe('continuing with Google with another address than the invite', () => {
 		expect(location.searchParams.get('next')).toBe(path)
 		const html = await page.text()
 		expect(html).toContain(`name="next" value="${path}"`)
-		const text = html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'")
+		const text = html.replaceAll(/<[^>]+>/g, ' ').replaceAll('&#39;', "'")
 		expect(text).toContain(`Your invite is for ${invited}, so only that address can sign up`)
 		expect(text).not.toContain('without an invite')
 	})

@@ -33,9 +33,9 @@ const clean = async (html: string) => toStoredHtml(await parseMessageHtml(html))
 /** A placeholder chip as Trix writes it when the form is sent (see getData in Trix's attachment view). */
 const trixChip = (field: string, contentType = PLACEHOLDER_CONTENT_TYPE) => {
 	const json = JSON.stringify({ content: '<span class="placeholder-chip">Guest name</span>', contentType, field })
-		.replace(/</g, '\\u003c')
-		.replace(/>/g, '\\u003e')
-		.replace(/"/g, '&quot;')
+		.replaceAll('<', '\\u003c')
+		.replaceAll('>', '\\u003e')
+		.replaceAll('"', '&quot;')
 	return `<figure data-trix-attachment="${json}" data-trix-content-type="${contentType}" class="attachment attachment--content"><span class="placeholder-chip">Guest name</span><figcaption class="attachment__caption"></figcaption></figure>`
 }
 
