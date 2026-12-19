@@ -46,3 +46,80 @@ ignorePatterns = ["worker-configuration.d.ts", "src/infrastructure/data/auth-sch
 # Async methods here implement interfaces that return a promise (Mailer.send, Better Auth's hooks).
 # Without `async`, a throw would escape as an exception instead of a rejected promise.
 "@typescript-eslint/require-await" = "off"
+
+# The layers in ARCHITECTURE.md, and hard rule 1: features never import from each other. Test files
+# are left out: an integration test may use another feature to set up what it tests (a draw before
+# a drop-out, say). Features are flat folders, so one glob per feature covers its code.
+"import/no-restricted-paths" = [
+	"error",
+	{ zones = [
+		{ target = "src/features/auth/!(*.test).{ts,tsx}", from = "./src/features", except = ["./auth"], message = "Features never import from each other: move what both need to a top-level folder (ARCHITECTURE.md)." },
+		{ target = "src/features/draw/!(*.test).{ts,tsx}", from = "./src/features", except = ["./draw"], message = "Features never import from each other: move what both need to a top-level folder (ARCHITECTURE.md)." },
+		{ target = "src/features/invites/!(*.test).{ts,tsx}", from = "./src/features", except = ["./invites"], message = "Features never import from each other: move what both need to a top-level folder (ARCHITECTURE.md)." },
+		{ target = "src/features/membership/!(*.test).{ts,tsx}", from = "./src/features", except = ["./membership"], message = "Features never import from each other: move what both need to a top-level folder (ARCHITECTURE.md)." },
+		{ target = "src/features/parties/!(*.test).{ts,tsx}", from = "./src/features", except = ["./parties"], message = "Features never import from each other: move what both need to a top-level folder (ARCHITECTURE.md)." },
+		{ target = "src/features/platform/!(*.test).{ts,tsx}", from = "./src/features", except = ["./platform"], message = "Features never import from each other: move what both need to a top-level folder (ARCHITECTURE.md)." },
+		{ target = "src/domain/**/!(*.test).{ts,tsx}", from = ["./src/infrastructure", "./src/application", "./src/presentation", "./src/features", "./src/index.tsx"], message = "domain/ imports nothing (ARCHITECTURE.md)." },
+		{ target = "src/infrastructure/**/!(*.test).{ts,tsx}", from = ["./src/application", "./src/presentation", "./src/features", "./src/index.tsx"], message = "infrastructure/ imports only domain/ (ARCHITECTURE.md)." },
+		{ target = "src/application/**/!(*.test).{ts,tsx}", from = ["./src/presentation", "./src/features", "./src/index.tsx"], message = "application/ imports only domain/ and infrastructure/ (ARCHITECTURE.md)." },
+		{ target = "src/presentation/**/!(*.test).{ts,tsx}", from = ["./src/application", "./src/features", "./src/index.tsx"], message = "presentation/ imports only domain/ and infrastructure/ (ARCHITECTURE.md)." },
+	] },
+]
+"import/no-cycle" = "error"
+"import/no-duplicates" = "warn"
+"import/no-self-import" = "error"
+"import/no-useless-path-segments" = "warn"
+
+# Files are kebab-case (docs/conventions.md).
+"unicorn/filename-case" = ["error", { case = "kebabCase" }]
+
+# A switch over a union (a party's status, an outcome's kind) must name every case; a default
+# counts, so a new member only goes unhandled where a default says what happens to it.
+"@typescript-eslint/switch-exhaustiveness-check" = ["error", { considerDefaultExhaustiveForUnions = true }]
+
+# Vitest. expect(value, message) is valid: the second argument is the message shown on failure.
+"vitest/valid-expect" = ["error", { maxArgs = 2 }]
+"vitest/no-focused-tests" = "error"
+"vitest/no-identical-title" = "error"
+"vitest/no-duplicate-hooks" = "error"
+"vitest/valid-describe-callback" = "error"
+"vitest/valid-title" = "error"
+
+# Accessibility of the server-rendered pages (hono/jsx), as they're written; the end-to-end tests
+# also run axe on them in real browsers.
+"jsx-a11y/alt-text" = "error"
+"jsx-a11y/anchor-ambiguous-text" = "error"
+"jsx-a11y/anchor-has-content" = "error"
+"jsx-a11y/anchor-is-valid" = "error"
+"jsx-a11y/aria-activedescendant-has-tabindex" = "error"
+"jsx-a11y/aria-props" = "error"
+"jsx-a11y/aria-proptypes" = "error"
+"jsx-a11y/aria-role" = "error"
+"jsx-a11y/aria-unsupported-elements" = "error"
+"jsx-a11y/autocomplete-valid" = "error"
+"jsx-a11y/click-events-have-key-events" = "error"
+"jsx-a11y/control-has-associated-label" = "error"
+"jsx-a11y/heading-has-content" = "error"
+"jsx-a11y/html-has-lang" = "error"
+"jsx-a11y/iframe-has-title" = "error"
+"jsx-a11y/img-redundant-alt" = "error"
+"jsx-a11y/interactive-supports-focus" = "error"
+"jsx-a11y/label-has-associated-control" = "error"
+"jsx-a11y/lang" = "error"
+"jsx-a11y/media-has-caption" = "error"
+"jsx-a11y/mouse-events-have-key-events" = "error"
+"jsx-a11y/no-access-key" = "error"
+"jsx-a11y/no-aria-hidden-on-focusable" = "error"
+"jsx-a11y/no-autofocus" = "error"
+"jsx-a11y/no-distracting-elements" = "error"
+"jsx-a11y/no-interactive-element-to-noninteractive-role" = "error"
+"jsx-a11y/no-noninteractive-element-interactions" = "error"
+"jsx-a11y/no-noninteractive-element-to-interactive-role" = "error"
+"jsx-a11y/no-noninteractive-tabindex" = "error"
+"jsx-a11y/no-redundant-roles" = "error"
+"jsx-a11y/no-static-element-interactions" = "error"
+"jsx-a11y/prefer-tag-over-role" = "error"
+"jsx-a11y/role-has-required-aria-props" = "error"
+"jsx-a11y/role-supports-aria-props" = "error"
+"jsx-a11y/scope" = "error"
+"jsx-a11y/tabindex-no-positive" = "error"

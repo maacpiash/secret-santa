@@ -18,7 +18,7 @@
 // Who may create a new account: only someone who arrived through an open party's share link,
 // or a live invite sent to that exact email. (The platform owner is handled in create-auth.)
 import { and, eq, gt, isNull } from 'drizzle-orm'
-import type { JoinContext } from './../../domain/types'
+import type { JoinContext } from '../../domain/types'
 import type { Db } from '../../infrastructure/data/client'
 import { invites, parties } from '../../infrastructure/data/schema'
 import { sha256Hex } from '../../infrastructure/security/tokens'

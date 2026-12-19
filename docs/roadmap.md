@@ -53,7 +53,7 @@ Hosts write the invite email, the draw email and a note on the reveal page in th
 - **Real mailer** ✅ Cloudflare Email Sending on `santa.ahadchowdhury.com` (Workers Paid active), per-party sender addresses, HTML parts. See [deployment.md](deployment.md#email).
 - **Turnstile** ✅ on the login email form, with a nonce-based CSP on that page only. See [auth.md](auth.md#rate-limiting-and-bots).
 - **Workers Rate Limiting binding** ✅ on every login form (per IP), on login emails (per address) and on invite sending (per host). See [auth.md](auth.md#rate-limiting-and-bots).
-- **`dependency-cruiser`** rules for the layers in [ARCHITECTURE.md](../ARCHITECTURE.md), run in CI.
+- **Layer rules** ✅ enforced by `bun run lint` (`import/no-restricted-paths` in `bunfig.toml`) rather than `dependency-cruiser`. See [ARCHITECTURE.md](../ARCHITECTURE.md#dependency-rules). Running the checks in CI is still to do.
 - **Vitest suite**: port the cases in [testing.md](testing.md).
 - **Content-Security-Policy** ✅ no scripts, styles only from `public/styles.css`; the login page allows Turnstile's script by nonce.
 - Friendly error pages; map trigger error codes in `presentation/`.

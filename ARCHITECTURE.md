@@ -79,7 +79,7 @@ Feature folders are flat; a file's layer comes from its name (`routes.tsx`, verb
 
 **Features never import from each other.** If two features need the same thing, move it to a top-level folder. That's why `JoinContext` is in `domain/types.ts`, the join cookie helpers are in `presentation/cookies.ts`, and `requirePartyRole` is in `application/`.
 
-These rules aren't enforced by tooling yet; `dependency-cruiser` rules are on the [roadmap](docs/roadmap.md).
+`bun run lint` enforces the folder rules (`import/no-restricted-paths` in `bunfig.toml`): features never importing each other, and what each top-level folder may import. Test files are exempt, since an integration test may use another feature to set up what it tests. Within a feature, the rules hang on file names, so code review still checks that a use case doesn't import `hono` or `presentation/`.
 
 **Pragmatic exception:** use cases use Drizzle directly instead of repository interfaces. With one database and plain SQL, repositories would mostly pass calls through. The mailer, clock and token generation stay behind interfaces because tests replace them. See [Organise code in flat feature folders](docs/decisions/008-organise-code-in-flat-feature-folders.md).
 

@@ -155,7 +155,12 @@ export function MessageEditorPage(props: {
 			<p class="muted">
 				{ABOUT[kind]} {FRAME[kind]}
 			</p>
-			{props.notice && <p role="status">{props.notice}</p>}
+			{props.notice && (
+				<p>
+					{/* <output> is a status: announced, like role="status", without the attribute. */}
+					<output>{props.notice}</output>
+				</p>
+			)}
 			{props.problem && <p class="error">{props.problem}</p>}
 
 			{!data.editable ? (

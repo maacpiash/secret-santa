@@ -52,7 +52,7 @@ features/draw/
 
 ## Style
 
-- Files kebab-case. One use case per file.
+- Files kebab-case (`bun run lint` checks). One use case per file.
 - Australian/British English in user-facing text and docs ("organiser", "authorise").
 - Comments explain *why*. Keep existing ones accurate when you change code.
 - Logs never hold secrets or personal data: no tokens, codes, links, cookies, email subjects or bodies (a code's subject is the code), and no addresses. Log what kind of thing failed (`email.kind`) and the error. Security and audit events go through `audit()` / `logEvent()`; see [logging.md](logging.md).
