@@ -82,8 +82,11 @@ export async function readJoinContext(headers: Headers, url: string, secret: str
 function parseJoin(raw: string | null): JoinContext | null {
 	if (!raw) return null
 	try {
-		const v = JSON.parse(raw)
-		return (v?.kind === 'link' || v?.kind === 'invite') && typeof v.token === 'string' ? v : null
+		const v: unknown = JSON.parse(raw)
+		if (typeof v !== 'object' || v === null || !('kind' in v) || !('token' in v)) return null
+		const { kind, token } = v
+		// A fresh object: nothing but the two fields leaves here, whatever the cookie held.
+		return (kind === 'link' || kind === 'invite') && typeof token === 'string' ? { kind, token } : null
 	} catch {
 		return null
 	}

@@ -156,6 +156,7 @@ export function decodeEntities(value: string): string {
 
 // Bidi embeddings, overrides and isolates (they can make text display as something else), and
 // control characters other than whitespace.
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
 const UNWANTED = /[\u202a-\u202e\u2066-\u2069\u0000-\u0008\u000b\u000e-\u001f\u007f-\u009f]/g
 
 /** As a browser shows it: runs of whitespace are one space. Non-breaking spaces stay. */

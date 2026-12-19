@@ -46,7 +46,10 @@ describe('leaveParty', () => {
 				ok: true,
 				value: { dropOut: { kind: 'none', partyId } },
 			})
-			expect(await getMember(db, partyId, m.id)).toMatchObject({ status: 'removed', removedAt: expect.any(Date) })
+			expect(await getMember(db, partyId, m.id)).toMatchObject({
+				status: 'removed',
+				removedAt: expect.any(Date) as Date,
+			})
 		}
 	})
 

@@ -392,7 +392,7 @@ describe('the hosts’ words, where they go', () => {
 		})
 		expect(sent[0].subject).toBe('Olive <O> wants you at Xmas')
 		expect(sent[0].text).toMatch(
-			/^Come along, it’s on  with Olive <O>\.\n\nYou're invited as a co-host, to help run the party\.\n\nCount me in\nhttp:\/\/localhost:8787\/i\/\S+\n\nThe link is just for ann@example\.test and works until /
+			/^Come along, it’s on {2}with Olive <O>\.\n\nYou're invited as a co-host, to help run the party\.\n\nCount me in\nhttp:\/\/localhost:8787\/i\/\S+\n\nThe link is just for ann@example\.test and works until /
 		)
 		expect(sent[0].html).toContain('with Olive &lt;O&gt;.</p>')
 		expect(sent[0].html).toContain('>Count me in</a>')

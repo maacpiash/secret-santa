@@ -33,6 +33,16 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const output = join(root, 'THIRD-PARTY-NOTICES.md')
 
+/** The fields of a package.json this reads. */
+type PackageJson = {
+	name: string
+	version: string
+	license: string
+	repository?: string | { url?: string }
+	homepage?: string
+	author?: string | { name?: string }
+}
+
 type Package = {
 	name: string
 	version: string
@@ -55,7 +65,8 @@ function bundledPackageDirs(): string[] {
 			['deploy', '--dry-run', '--outdir', out, '--metafile', metafile],
 			{ cwd: root, stdio: 'ignore' }
 		)
-		const inputs = Object.keys(JSON.parse(readFileSync(metafile, 'utf8')).inputs as Record<string, unknown>)
+		const meta = JSON.parse(readFileSync(metafile, 'utf8')) as { inputs: Record<string, unknown> }
+		const inputs = Object.keys(meta.inputs)
 		const dirs = new Set<string>()
 		for (const input of inputs) {
 			// The last node_modules/ in the path: a nested copy (better-auth's own zod) is its own package.
@@ -72,7 +83,7 @@ function bundledPackageDirs(): string[] {
 }
 
 function readPackage(dir: string): Package {
-	const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+	const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as PackageJson
 	const files = readdirSync(dir)
 	const find = (pattern: RegExp) => files.find((file) => pattern.test(file))
 	const licenceFile = find(/^(licen[cs]e|copying)(\.(md|txt))?$/i)

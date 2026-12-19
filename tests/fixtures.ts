@@ -195,12 +195,18 @@ export const TURNSTILE_PASS = { success: true, hostname: 'localhost', action: 'l
  * Stands in for Turnstile's siteverify; other fetches go through. `answer` gets the form we sent
  * and returns the JSON (or a Response) to answer with. Undo with vi.restoreAllMocks().
  */
+/** The form a fetch sent: the Turnstile check sends URLSearchParams, and a string would do too. */
+export const formBody = (init: RequestInit | undefined) =>
+	init?.body instanceof URLSearchParams
+		? init.body
+		: new URLSearchParams(typeof init?.body === 'string' ? init.body : '')
+
 export function fakeSiteverify(answer: (sent: URLSearchParams) => object | Response = () => TURNSTILE_PASS) {
 	const realFetch = globalThis.fetch
 	return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
 		const url = input instanceof Request ? input.url : String(input)
 		if (url !== SITEVERIFY_URL) return realFetch(input, init)
-		const reply = answer(new URLSearchParams(String(init?.body)))
+		const reply = answer(formBody(init))
 		return reply instanceof Response ? reply : Response.json(reply)
 	})
 }

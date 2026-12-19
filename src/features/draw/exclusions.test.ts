@@ -30,7 +30,7 @@ import {
 	testDb,
 } from '../../../tests/fixtures'
 import { notExcluded } from '../../domain/gift-loop'
-import type { Actor, PartyId, UserId } from '../../domain/types'
+import type { Actor, PartyId } from '../../domain/types'
 import { hasDbErrorCode } from '../../infrastructure/data/errors'
 import { assignments, exclusions, parties } from '../../infrastructure/data/schema'
 import { leaveParty } from '../membership/leave-party'
@@ -187,9 +187,7 @@ describe('dropping out with exclusions', () => {
 		const changed = left.filter((id) => before.get(id) !== after.get(id))
 		expect(changed).toHaveLength(3)
 		expect(changed).toContain(santa)
-		expect(sent.map((e) => e.to).sort()).toEqual(
-			changed.map((id) => emailOf({ id: id as UserId, role: 'user' })).sort()
-		)
+		expect(sent.map((e) => e.to).sort()).toEqual(changed.map((id) => emailOf({ id, role: 'user' })).sort())
 		expect(sent.every((e) => e.kind === 'recipient-changed')).toBe(true)
 	})
 

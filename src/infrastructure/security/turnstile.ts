@@ -31,7 +31,9 @@ export function siteverifyUrl(override: string | undefined): string {
 		const url = new URL(override)
 		const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
 		if (local && url.protocol === 'http:') return url.href
-	} catch {}
+	} catch {
+		// Not a URL at all: ignored, like any other value that isn't a local one.
+	}
 	console.warn('TURNSTILE_SITEVERIFY_URL ignored: only a http://localhost URL can stand in for Cloudflare')
 	return SITEVERIFY_URL
 }

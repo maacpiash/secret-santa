@@ -135,7 +135,7 @@ describe('email name', () => {
 		(bad) => {
 			expect(parse(bad)).toMatchObject({
 				ok: false,
-				errors: { emailName: expect.stringContaining('lowercase letters') },
+				errors: { emailName: expect.stringContaining('lowercase letters') as string },
 			})
 		}
 	)
@@ -143,11 +143,11 @@ describe('email name', () => {
 	it('refuses reserved names, including the app’s own sender', () => {
 		expect(parse('postmaster')).toMatchObject({
 			ok: false,
-			errors: { emailName: expect.stringContaining('reserved') },
+			errors: { emailName: expect.stringContaining('reserved') as string },
 		})
 		expect(parse('santa', 'Party', ['santa'])).toMatchObject({
 			ok: false,
-			errors: { emailName: expect.stringContaining('reserved') },
+			errors: { emailName: expect.stringContaining('reserved') as string },
 		})
 	})
 

@@ -22,7 +22,7 @@
 // It runs once per `bun run test:e2e`, and once per `--ui` window. See docs/testing.md.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { createWriteStream, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { createAccounts } from './accounts'
 import { BASE_URL, E2E_DIR, PLATFORM_OWNER_EMAIL, PORT, ROOT, SERVER_LOG, TURNSTILE_SECRET } from './env'
@@ -78,8 +78,8 @@ export default async function globalSetup() {
 		{ cwd: ROOT, env: wranglerEnv(), stdio: ['ignore', 'pipe', 'pipe'] }
 	)
 	const log = createWriteStream(SERVER_LOG)
-	wrangler.stdout!.pipe(log)
-	wrangler.stderr!.pipe(log)
+	wrangler.stdout.pipe(log)
+	wrangler.stderr.pipe(log)
 	const stop = async () => {
 		wrangler.kill()
 		await new Promise<void>((done) => siteverify.server.close(() => done()))
@@ -142,7 +142,7 @@ async function waitUntilReady(wrangler: ChildProcess) {
  */
 async function startFakeSiteverify(): Promise<{ server: Server; url: string }> {
 	const used = new Set<string>()
-	const server = createServer(async (req, res) => {
+	const answer = async (req: IncomingMessage, res: ServerResponse) => {
 		let body = ''
 		for await (const chunk of req) body += chunk
 		const form = new URLSearchParams(body)
@@ -161,6 +161,13 @@ async function startFakeSiteverify(): Promise<{ server: Server; url: string }> {
 						}
 			)
 		)
+	}
+	// Node ignores the promise a handler returns, so a failure answers 500 instead of going unhandled.
+	const server = createServer((req, res) => {
+		answer(req, res).catch((err: unknown) => {
+			res.statusCode = 500
+			res.end(String(err))
+		})
 	})
 	// 127.0.0.1, not localhost: workerd may try ::1 first. Any free port.
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))

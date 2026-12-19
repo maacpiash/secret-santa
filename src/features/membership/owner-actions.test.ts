@@ -96,7 +96,10 @@ describe('removeMember', () => {
 				ok: true,
 				value: { dropOut: { kind: 'none', partyId } },
 			})
-			expect(await getMember(db, partyId, m.id)).toMatchObject({ status: 'removed', removedAt: expect.any(Date) })
+			expect(await getMember(db, partyId, m.id)).toMatchObject({
+				status: 'removed',
+				removedAt: expect.any(Date) as Date,
+			})
 		}
 		expect(await removeMember(deps(db), owner, { partyId, userId: guest.id })).toEqual({
 			ok: false,

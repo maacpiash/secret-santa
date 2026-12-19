@@ -34,7 +34,7 @@ function fakeBinding(fail?: Error & { code?: string }) {
 			if (fail) throw fail
 			return { messageId: 'm1' }
 		},
-	} as unknown as SendEmail
+	}
 	return { binding, calls }
 }
 
@@ -146,7 +146,7 @@ describe('sendAfterResponse', () => {
 			expect(pending).toHaveLength(1)
 			await Promise.all(pending)
 			expect(errors).toHaveBeenCalledOnce()
-			const logged = JSON.stringify(errors.mock.calls[0], (_, v) => (v instanceof Error ? v.message : v))
+			const logged = JSON.stringify(errors.mock.calls[0], (_, v: unknown) => (v instanceof Error ? v.message : v))
 			expect(logged).toContain('code')
 			expect(logged).not.toContain('493817')
 			expect(logged).not.toContain('ann@example.test')

@@ -24,7 +24,7 @@
 //   bun run vendor:trix
 //
 // Never imported by the Worker.
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -36,6 +36,5 @@ mkdirSync(to, { recursive: true })
 // The UMD build defines window.Trix for public/js/message-editor.js. Its header keeps the copyright line.
 copyFileSync(join(from, 'dist/trix.umd.min.js'), join(to, 'trix.umd.min.js'))
 copyFileSync(join(from, 'LICENSE'), join(to, 'LICENSE'))
-console.log(
-	`Copied Trix ${(await import(join(from, 'package.json'), { with: { type: 'json' } })).default.version} to public/vendor/trix/`
-)
+const { version } = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8')) as { version: string }
+console.log(`Copied Trix ${version} to public/vendor/trix/`)

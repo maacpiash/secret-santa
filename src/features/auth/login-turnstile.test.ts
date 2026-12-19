@@ -20,7 +20,7 @@
 // hostname is localhost (BETTER_AUTH_URL in vitest.config.ts).
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createUser, emailOf, fakeSiteverify, TURNSTILE_PASS, testDb } from '../../../tests/fixtures'
+import { createUser, emailOf, fakeSiteverify, formBody, TURNSTILE_PASS, testDb } from '../../../tests/fixtures'
 import app from '../../index'
 import { SITEVERIFY_URL, TURNSTILE_FIELD } from '../../infrastructure/security/turnstile'
 import { STRICT_CSP, turnstileCsp } from '../../presentation/security-headers'
@@ -106,7 +106,7 @@ describe('POST /login checks the Turnstile token', () => {
 
 		const calls = siteverifyCalls(spy)
 		expect(calls).toHaveLength(1)
-		const sent = new URLSearchParams(String(calls[0][1]?.body))
+		const sent = formBody(calls[0][1])
 		expect(Object.fromEntries(sent)).toEqual({
 			secret: 'test-turnstile-secret',
 			response: 'solved-token',
@@ -157,7 +157,9 @@ describe('POST /login checks the Turnstile token', () => {
 	it("refuses the login when siteverify can't be reached", async () => {
 		const realFetch = globalThis.fetch
 		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
-			String(input) === SITEVERIFY_URL ? Promise.reject(new TypeError('network down')) : realFetch(input, init)
+			(input instanceof Request ? input.url : String(input)) === SITEVERIFY_URL
+				? Promise.reject(new TypeError('network down'))
+				: realFetch(input, init)
 		)
 		const res = await request('/login', { email: 'someone@example.test', [TURNSTILE_FIELD]: 'some-token' })
 		expect(res.status).toBe(403)

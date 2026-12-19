@@ -51,7 +51,7 @@ describe('acceptInvite', () => {
 			approvedBy: owner.id,
 		})
 		const invite = await db.select().from(invites).where(eq(invites.partyId, partyId)).get()
-		expect(invite).toMatchObject({ acceptedBy: friend.id, acceptedAt: expect.any(Date) })
+		expect(invite).toMatchObject({ acceptedBy: friend.id, acceptedAt: expect.any(Date) as Date })
 	})
 
 	it('brings back someone who left, as a fresh approved member', async () => {

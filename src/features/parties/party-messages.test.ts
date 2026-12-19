@@ -129,7 +129,7 @@ describe('updatePartyMessage', () => {
 		// The lock is sent as the use case starts writing, after it has checked the party is open.
 		const lockingDb = new Proxy(db, {
 			get(target, prop, receiver) {
-				if (prop !== 'insert') return Reflect.get(target, prop, receiver)
+				if (prop !== 'insert') return Reflect.get(target, prop, receiver) as unknown
 				return (...args: Parameters<Db['insert']>) => {
 					void setPartyStatus(db, partyId, 'locked')
 					return target.insert(...args)
@@ -190,7 +190,7 @@ describe('getPartyMessages', () => {
 				kind: 'reveal_page',
 				custom: true,
 				editable: true,
-				updatedAt: expect.any(Date),
+				updatedAt: expect.any(Date) as Date,
 				updatedByName: 'Olive Owner',
 			},
 		])
@@ -224,7 +224,7 @@ describe('previewPartyMessage', () => {
 				html: '<p>Olive Owner has invited you to join &quot;Xmas&quot; on Secret Santa.</p>',
 				emailText: expect.stringMatching(
 					/^Olive Owner has invited you to join "Xmas" on Secret Santa\.\n\nAccept the invite\nhttp:\/\/localhost:8787\/parties\/.+\n\nThe link is just for .+@example\.test and works until/
-				),
+				) as string,
 			},
 		})
 	})
@@ -362,7 +362,10 @@ describe('parseMessageForm', () => {
 			bodyHtml: '<div><strong>a</strong></div>'.repeat(1_000),
 			bodyText: '',
 		})
-		expect(styled).toMatchObject({ ok: false, errors: { body: expect.stringContaining('too much formatting') } })
+		expect(styled).toMatchObject({
+			ok: false,
+			errors: { body: expect.stringContaining('too much formatting') as string },
+		})
 	})
 
 	it('lets the reveal page’s note be empty, with no subject or button', async () => {

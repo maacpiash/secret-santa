@@ -25,7 +25,7 @@ import { and, eq } from 'drizzle-orm'
 import { loadPartyMessage, loadPartyValues, renderEmailMessage } from '../../application/party-message'
 import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
 import { notExcluded } from '../../domain/gift-loop'
-import { MIN_DRAW_PARTICIPANTS, type Actor, type PartyId, type Result, type UserId } from '../../domain/types'
+import { MIN_DRAW_PARTICIPANTS, type Actor, type PartyId, type Result } from '../../domain/types'
 import { user } from '../../infrastructure/data/auth-schema'
 import type { Db } from '../../infrastructure/data/client'
 import { assignments, exclusions, parties, partyMembers } from '../../infrastructure/data/schema'
@@ -99,8 +99,8 @@ export async function runDraw(
 	const at = now()
 	const rows = loop.map(({ giver, recipient }) => ({
 		partyId,
-		giverId: giver as UserId,
-		recipientId: recipient as UserId,
+		giverId: giver,
+		recipientId: recipient,
 		createdAt: at,
 	}))
 	const inserts = []

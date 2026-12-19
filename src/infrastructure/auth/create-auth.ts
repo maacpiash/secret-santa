@@ -83,7 +83,7 @@ export function createAuthWithDb(
 			const url = new URL('/auth/continue', baseURL)
 			url.searchParams.set('token', token)
 			if (next !== '/') url.searchParams.set('next', next) // validated again with safeNext() on arrival
-			sendLater(emails.magicLink(email, url.toString()))
+			return sendLater(emails.magicLink(email, url.toString()))
 		},
 	})
 
