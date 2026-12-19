@@ -129,8 +129,13 @@ jobs:
                   # --omit drops optional peers (drizzle-kit, vite, esbuild...): tools, not shipped
                   bun install --production --frozen-lockfile --ignore-scripts --omit=optional --omit=peer
 
+            # Syft lists the production packages from bun.lock and reads their licences
+            # from node_modules. Optional, peer and nested packages aren't at the top of
+            # node_modules (zod, @types/trusted-types), so it asks the npm registry.
             - name: Syft (SBOM)
               uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+              env:
+                  SYFT_JAVASCRIPT_SEARCH_REMOTE_LICENSES: true
               with:
                   path: ${{ runner.temp }}/prod
                   format: spdx-json
