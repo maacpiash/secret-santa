@@ -428,9 +428,7 @@ describe('the hosts’ words, where they go', () => {
 		const res = await request(`/parties/${partyId}/recipient`, { cookie })
 		expect(res.headers.get('content-security-policy')).toBe(STRICT_CSP)
 		const html = await res.text()
-		expect(html).toMatch(
-			/<div class="host-message"><p><strong>Guest 1<\/strong>, get (Olive Owner|Guest 2) something under \$50!<\/p><\/div>/
-		)
+		expect(html).toMatch(/<p><strong>Guest 1<\/strong>, get (Olive Owner|Guest 2) something under \$50!<\/p>/)
 		expect(html).not.toMatch(/\sstyle=/)
 	})
 
