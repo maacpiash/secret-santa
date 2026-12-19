@@ -32,17 +32,24 @@ concurrency:
 
 env:
     # Renovate keeps these up to date (see .github/renovate.json).
+    # Cosign 2.x: OpenGrep's releases ship a separate .sig and .cert, and its installer
+    # checks them with cosign 2's flags; cosign 3 expects a bundle (opengrep/opengrep#736).
+    # renovate.json holds it on 2.x. Grant's bundle check needs cosign 2.5 or newer.
+    # renovate: datasource=github-releases depName=sigstore/cosign
+    COSIGN_VERSION: v2.6.6
     # renovate: datasource=github-releases depName=gitleaks/gitleaks extractVersion=^v(?<version>.*)$
     GITLEAKS_VERSION: 8.30.1
     # renovate: datasource=github-releases depName=anchore/grant
     GRANT_VERSION: v0.8.0
     # renovate: datasource=github-releases depName=opengrep/opengrep
     OPENGREP_VERSION: v2.1.0
-    # Cosign checks OpenGrep's release signature. The installer's verify command
-    # is written for cosign 2.x, so renovate.json holds it on 2.x.
-    # renovate: datasource=github-releases depName=sigstore/cosign
-    COSIGN_VERSION: v2.6.6
-    # Commit of github.com/opengrep/opengrep-rules (bump by hand now and then).
+    # SAST rules, two sets:
+    # - GitLab's sast-rules (gitlab.com/gitlab-org/security-products/sast-rules): the MIT,
+    #   LGPL-3.0 and LGPL-2.1 + Commons Clause packs. The EE pack (dist/gitlab/) is left out.
+    #   "latest" = newest release tag at run time; put a tag such as v1.2.3 here to pin.
+    SAST_RULES_VERSION: latest
+    # - github.com/opengrep/opengrep-rules (LGPL-2.1 + Commons Clause). Archived, so pinned
+    #   to its last commit; it still has the widest TypeScript coverage.
     OPENGREP_RULES_REF: f1d2b562b414783763fd02a6ed2736eaed622efa
 
 jobs:
@@ -58,7 +65,8 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
-            - name: Install Cosign (verifies the OpenGrep binary)
+            # Cosign lets the Grant and OpenGrep installers check release signatures
+            - name: Install Cosign
               uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
               with:
                   cosign-release: ${{ env.COSIGN_VERSION }}
@@ -79,11 +87,10 @@ jobs:
                   sha256sum --check --ignore-missing "$sums"
                   tar -xzf "$tarball" -C "$HOME/.local/bin" gitleaks
 
-                  # Grant and OpenGrep: official installers, pinned to the release tag.
-                  # Grant's checks the binary's checksum; OpenGrep's checks its Cosign
-                  # signature, and --verify-signatures makes that check mandatory.
+                  # Grant and OpenGrep: official installers, pinned to the release tag,
+                  # with Cosign signature checks required (-v / --verify-signatures)
                   curl -fsSL "https://raw.githubusercontent.com/anchore/grant/${GRANT_VERSION}/install.sh" \
-                    | sh -s -- -b "$HOME/.local/bin" "$GRANT_VERSION"
+                    | sh -s -- -v -b "$HOME/.local/bin" "$GRANT_VERSION"
                   curl -fsSL "https://raw.githubusercontent.com/opengrep/opengrep/${OPENGREP_VERSION}/install.sh" \
                     | bash -s -- -v "$OPENGREP_VERSION" --verify-signatures
 
@@ -105,11 +112,12 @@ jobs:
             - name: Install dependencies (frozen lockfile)
               run: bun install --frozen-lockfile
 
-            # 3. Lint and typecheck
-            - name: Lint and format check
-              run: |
-                  bun run lint
-                  bun fmt --check
+            # 3. Format, lint and typecheck
+            - name: Format check
+              run: bun fmt --check
+
+            - name: Lint
+              run: bun run lint
 
             - name: Typecheck (bun check, app and E2E tests)
               run: bun run typecheck
@@ -126,16 +134,15 @@ jobs:
                   mkdir -p "$RUNNER_TEMP/prod"
                   cp package.json bun.lock "$RUNNER_TEMP/prod/"
                   cd "$RUNNER_TEMP/prod"
-                  # --omit drops optional peers (drizzle-kit, vite, esbuild...): tools, not shipped
-                  bun install --production --frozen-lockfile --ignore-scripts --omit=optional --omit=peer
+                  bun install --production --frozen-lockfile --ignore-scripts
 
-            # Syft lists the production packages from bun.lock and reads their licences
-            # from node_modules. Optional, peer and nested packages aren't at the top of
-            # node_modules (zod, @types/trusted-types), so it asks the npm registry.
             - name: Syft (SBOM)
-              uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
               env:
-                  SYFT_JAVASCRIPT_SEARCH_REMOTE_LICENSES: true
+                  # Ask the npm registry for each package's licence. Syft lists the packages
+                  # from bun.lock, and some aren't at the top of node_modules (zod,
+                  # @types/trusted-types), so their package.json can't be read there.
+                  SYFT_JAVASCRIPT_SEARCH_REMOTE_LICENSES: 'true'
+              uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
               with:
                   path: ${{ runner.temp }}/prod
                   format: spdx-json
@@ -155,38 +162,77 @@ jobs:
                   output-format: table
                   cache-db: true
 
-            # 5. SAST, on the code that ships: tests are left out. A line reviewed as
-            # safe carries a `nosemgrep: <rule>` comment saying why.
+            # 5. SAST, on the code that ships. A line reviewed as safe carries a
+            # `nosemgrep: <rule>` comment saying why.
             - name: OpenGrep (SAST)
               run: |
                   set -euo pipefail
-                  rules="$RUNNER_TEMP/opengrep-rules"
-                  git init -q "$rules"
-                  git -C "$rules" fetch -q --depth 1 https://github.com/opengrep/opengrep-rules "$OPENGREP_RULES_REF"
-                  git -C "$rules" checkout -q FETCH_HEAD
+                  configs=()
 
+                  # opengrep-rules, pinned
+                  orules="$RUNNER_TEMP/opengrep-rules"
+                  git init -q "$orules"
+                  git -C "$orules" fetch -q --depth 1 https://github.com/opengrep/opengrep-rules "$OPENGREP_RULES_REF"
+                  git -C "$orules" checkout -q FETCH_HEAD
                   # Rules that don't fit this app:
                   #   jquery: there's no jQuery; it reads Hono's c.html() as jQuery's .html()
                   #   react/portability: i18next; the app is English-only
                   #   react/best-practice: React style advice, not security (this is hono/jsx)
                   #   html-in-template-string: flags every HTML template with a variable in it,
                   #     escaped or not, and the emails and editor HTML are built that way, escaped
-                  rm -r "$rules/javascript/jquery" \
-                    "$rules/javascript/lang/security/html-in-template-string.yaml" \
-                    "$rules/typescript/react/portability" \
-                    "$rules/typescript/react/best-practice"
+                  #   no-replaceall: warns that old browsers lack replaceAll (ES2021); workerd and
+                  #     current browsers have it, and lint asks for it (prefer-string-replace-all)
+                  rm -r "$orules/javascript/jquery" \
+                    "$orules/javascript/lang/security/html-in-template-string.yaml" \
+                    "$orules/javascript/lang/correctness/no-replaceall.yaml" \
+                    "$orules/typescript/react/portability" \
+                    "$orules/typescript/react/best-practice"
+                  configs+=(--config "$orules/typescript" --config "$orules/javascript")
+                  echo "SAST rules: opengrep-rules \`${OPENGREP_RULES_REF:0:12}\`" >> "$GITHUB_STEP_SUMMARY"
 
-                  extra=()
-                  # Optional: your own rules (e.g. party-ownership checks) in .opengrep/
-                  if [ -d .opengrep ]; then extra+=(--config .opengrep); fi
+                  # GitLab's sast-rules
+                  repo="https://gitlab.com/gitlab-org/security-products/sast-rules.git"
+                  tag="$SAST_RULES_VERSION"
+                  if [ "$tag" = "latest" ]; then
+                    # `|| true`: with pipefail, grep matching nothing would end the step
+                    # before the error below could say why
+                    tag=$(git ls-remote --tags --refs --sort=-v:refname "$repo" \
+                      | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed -n '1p' || true)
+                  fi
+                  [ -n "$tag" ] || { echo "::error::Couldn't find a sast-rules release tag"; exit 1; }
+                  echo "Using sast-rules $tag"
+                  echo "SAST rules: sast-rules \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
 
+                  # dist/ holds the assembled rule packs that GitLab's own Semgrep analyzer
+                  # uses, one per original scanner. They're built for each release, so they're
+                  # in the release's zip, not in the git tag.
+                  rules="$RUNNER_TEMP/sast-rules"
+                  project="https://gitlab.com/api/v4/projects/gitlab-org%2Fsecurity-products%2Fsast-rules"
+                  curl -fsSL -o "$rules.zip" "$project/packages/generic/sast-rules/$tag/sast-rules-$tag.zip"
+                  unzip -q "$rules.zip" -d "$rules"
+
+                  # Load every pack whose rules target JavaScript or TypeScript, whatever
+                  # the pack is called, except the EE packs in dist/gitlab/ (paid licence).
+                  mapfile -t packs < <(grep -rlE --include='*.yml' --include='*.yaml' --exclude-dir=gitlab \
+                    -e '^[[:space:]]*-[[:space:]]*"?(javascript|typescript|js|ts)"?[[:space:]]*$' \
+                    -e 'languages:[[:space:]]*\[[^]]*(javascript|typescript|js|ts)' \
+                    "$rules/dist" | sort)
+                  [ "${#packs[@]}" -gt 0 ] || { echo "::error::No JavaScript/TypeScript packs in sast-rules $tag"; exit 1; }
+                  echo "Rule packs:" | tee -a "$GITHUB_STEP_SUMMARY"
+                  for pack in "${packs[@]}"; do
+                    configs+=(--config "$pack")
+                    echo "- \`${pack#"$rules/"}\`" | tee -a "$GITHUB_STEP_SUMMARY"
+                  done
+                  # Your own rules (e.g. party-ownership checks) in .opengrep/
+                  if [ -d .opengrep ]; then configs+=(--config .opengrep); fi
+
+                  # Tests don't ship: tests/ is in OpenGrep's built-in ignore list, and the
+                  # test files beside the code are left out here.
                   opengrep scan --error \
-                    --config "$rules/typescript" \
-                    --config "$rules/javascript" \
-                    "${extra[@]}" \
+                    "${configs[@]}" \
                     --severity ERROR --severity WARNING \
                     --jobs 2 --max-memory 2048 \
-                    --exclude '*.test.ts' --exclude '*.test.tsx' --exclude tests \
+                    --exclude '*.test.ts' --exclude '*.test.tsx' \
                     .
 
             # 6. Build: bundle the Worker exactly as `deploy` would, without deploying

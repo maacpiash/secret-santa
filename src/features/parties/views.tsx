@@ -184,6 +184,8 @@ function PartyDetailsFields(props: { values: PartyDetailsForm; errors: PartyDeta
 					. Leave it blank to make one from the party name.
 				</span>
 			</label>
+			{/* The script is a constant in this file, never user input. */}
+			{/* nosemgrep: react-dangerouslysetinnerhtml */}
 			<script nonce={email.nonce} dangerouslySetInnerHTML={{ __html: EMAIL_ADDRESS_SCRIPT }} />
 		</>
 	)

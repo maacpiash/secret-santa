@@ -49,6 +49,8 @@ export const services = (factories: ServiceFactories) =>
 	})
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
+	// Always /login on this site; the path is only encoded into its query.
+	// nosemgrep: javascript-redirect-rule-express_open_redirect
 	if (!c.var.user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
 	await next()
 })
@@ -56,6 +58,8 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
 export const requirePlatformRole = (...roles: PlatformRole[]) =>
 	createMiddleware<AppEnv>(async (c, next) => {
 		const user = c.var.user
+		// Always /login on this site; the path is only encoded into its query.
+		// nosemgrep: javascript-redirect-rule-express_open_redirect
 		if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
 		if (!roles.includes(currentActor(c).role)) return c.text('Not found', 404) // don't reveal admin pages exist
 		await next()
