@@ -1,4 +1,4 @@
-# Secret Santa
+# Secret Santa • [![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/maacpiash/secret-santa/ci.yaml?style=flat-square&logo=github&label=CI)](https://github.com/maacpiash/secret-santa/actions/workflows/ci.yaml) [![Deployed on Cloudflare Workers](https://img.shields.io/badge/platform-Workers-F38020?style=flat-square&logo=cloudflare)](https://santa.ahadchowdhury.com)
 
 A small web app for running Secret Santa parties with friends. Hosts create a party, invite people by email or with a shareable link, approve who joins, lock the party and run the draw. Each guest logs in to see only their own recipient.
 
