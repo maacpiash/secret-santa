@@ -60,7 +60,7 @@ describe('claimLoginEmail', () => {
 		expect(await claimLoginEmail({ db, now: at(start + 23 * HOUR) }, email)).toBe(false)
 		// The first request (at `start`) is now more than a day old.
 		expect(await claimLoginEmail({ db, now: at(start + 24 * HOUR + 1) }, email)).toBe(true)
-		expect((await rowsFor(email)).map((r) => r.requestedAt.getTime()).sort()).not.toContain(start)
+		expect((await rowsFor(email)).map(r => r.requestedAt.getTime()).sort()).not.toContain(start)
 	})
 
 	it("can't be raced past the cap", async () => {

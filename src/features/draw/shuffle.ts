@@ -66,12 +66,12 @@ export function drawLoopAvoiding<T>(people: readonly T[], randomInt: RandomInt, 
 	if (new Set(people).size !== people.length) throw new RangeError('Everyone in a draw must be different')
 	// Nobody to buy for, or nobody who may buy for them: no loop can exist.
 	for (const p of people) {
-		if (!people.some((q) => q !== p && allowed(p, q)) || !people.some((q) => q !== p && allowed(q, p))) return null
+		if (!people.some(q => q !== p && allowed(p, q)) || !people.some(q => q !== p && allowed(q, p))) return null
 	}
 
 	for (let attempt = 0; attempt < SHUFFLES; attempt++) {
 		const pairs = drawLoop(people, randomInt)
-		if (pairs.every((p) => allowed(p.giver, p.recipient))) return pairs
+		if (pairs.every(p => allowed(p.giver, p.recipient))) return pairs
 	}
 
 	const order = searchLoop(shuffle(people, randomInt), randomInt, allowed)

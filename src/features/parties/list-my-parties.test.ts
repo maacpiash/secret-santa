@@ -35,7 +35,7 @@ describe('listMyParties', () => {
 		if (!second.ok) throw new Error()
 
 		const list = await listMyParties({ db }, owner)
-		expect(list.map((p) => [p.id, p.name, p.role, p.memberStatus, p.status])).toEqual([
+		expect(list.map(p => [p.id, p.name, p.role, p.memberStatus, p.status])).toEqual([
 			[second.value.partyId, 'Second', 'owner', 'approved', 'open'],
 			[first, 'First', 'owner', 'approved', 'open'],
 		])
@@ -56,6 +56,6 @@ describe('listMyParties', () => {
 		})
 
 		const list = await listMyParties({ db }, guest)
-		expect(list.map((p) => [p.name, p.role, p.memberStatus])).toEqual([['Pending here', 'guest', 'pending']])
+		expect(list.map(p => [p.name, p.role, p.memberStatus])).toEqual([['Pending here', 'guest', 'pending']])
 	})
 })

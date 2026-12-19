@@ -62,7 +62,7 @@ if (values.help) {
 
 // ─── Names and exclusions ───────────────────────────────────────────────────
 
-const people = positionals.map((n) => n.trim()).filter(Boolean)
+const people = positionals.map(n => n.trim()).filter(Boolean)
 if (people.length < MIN_DRAW_PARTICIPANTS)
 	fail(`A draw needs at least ${MIN_DRAW_PARTICIPANTS} people, not ${people.length}.`)
 
@@ -77,10 +77,10 @@ const person = (raw: string, where: string) =>
 	byLowerName.get(raw.trim().toLowerCase()) ??
 	fail(`${where}: "${raw}" isn't one of the names (${people.join(', ')}).`)
 
-const excluded = values.not.map((pair) => {
+const excluded = values.not.map(pair => {
 	const parts = pair.split(':')
 	if (parts.length !== 2) fail(`--not ${pair}: write a pair as A:B.`)
-	const [userA, userB] = parts.map((p) => person(p, `--not ${pair}`))
+	const [userA, userB] = parts.map(p => person(p, `--not ${pair}`))
 	if (userA === userB)
 		fail(`--not ${pair}: someone can't be excluded from themselves (nobody draws themselves anyway).`)
 	return { userA, userB }
@@ -90,10 +90,10 @@ const leaver = values.leave === undefined ? undefined : person(values.leave, '--
 
 // ─── Printing and checking a loop ───────────────────────────────────────────
 
-const width = Math.max(...people.map((p) => p.length))
+const width = Math.max(...people.map(p => p.length))
 const printLoop = (next: ReadonlyMap<string, string>, changed: ReadonlySet<string> = new Set()) => {
 	// In loop order, from the first name given, so it reads as one chain.
-	const start = people.find((p) => next.has(p))!
+	const start = people.find(p => next.has(p))!
 	let giver = start
 	do {
 		const recipient = next.get(giver)!
@@ -106,8 +106,8 @@ const printLoop = (next: ReadonlyMap<string, string>, changed: ReadonlySet<strin
 function check(next: ReadonlyMap<string, string>, everyone: readonly string[]) {
 	const problems: string[] = []
 	const recipients = [...next.values()]
-	if (next.size !== everyone.length || everyone.some((p) => !next.has(p))) problems.push('not everyone gives a gift')
-	if (new Set(recipients).size !== recipients.length || everyone.some((p) => !recipients.includes(p)))
+	if (next.size !== everyone.length || everyone.some(p => !next.has(p))) problems.push('not everyone gives a gift')
+	if (new Set(recipients).size !== recipients.length || everyone.some(p => !recipients.includes(p)))
 		problems.push('not everyone gets exactly one gift')
 	for (const [g, r] of next) if (g === r) problems.push(`${g} drew themselves`)
 	for (const [g, r] of next) if (!allowed(g, r)) problems.push(`${g} → ${r} is excluded`)
@@ -116,7 +116,7 @@ function check(next: ReadonlyMap<string, string>, everyone: readonly string[]) {
 	if (length !== everyone.length)
 		problems.push(`it's not one loop (the chain from ${everyone[0]} closes after ${length})`)
 	if (problems.length > 0) {
-		console.log(`\n✗ Problems:\n${problems.map((p) => `  - ${p}`).join('\n')}`)
+		console.log(`\n✗ Problems:\n${problems.map(p => `  - ${p}`).join('\n')}`)
 		process.exitCode = 1
 	} else {
 		console.log(`\n✓ One loop through all ${everyone.length}, nobody draws themselves, no exclusion broken.`)
@@ -129,7 +129,7 @@ console.log(`${people.length} people: ${people.join(', ')}`)
 console.log(
 	excluded.length === 0
 		? 'No exclusions.'
-		: `Can't draw each other: ${excluded.map((e) => `${e.userA} ✕ ${e.userB}`).join(', ')}`
+		: `Can't draw each other: ${excluded.map(e => `${e.userA} ✕ ${e.userB}`).join(', ')}`
 )
 
 const loop: Pair<string>[] | null = drawLoopAvoiding(people, cryptoRandomInt, allowed)
@@ -137,7 +137,7 @@ if (!loop) {
 	console.log("\n✗ No draw: there's no single loop through everyone that avoids every exclusion.")
 	process.exit(2)
 }
-const next = new Map(loop.map((p) => [p.giver, p.recipient]))
+const next = new Map(loop.map(p => [p.giver, p.recipient]))
 console.log('\nThe draw:')
 printLoop(next)
 check(next, people)
@@ -147,7 +147,7 @@ check(next, people)
 if (leaver !== undefined) {
 	const santa = [...next].find(([, r]) => r === leaver)![0]
 	const recipient = next.get(leaver)!
-	const left = people.filter((p) => p !== leaver)
+	const left = people.filter(p => p !== leaver)
 	console.log(`\n${leaver} drops out. They were buying for ${recipient}; ${santa} was buying for them.`)
 
 	if (left.length < MIN_DRAW_PARTICIPANTS) {

@@ -259,8 +259,8 @@ describe('previewPartyMessage', () => {
 			draft: d,
 		})
 		expect(result.ok && result.value.preview.html).toBe('<p>Your recipient</p>')
-		expect(everyone.map((p) => p.id)).toContain(drew)
-		expect(names.find((n) => n.id === drew)?.name).not.toBe('Your recipient')
+		expect(everyone.map(p => p.id)).toContain(drew)
+		expect(names.find(n => n.id === drew)?.name).not.toBe('Your recipient')
 	})
 })
 
@@ -304,7 +304,7 @@ describe('sendTestMessage', () => {
 
 		// Ten at once: all go. The eleventh doesn't.
 		const results = await Promise.all(Array.from({ length: HOURLY_TEST_EMAILS }, () => send()))
-		expect(results.every((r) => r.ok)).toBe(true)
+		expect(results.every(r => r.ok)).toBe(true)
 		expect(await send()).toEqual({ ok: false, error: 'too_many_tests' })
 		expect(sent).toHaveLength(HOURLY_TEST_EMAILS)
 		expect((await send(coHost)).ok).toBe(true) // each host has their own

@@ -39,7 +39,7 @@ describe('parseBudget', () => {
 		['0', 0],
 	])('%j → %j', (raw, cents) => expect(parseBudget(raw)).toBe(cents))
 
-	it.each(['-5', 'fifty', '49.999', '1e3', '.5', '50.'])('rejects %j', (raw) =>
+	it.each(['-5', 'fifty', '49.999', '1e3', '.5', '50.'])('rejects %j', raw =>
 		expect(parseBudget(raw)).toBeUndefined()
 	)
 })
@@ -51,7 +51,7 @@ describe('parseIsoDate', () => {
 		expect(parseIsoDate('')).toBeNull()
 	})
 
-	it.each(['2026-13-01', '2026-02-30', '2027-02-29', '20/12/2026', '2026-1-5'])('rejects %j', (raw) =>
+	it.each(['2026-13-01', '2026-02-30', '2027-02-29', '20/12/2026', '2026-1-5'])('rejects %j', raw =>
 		expect(parseIsoDate(raw)).toBeUndefined()
 	)
 })
@@ -132,7 +132,7 @@ describe('email name', () => {
 
 	it.each(['has space', 'dots.not.allowed', '-leading', 'trailing-', 'double--hyphen', 'x'.repeat(41), 'ümlaut'])(
 		'rejects %j',
-		(bad) => {
+		bad => {
 			expect(parse(bad)).toMatchObject({
 				ok: false,
 				errors: { emailName: expect.stringContaining('lowercase letters') as string },

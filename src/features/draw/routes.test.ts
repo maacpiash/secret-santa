@@ -72,7 +72,7 @@ describe('lock, draw and reveal', () => {
 		expect(res.headers.get('cache-control')).toBe('no-store')
 		const html = await res.text()
 		expect(html).toContain(`<p class="recipient">${mine!.name}</p>`)
-		for (const name of names.filter((n) => n !== mine!.name && n !== 'Guest 1')) expect(html).not.toContain(name)
+		for (const name of names.filter(n => n !== mine!.name && n !== 'Guest 1')) expect(html).not.toContain(name)
 	})
 
 	it('keeps guests away from the host controls, and the draw from an open party', async () => {

@@ -89,7 +89,7 @@ function loginPage(c: Context<AppEnv>, props: Omit<LoginPageProps, 'turnstile'>,
 // Every login form counts towards one per-IP budget (rate-limit.tsx).
 for (const path of ['/login', '/login/verify', '/auth/continue', '/auth/google']) authRoutes.use(path, limitLoginsByIp)
 
-authRoutes.get('/login', async (c) => {
+authRoutes.get('/login', async c => {
 	const next = safeNext(c.req.query('next'))
 	if (c.var.user) return c.redirect(next)
 	const notice = c.req.query('deleted') ? 'Your account has been deleted.' : undefined
@@ -104,7 +104,7 @@ authRoutes.get('/login', async (c) => {
 })
 
 // Step 1: email → magic link (existing account) or code (new account, if allowed).
-authRoutes.post('/login', async (c) => {
+authRoutes.post('/login', async c => {
 	const form = await c.req.parseBody()
 	const next = safeNext(form.next)
 	const email = formString(form.email)
@@ -164,7 +164,7 @@ authRoutes.post('/login', async (c) => {
 })
 
 // Step 2 (new accounts): code + name, only from the browser that asked for the code.
-authRoutes.post('/login/verify', async (c) => {
+authRoutes.post('/login/verify', async c => {
 	const form = await c.req.parseBody()
 	const next = safeNext(form.next)
 	const email = normalizeEmail(formString(form.email))
@@ -200,12 +200,12 @@ authRoutes.post('/login/verify', async (c) => {
 })
 
 // Magic link landing page: GET only shows a button, so scanners opening the link don't use it up.
-authRoutes.get('/auth/continue', (c) => {
+authRoutes.get('/auth/continue', c => {
 	const token = c.req.query('token')
 	return token ? c.html(<ContinuePage token={token} next={safeNext(c.req.query('next'))} />) : c.redirect('/login')
 })
 
-authRoutes.post('/auth/continue', async (c) => {
+authRoutes.post('/auth/continue', async c => {
 	const form = await c.req.parseBody()
 	const token = formString(form.token)
 	const res = token
@@ -213,7 +213,7 @@ authRoutes.post('/auth/continue', async (c) => {
 				.magicLinkVerify({ query: { token }, headers: c.req.raw.headers, asResponse: true })
 				.catch(() => null)
 		: null
-	const signedIn = res?.headers.getSetCookie().some((cookie) => cookie.includes('session_token='))
+	const signedIn = res?.headers.getSetCookie().some(cookie => cookie.includes('session_token='))
 	if (!res || !signedIn) {
 		auditRefusal(c, 'login.link_failed')
 		return c.html(<LinkExpiredPage />, 400)
@@ -223,7 +223,7 @@ authRoutes.post('/auth/continue', async (c) => {
 	return c.redirect(safeNext(form.next), 303)
 })
 
-authRoutes.post('/auth/google', async (c) => {
+authRoutes.post('/auth/google', async c => {
 	const next = safeNext((await c.req.parseBody()).next)
 	const res = await c.var.auth.api.signInSocial({
 		// `next` survives a refusal too, so logging in the right way afterwards still lands there.
@@ -242,7 +242,7 @@ authRoutes.post('/auth/google', async (c) => {
 
 // ─── Your account: ways to log in ─────────────────────────────────────────────
 
-authRoutes.get('/account', requireUser, async (c) => {
+authRoutes.get('/account', requireUser, async c => {
 	const user = c.var.user!
 	const actor = currentActor(c)
 	const google = await findGoogleAccount(c.var.db, actor.id)
@@ -262,7 +262,7 @@ authRoutes.get('/account', requireUser, async (c) => {
 
 // Links a Google account (any address) to the logged-in user. Better Auth checks on the way back
 // that the same session is still live, and refuses a Google account that belongs to someone else.
-authRoutes.post('/account/google', requireUser, async (c) => {
+authRoutes.post('/account/google', requireUser, async c => {
 	const res = await c.var.auth.api
 		.linkSocialAccount({
 			body: { provider: 'google', callbackURL: '/account?google=linked', errorCallbackURL: '/account' },
@@ -276,7 +276,7 @@ authRoutes.post('/account/google', requireUser, async (c) => {
 	return c.redirect(url, 303)
 })
 
-authRoutes.post('/account/google/unlink', requireUser, async (c) => {
+authRoutes.post('/account/google/unlink', requireUser, async c => {
 	const google = await findGoogleAccount(c.var.db, currentActor(c).id)
 	if (!google) return c.redirect('/account', 303)
 	const res = await c.var.auth.api
@@ -311,13 +311,13 @@ const PLATFORM_OWNER_KEPT = (c: Context<AppEnv>) =>
 	)
 
 // The confirmation as a page: for browsers without popovers, and to show errors.
-authRoutes.get('/account/delete', requireUser, async (c) => {
+authRoutes.get('/account/delete', requireUser, async c => {
 	const actor = currentActor(c)
 	if (actor.role === 'admin') return PLATFORM_OWNER_KEPT(c)
 	return c.html(<DeleteAccountPage preview={await previewDeleteAccount({ db: c.var.db }, actor)} />)
 })
 
-authRoutes.post('/account/delete', requireUser, async (c) => {
+authRoutes.post('/account/delete', requireUser, async c => {
 	const actor = currentActor(c)
 	if (actor.role === 'admin') return PLATFORM_OWNER_KEPT(c)
 	const again = async (error: string, status: 400 | 403) =>
@@ -342,7 +342,7 @@ authRoutes.post('/account/delete', requireUser, async (c) => {
 	return c.redirect('/login?deleted=1', 303)
 })
 
-authRoutes.post('/logout', async (c) => {
+authRoutes.post('/logout', async c => {
 	const next = safeNext((await c.req.parseBody()).next, '')
 	if (c.var.user) audit(c, 'logout')
 	const res = await c.var.auth.api.signOut({ headers: c.req.raw.headers, asResponse: true })

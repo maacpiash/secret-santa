@@ -71,8 +71,8 @@ export async function sendInvites(
 			.all(),
 	])
 	if (!inviteEmail) return { ok: false, error: 'party_not_found' }
-	const memberEmails = new Set(members.map((m) => m.email))
-	const openByEmail = new Map(open.map((i) => [i.email, i]))
+	const memberEmails = new Set(members.map(m => m.email))
+	const openByEmail = new Map(open.map(i => [i.email, i]))
 
 	const at = now()
 	const expiresAt = inviteExpiresAt(at)

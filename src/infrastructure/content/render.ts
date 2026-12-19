@@ -26,7 +26,7 @@ import { writeHtml, type MessageNode, type WriteOptions } from './sanitise'
 type Fill = (name: string) => string
 const fillFrom =
 	(values: PlaceholderValues): Fill =>
-	(name) =>
+	name =>
 		(isPlaceholderName(name) ? values[name] : undefined) ?? ''
 
 /** Links open in a new tab, and tell the site nothing about where they came from. */
@@ -42,7 +42,7 @@ const EMAIL_STYLES: WriteOptions['attrs'] = (node, depth) => {
 	if (node.tag === 'ul' || node.tag === 'ol') return ` style="${top}padding-left:24px"`
 	return ''
 }
-const PAGE_ATTRS: WriteOptions['attrs'] = (node) => (node.tag === 'a' ? LINK_ATTRS : '')
+const PAGE_ATTRS: WriteOptions['attrs'] = node => (node.tag === 'a' ? LINK_ATTRS : '')
 
 /**
  * HTML for an email (inline styles) or a page (public/styles.css styles it, under `.host-message`).
@@ -55,7 +55,7 @@ export function renderMessageHtml(
 ): string {
 	const fill = fillFrom(values)
 	return writeHtml(nodes, {
-		placeholder: (name) => escapeHtml(fill(name)),
+		placeholder: name => escapeHtml(fill(name)),
 		attrs: target === 'email' ? EMAIL_STYLES : PAGE_ATTRS,
 	})
 }
@@ -81,7 +81,7 @@ function plainText(nodes: readonly MessageNode[], options: TextOptions): string 
 	return textOf(nodes, options)
 		.replaceAll('\u00a0', ' ')
 		.split('\n')
-		.map((line) => line.trimEnd())
+		.map(line => line.trimEnd())
 		.join('\n')
 		.replaceAll(/\n{3,}/g, '\n\n')
 		.trim()
@@ -101,7 +101,7 @@ function textOf(nodes: readonly MessageNode[], options: TextOptions): string {
 			out += label.trim() === node.href ? label : `${label} (${node.href})`
 		} else if (node.tag === 'ul' || node.tag === 'ol') {
 			let n = 0
-			const items = node.children.map((child) => {
+			const items = node.children.map(child => {
 				if (child.type !== 'element' || child.tag !== 'li') return textOf([child], options).trim()
 				const marker = node.tag === 'ol' ? `${++n}. ` : '- '
 				// An item's later lines (and any list inside it) line up under its first.

@@ -27,7 +27,7 @@ import { assignments, partyMembers } from './schema'
 const db = testDb()
 /** Fails with the trigger's code (Drizzle wraps the error, so look through its causes). */
 const failsWith = (query: Promise<unknown>, code: string) =>
-	expect(query).rejects.toSatisfy((err) => hasDbErrorCode(err, code))
+	expect(query).rejects.toSatisfy(err => hasDbErrorCode(err, code))
 const remove = (partyId: PartyId, userId: UserId) =>
 	db
 		.update(partyMembers)
@@ -75,12 +75,12 @@ describe('after the draw', () => {
 
 	it("won't fill a gap with only 2 left, or between people outside the draw", async () => {
 		const { partyId, everyone } = await createDrawnPartyOf(db, 3)
-		const [a, b, c] = everyone.map((p) => p.id)
+		const [a, b, c] = everyone.map(p => p.id)
 		await dropRows(partyId, c)
 		await remove(partyId, c)
 		const pairs = await pairingsOf(db, partyId)
-		const [giver] = [...[a, b]].filter((p) => !pairs.has(p))
-		const recipient = [a, b].find((p) => ![...pairs.values()].includes(p))!
+		const [giver] = [...[a, b]].filter(p => !pairs.has(p))
+		const recipient = [a, b].find(p => ![...pairs.values()].includes(p))!
 		await failsWith(assign(partyId, giver, recipient), 'invalid_assignment')
 		await expect(assign(partyId, c, a)).rejects.toThrow()
 	})

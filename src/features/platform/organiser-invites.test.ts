@@ -62,7 +62,7 @@ async function invite(db: Db, email: string, now?: () => Date) {
 describe('inviting an organiser', () => {
 	const db = testDb()
 
-	it.each(['organiser', 'user'] as const)('is refused to an %s', async (role) => {
+	it.each(['organiser', 'user'] as const)('is refused to an %s', async role => {
 		const actor = await createUser(db, role)
 		const { sent, mailer } = captureMailer()
 		expect(await inviteOrganiser({ db, mailer, baseUrl: BASE }, actor, { email: 'someone@example.test' })).toEqual({
@@ -280,7 +280,7 @@ describe('listing and removing organisers', () => {
 			name: 'Olga Organiser',
 			email: emailOf(organiser),
 		})
-		expect(result.value.organisers.every((o) => o.id !== actor.id)).toBe(true) // not the platform owner
+		expect(result.value.organisers.every(o => o.id !== actor.id)).toBe(true) // not the platform owner
 		expect(result.value.invites).toContainEqual(expect.objectContaining({ email: waiting, expired: false }))
 		expect(await listOrganisers({ db }, organiser)).toEqual({ ok: false, error: 'forbidden' })
 	})

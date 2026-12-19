@@ -144,7 +144,7 @@ function accessError(c: Ctx, error: PartyAccessError | 'party_drawn' | 'party_no
 
 // ─── Home: my parties ───────────────────────────────────────────────────────
 
-partyRoutes.get('/', async (c) => {
+partyRoutes.get('/', async c => {
 	const actor = currentActor(c)
 	const parties = await listMyParties({ db: c.var.db }, actor)
 	return c.html(
@@ -159,16 +159,16 @@ partyRoutes.get('/', async (c) => {
 
 // ─── Create ─────────────────────────────────────────────────────────────────
 
-partyRoutes.get('/parties/new', (c) => {
+partyRoutes.get('/parties/new', c => {
 	if (!canCreateParties(currentActor(c).role)) return notFound(c) // like admin pages: don't advertise it
-	return detailsPage(c, (email) => <NewPartyPage values={EMPTY_PARTY_FORM} email={email} />)
+	return detailsPage(c, email => <NewPartyPage values={EMPTY_PARTY_FORM} email={email} />)
 })
 
-partyRoutes.post('/parties', async (c) => {
+partyRoutes.post('/parties', async c => {
 	const { values } = await readDetailsForm(c)
 	const parsed = parseDetails(c, values)
 	if (!parsed.ok)
-		return detailsPage(c, (email) => <NewPartyPage values={values} errors={parsed.errors} email={email} />, 400)
+		return detailsPage(c, email => <NewPartyPage values={values} errors={parsed.errors} email={email} />, 400)
 
 	const result = await createParty({ db: c.var.db }, currentActor(c), parsed.value)
 	if (!result.ok) return notFound(c)
@@ -178,13 +178,13 @@ partyRoutes.post('/parties', async (c) => {
 
 // ─── View / edit ────────────────────────────────────────────────────────────
 
-partyRoutes.get('/parties/:id', async (c) => {
+partyRoutes.get('/parties/:id', async c => {
 	const result = await getParty({ db: c.var.db }, currentActor(c), partyIdParam(c))
 	if (!result.ok) return notFound(c)
 	return c.html(<PartyPage page={result.value} />)
 })
 
-partyRoutes.get('/parties/:id/edit', async (c) => {
+partyRoutes.get('/parties/:id/edit', async c => {
 	const partyId = partyIdParam(c)
 	const result = await getParty({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return notFound(c)
@@ -193,10 +193,10 @@ partyRoutes.get('/parties/:id/edit', async (c) => {
 	const values = toPartyDetailsForm(result.value.party)
 	// Drawn: only the budget and swap date, and no script (the email address can't change).
 	if (result.value.party.status === 'drawn') return c.html(<EditPartyPage partyId={partyId} values={values} drawn />)
-	return detailsPage(c, (email) => <EditPartyPage partyId={partyId} values={values} email={email} />)
+	return detailsPage(c, email => <EditPartyPage partyId={partyId} values={values} email={email} />)
 })
 
-partyRoutes.post('/parties/:id', async (c) => {
+partyRoutes.post('/parties/:id', async c => {
 	const partyId = partyIdParam(c)
 	const { values, hasName } = await readDetailsForm(c)
 	// A drawn party's form has only the budget and swap date: no name field at all (the full form
@@ -213,7 +213,7 @@ partyRoutes.post('/parties/:id', async (c) => {
 	if (!parsed.ok)
 		return detailsPage(
 			c,
-			(email) => <EditPartyPage partyId={partyId} values={values} errors={parsed.errors} email={email} />,
+			email => <EditPartyPage partyId={partyId} values={values} errors={parsed.errors} email={email} />,
 			400
 		)
 
@@ -227,7 +227,7 @@ partyRoutes.post('/parties/:id', async (c) => {
 
 // Answers with the page itself instead of the usual 303: the raw token exists only in this
 // response (we store its hash), and putting it in a redirect URL would leak it into history and logs.
-partyRoutes.post('/parties/:id/share-link', async (c) => {
+partyRoutes.post('/parties/:id/share-link', async c => {
 	const partyId = partyIdParam(c)
 	const actor = currentActor(c)
 	const result = await rotateShareLink({ db: c.var.db }, actor, partyId)
@@ -241,7 +241,7 @@ partyRoutes.post('/parties/:id/share-link', async (c) => {
 	return c.html(<PartyPage page={page.value} newShareLink={link} />)
 })
 
-partyRoutes.post('/parties/:id/share-link/disable', async (c) => {
+partyRoutes.post('/parties/:id/share-link/disable', async c => {
 	const partyId = partyIdParam(c)
 	const result = await disableShareLink({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return accessError(c, result.error, partyId)
@@ -261,12 +261,12 @@ async function partyToDelete(c: Ctx, partyId: PartyId): Promise<PartyToDelete | 
 }
 
 // The confirmation as a page: for browsers without popovers, and to show errors.
-partyRoutes.get('/parties/:id/delete', async (c) => {
+partyRoutes.get('/parties/:id/delete', async c => {
 	const party = await partyToDelete(c, partyIdParam(c))
 	return party instanceof Response ? party : c.html(<DeletePartyPage party={party} />)
 })
 
-partyRoutes.post('/parties/:id/delete', async (c) => {
+partyRoutes.post('/parties/:id/delete', async c => {
 	const partyId = partyIdParam(c)
 	if (formString((await c.req.parseBody()).confirm) !== 'DELETE') {
 		const party = await partyToDelete(c, partyId)
@@ -309,7 +309,7 @@ const editorForm = (message: {
 }): MessageEditorForm => ({
 	subject: message.subject ?? '',
 	buttonLabel: message.buttonLabel ?? '',
-	editorHtml: toEditorHtml(message.body, (name) => (isPlaceholderName(name) ? PLACEHOLDERS[name].label : null)),
+	editorHtml: toEditorHtml(message.body, name => (isPlaceholderName(name) ? PLACEHOLDERS[name].label : null)),
 	bodyText: messageTextWithTokens(message.body),
 })
 
@@ -345,14 +345,14 @@ function editorPage(
 	)
 }
 
-partyRoutes.get('/parties/:id/messages', async (c) => {
+partyRoutes.get('/parties/:id/messages', async c => {
 	const partyId = partyIdParam(c)
 	const result = await getPartyMessages({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return accessError(c, result.error, partyId)
 	return c.html(<PartyMessagesListPage data={result.value} />)
 })
 
-partyRoutes.get('/parties/:id/messages/:slug', async (c) => {
+partyRoutes.get('/parties/:id/messages/:slug', async c => {
 	const partyId = partyIdParam(c)
 	const kind = messageKindParam(c)
 	if (!kind) return pageNotFound(c)
@@ -381,7 +381,7 @@ async function readMessageForm(c: Ctx, kind: PartyMessageKind) {
 
 // One form, three buttons: save it, preview it, or email it to yourself. With JavaScript, the
 // editor script previews in a dialog instead (the route below), and this page isn't sent again.
-partyRoutes.post('/parties/:id/messages/:slug', async (c) => {
+partyRoutes.post('/parties/:id/messages/:slug', async c => {
 	const partyId = partyIdParam(c)
 	const kind = messageKindParam(c)
 	if (!kind) return pageNotFound(c)
@@ -427,7 +427,7 @@ partyRoutes.post('/parties/:id/messages/:slug', async (c) => {
 
 // The editor script's Preview: the same form, and back comes only the preview (or what's wrong
 // with the draft), for its dialog. Saves nothing. Hosts only, checked before anything is shown.
-partyRoutes.post('/parties/:id/messages/:slug/preview', async (c) => {
+partyRoutes.post('/parties/:id/messages/:slug/preview', async c => {
 	const partyId = partyIdParam(c)
 	const kind = messageKindParam(c)
 	if (!kind) return pageNotFound(c)
@@ -443,7 +443,7 @@ partyRoutes.post('/parties/:id/messages/:slug/preview', async (c) => {
 })
 
 // The confirmation page, for browsers without the Popover API.
-partyRoutes.get('/parties/:id/messages/:slug/reset', async (c) => {
+partyRoutes.get('/parties/:id/messages/:slug/reset', async c => {
 	const partyId = partyIdParam(c)
 	const kind = messageKindParam(c)
 	if (!kind) return pageNotFound(c)
@@ -452,7 +452,7 @@ partyRoutes.get('/parties/:id/messages/:slug/reset', async (c) => {
 	return c.html(<ResetMessagePage partyId={partyId} kind={kind} />)
 })
 
-partyRoutes.post('/parties/:id/messages/:slug/reset', async (c) => {
+partyRoutes.post('/parties/:id/messages/:slug/reset', async c => {
 	const partyId = partyIdParam(c)
 	const kind = messageKindParam(c)
 	if (!kind) return pageNotFound(c)

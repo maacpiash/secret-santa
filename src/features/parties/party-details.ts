@@ -104,7 +104,7 @@ export function parsePartyDetails(form: PartyDetailsForm, reserved: readonly str
 
 /** The built-in reserved names plus `extra` (e.g. the local part of the app's default sender). */
 export const reservedEmailNames = (extra: readonly string[] = []): ReadonlySet<string> =>
-	new Set([...RESERVED_EMAIL_NAMES, ...extra.map((r) => r.toLowerCase())])
+	new Set([...RESERVED_EMAIL_NAMES, ...extra.map(r => r.toLowerCase())])
 
 /**
  * The email name a form would get: what was typed, lowercased, or if blank one made from the party

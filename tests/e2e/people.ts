@@ -98,38 +98,38 @@ export async function newBrowser(browser: Browser, problems: string[], storageSt
 
 	// Nothing leaves this machine, except that Turnstile's script is answered with the stand-in.
 	await context.route(
-		(url) => url.origin !== BASE_URL,
-		(route) => route.abort()
+		url => url.origin !== BASE_URL,
+		route => route.abort()
 	)
-	await context.route(TURNSTILE_SCRIPT, (route) =>
+	await context.route(TURNSTILE_SCRIPT, route =>
 		route.fulfill({ contentType: 'text/javascript', body: TURNSTILE_STAND_IN })
 	)
 
-	const report = (what: string) => KNOWN_ISSUES.some((known) => known.test(what)) || problems.push(what)
+	const report = (what: string) => KNOWN_ISSUES.some(known => known.test(what)) || problems.push(what)
 	await context.exposeBinding('__reportViolation', (_, what: string) => report(what))
 	await context.addInitScript(() => {
-		document.addEventListener('securitypolicyviolation', (e) => {
+		document.addEventListener('securitypolicyviolation', e => {
 			const report = (window as unknown as { __reportViolation: (what: string) => void }).__reportViolation
 			report(
 				`${location.pathname}: the security policy blocked ${e.blockedURI || 'inline'} (${e.violatedDirective})`
 			)
 		})
 	})
-	context.on('weberror', (error) => report(`script error: ${error.error().message}`))
-	context.on('console', (message) => {
+	context.on('weberror', error => report(`script error: ${error.error().message}`))
+	context.on('console', message => {
 		// A page answered with an error status (a 404 a test expects, say) is logged too: requests are
 		// checked below instead.
 		if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
 			report(`console error on ${new URL(message.page()?.url() ?? BASE_URL).pathname}: ${message.text()}`)
 		}
 	})
-	context.on('requestfailed', (request) => {
+	context.on('requestfailed', request => {
 		const error = request.failure()?.errorText ?? ''
 		// The browser cancelling a request because the page moved on (a test is quicker than a person).
 		if (/^(net::ERR_ABORTED|NS_BINDING_ABORTED|cancelled)$/i.test(error)) return
 		report(`request failed: ${request.url()} (${error})`)
 	})
-	context.on('response', (response) => {
+	context.on('response', response => {
 		if (response.status() >= 400 && response.request().resourceType() !== 'document') {
 			report(`${response.status()} for ${response.url()}`)
 		}

@@ -53,7 +53,7 @@ function PlatformNav(props: { here: 'overview' | 'organisers' }) {
 // ─── Overview: /platform ────────────────────────────────────────────────────
 
 export function OverviewPage({ data }: { data: PlatformOverview }) {
-	const byStatus = (status: PartyStatus) => data.parties.filter((p) => p.status === status).length
+	const byStatus = (status: PartyStatus) => data.parties.filter(p => p.status === status).length
 	return (
 		<Layout title="Platform">
 			<PlatformNav here="overview" />
@@ -68,7 +68,7 @@ export function OverviewPage({ data }: { data: PlatformOverview }) {
 				<p class="muted">No parties yet.</p>
 			) : (
 				<ul class="cards">
-					{data.parties.map((p) => (
+					{data.parties.map(p => (
 						<li>
 							<PartyCard party={p} />
 						</li>
@@ -92,7 +92,7 @@ function PartyCard({ party: p }: { party: PartySummary }) {
 			<span class="muted email-address">
 				{p.hosts.length === 0
 					? 'No hosts'
-					: `Hosted by ${p.hosts.map((h) => `${h.name} (${h.email})`).join(', ')}`}
+					: `Hosted by ${p.hosts.map(h => `${h.name} (${h.email})`).join(', ')}`}
 			</span>
 		</>
 	)
@@ -149,7 +149,7 @@ export function OrganisersPage(props: {
 				<p class="muted">No organisers yet.</p>
 			) : (
 				<ul class="people">
-					{data.organisers.map((o) => (
+					{data.organisers.map(o => (
 						<li>
 							<span class="email-address">
 								{o.name} <span class="muted">· {o.email}</span>
@@ -165,7 +165,7 @@ export function OrganisersPage(props: {
 				<p class="muted">No invites waiting.</p>
 			) : (
 				<ul class="people">
-					{data.invites.map((i) => (
+					{data.invites.map(i => (
 						<li>
 							<span class="email-address">
 								{i.email}{' '}

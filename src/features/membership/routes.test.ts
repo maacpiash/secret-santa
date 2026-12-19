@@ -43,7 +43,7 @@ describe('GET /p/:token (logged out)', () => {
 		expect(html).toContain('Family Christmas')
 		expect(html).toContain(`/login?next=${encodeURIComponent(`/p/${token}`)}`)
 		// Plain name on http://localhost; signed, so its value isn't the bare token.
-		expect(res.headers.getSetCookie().some((c) => c.startsWith('join=') && c.includes('HttpOnly'))).toBe(true)
+		expect(res.headers.getSetCookie().some(c => c.startsWith('join=') && c.includes('HttpOnly'))).toBe(true)
 	})
 
 	it("says so when the link doesn't work or the party is closed, without a cookie", async () => {

@@ -46,7 +46,7 @@ app.use(csrf()) // form POSTs must come from our own origin
 app.use(
 	bodyLimit({
 		maxSize: MAX_BODY_BYTES,
-		onError: (c) =>
+		onError: c =>
 			c.html(
 				<MessagePage
 					title="Too much text"
@@ -67,7 +67,7 @@ app.use(
 // reachable. Every other flow runs through our routes, which call auth.api.* on the server, so
 // endpoints Better Auth adds or renames in an update can't open a way around them. The rest of
 // /api/auth/* falls through to a 404.
-app.on(['GET', 'POST'], '/api/auth/callback/google', (c) => c.var.auth.handler(c.req.raw))
+app.on(['GET', 'POST'], '/api/auth/callback/google', c => c.var.auth.handler(c.req.raw))
 
 app.route('/', authRoutes)
 app.route('/', partyRoutes)

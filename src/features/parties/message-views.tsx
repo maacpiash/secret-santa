@@ -85,7 +85,7 @@ export function PartyMessagesListPage({ data }: { data: PartyMessagesPage }) {
 				Write your party's emails, and a note for the reveal page, in your own words. The app adds the links.
 			</p>
 			<ul class="cards">
-				{messages.map((m) => (
+				{messages.map(m => (
 					<li>
 						<a href={editorUrl(party.id, m.kind)}>
 							<strong>{TITLES[m.kind]}</strong>
@@ -134,7 +134,7 @@ export function MessageEditorPage(props: {
 	const { party, kind } = data
 	const email = isEmailKind(kind)
 	const url = editorUrl(party.id, kind)
-	const placeholders = placeholdersFor(kind).map((name) => ({ name, label: PLACEHOLDERS[name].label }))
+	const placeholders = placeholdersFor(kind).map(name => ({ name, label: PLACEHOLDERS[name].label }))
 	const lockedBecause = LOCKED_BECAUSE[kind][party.status]
 
 	const head = nonce && (
@@ -314,7 +314,7 @@ function EditorToolbar({ placeholders }: { placeholders: { name: string; label: 
 							aria-labelledby="field-menu-button"
 							hidden
 						>
-							{placeholders.map((p) => (
+							{placeholders.map(p => (
 								<button type="button" role="menuitem" tabindex={-1} data-field={p.name}>
 									{p.label}
 								</button>
@@ -422,7 +422,7 @@ export function MessagePreviewProblems({ errors }: { errors: MessageFormErrors }
 		<>
 			<p>It can't be previewed yet:</p>
 			<ul class="error">
-				{Object.values(errors).map((error) => (
+				{Object.values(errors).map(error => (
 					<li>{error}</li>
 				))}
 			</ul>

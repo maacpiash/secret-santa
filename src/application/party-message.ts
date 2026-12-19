@@ -99,7 +99,7 @@ export async function loadPartyValues(db: Db, partyId: PartyId): Promise<Placeho
 			.all(),
 	])
 	if (!party) return null
-	return partyPlaceholderValues({ ...party, hostNames: hosts.map((h) => h.name) })
+	return partyPlaceholderValues({ ...party, hostNames: hosts.map(h => h.name) })
 }
 
 /**

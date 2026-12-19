@@ -119,7 +119,7 @@ describe('a party, from setting it up to the draw', () => {
 		// Everyone drew someone else, and everyone is drawn exactly once...
 		for (const name of names) expect(drew[name]).not.toContain(name)
 		const fullNames = { Hana: 'Hana Host', Ann: 'Ann', Ben: 'Ben', Cat: 'Cat' }
-		const nameOf = (full: string) => names.find((n) => fullNames[n as keyof typeof fullNames] === full)!
+		const nameOf = (full: string) => names.find(n => fullNames[n as keyof typeof fullNames] === full)!
 		expect(Object.values(drew).map(nameOf).sort()).toEqual([...names].sort())
 
 		// ...in one loop of all four, not two pairs.
@@ -133,7 +133,7 @@ describe('a party, from setting it up to the draw', () => {
 		expect(seen.size).toBe(4)
 
 		// No email names anyone's recipient.
-		for (const email of inbox.sent.filter((e) => e.text.includes('/recipient'))) {
+		for (const email of inbox.sent.filter(e => e.text.includes('/recipient'))) {
 			const giver = Object.entries(people).find(([, p]) => p.email === email.to)![0]
 			expect(email.text).not.toContain(drew[giver])
 		}
@@ -156,7 +156,7 @@ describe('a party, from setting it up to the draw', () => {
 describe('after the draw', () => {
 	it('when a guest leaves, whoever drew them takes over their recipient; nobody else changes', async () => {
 		const { inbox, partyId, people, drew } = await drawnParty()
-		const santaOfBen = Object.keys(drew).find((n) => drew[n] === 'Ben')!
+		const santaOfBen = Object.keys(drew).find(n => drew[n] === 'Ben')!
 		const santa = people[santaOfBen as keyof typeof people]
 		const before = inbox.to(santa.email).length
 
@@ -168,7 +168,7 @@ describe('after the draw', () => {
 		expect(inbox.to(santa.email).length).toBe(before + 1)
 		expect(inbox.latest(santa.email).text).not.toContain(drew.Ben)
 		expect(await recipientOf(santa, partyId)).toBe(drew.Ben)
-		for (const name of ['Hana', 'Ann', 'Cat'].filter((n) => n !== santaOfBen)) {
+		for (const name of ['Hana', 'Ann', 'Cat'].filter(n => n !== santaOfBen)) {
 			expect(await recipientOf(people[name as keyof typeof people], partyId)).toBe(drew[name])
 		}
 		expect((await people.Ben.get(`/parties/${partyId}/recipient`)).status).toBe(404)

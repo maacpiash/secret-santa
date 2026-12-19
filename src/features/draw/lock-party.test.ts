@@ -53,7 +53,7 @@ describe('lockParty', () => {
 		const { owner, partyId } = await createTestParty(db)
 		const coHost = await addMember(db, partyId, { role: 'owner' })
 		const results = await Promise.all([lockParty({ db }, owner, partyId), lockParty({ db }, coHost, partyId)])
-		expect(results.map((r) => r.ok && r.value.changed).filter(Boolean)).toHaveLength(1)
+		expect(results.map(r => r.ok && r.value.changed).filter(Boolean)).toHaveLength(1)
 	})
 
 	it("can't lock a drawn party", async () => {

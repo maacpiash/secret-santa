@@ -73,7 +73,7 @@ export function HomePage(props: { userName: string; parties: MyParty[]; canCreat
 				</p>
 			) : (
 				<ul class="cards">
-					{props.parties.map((p) => (
+					{props.parties.map(p => (
 						<li>
 							<a href={`/parties/${p.id}`}>
 								<strong>{p.name}</strong>
@@ -507,8 +507,8 @@ function DrawStatus(props: { partyId: string; status: PartyStatus; participates:
  */
 function DrawSection(props: { partyId: string; partyName: string; status: PartyStatus; members: Member[] }) {
 	const base = `/parties/${props.partyId}`
-	const pending = props.members.filter((m) => m.status === 'pending').length
-	const inDraw = props.members.filter((m) => m.status === 'approved' && m.participates).length
+	const pending = props.members.filter(m => m.status === 'pending').length
+	const inDraw = props.members.filter(m => m.status === 'approved' && m.participates).length
 
 	if (props.status === 'drawn') {
 		return (
@@ -604,9 +604,9 @@ function DrawSection(props: { partyId: string; partyName: string; status: PartyS
  */
 function PeopleSection(props: { partyId: string; status: PartyStatus; viewerId: string; members: Member[] }) {
 	const open = props.status === 'open'
-	const pending = props.members.filter((m) => m.status === 'pending')
-	const approved = props.members.filter((m) => m.status === 'approved')
-	const inDraw = approved.filter((m) => m.participates).length
+	const pending = props.members.filter(m => m.status === 'pending')
+	const approved = props.members.filter(m => m.status === 'approved')
+	const inDraw = approved.filter(m => m.participates).length
 	const base = (m: Member) => `/parties/${props.partyId}/members/${m.userId}`
 
 	const action = (m: Member, path: string, label: string, field?: [string, string]) => (
@@ -629,7 +629,7 @@ function PeopleSection(props: { partyId: string; status: PartyStatus; viewerId: 
 				<>
 					<h2>Waiting for approval ({pending.length})</h2>
 					<ul class="people">
-						{pending.map((m) => (
+						{pending.map(m => (
 							<li>
 								<span>{m.name}</span>
 								{open && (
@@ -647,7 +647,7 @@ function PeopleSection(props: { partyId: string; status: PartyStatus; viewerId: 
 				People ({approved.length}) <span class="muted">· {inDraw} in the draw</span>
 			</h2>
 			<ul class="people">
-				{approved.map((m) => (
+				{approved.map(m => (
 					<li>
 						<span>
 							{m.name}

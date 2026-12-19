@@ -72,7 +72,7 @@ describe('/platform', () => {
 		expect(res.headers.get('location')).toBe(`/login?next=${encodeURIComponent('/platform')}`)
 	})
 
-	it.each(['organiser', 'user'] as const)('is a 404 for an %s, pages and actions alike', async (role) => {
+	it.each(['organiser', 'user'] as const)('is a 404 for an %s, pages and actions alike', async role => {
 		const cookie = await sessionCookie(emailOf(await createUser(db, role)))
 		for (const path of pages) expect((await request(path, { cookie })).status, path).toBe(404)
 		for (const path of posts)
@@ -155,7 +155,7 @@ describe('/o/:token', () => {
 		expect(html).toContain('Become an organiser')
 		expect(html).toContain(email)
 		expect(html).toContain(`/login?next=${encodeURIComponent(`/o/${token}`)}`)
-		expect(res.headers.getSetCookie().some((c) => c.startsWith('join=') && c.includes('HttpOnly'))).toBe(true)
+		expect(res.headers.getSetCookie().some(c => c.startsWith('join=') && c.includes('HttpOnly'))).toBe(true)
 
 		// The sign-up gate lets that address (and only it) create an account, while the invite is live.
 		expect(await isEligibleToSignUp(db, email, { kind: 'invite', token })).toBe(true)

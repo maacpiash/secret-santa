@@ -26,7 +26,7 @@ export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${
 
 /** Allowed unless the pair is excluded (both ways). */
 export function notExcluded(excluded: Iterable<{ userA: string; userB: string }>): Allowed<string> {
-	const keys = new Set([...excluded].map((e) => pairKey(e.userA, e.userB)))
+	const keys = new Set([...excluded].map(e => pairKey(e.userA, e.userB)))
 	return (giver, recipient) => !keys.has(pairKey(giver, recipient))
 }
 
@@ -48,7 +48,7 @@ export function findRepair<T>(
 	randomInt: (maxExclusive: number) => number
 ): { moved: T; movedSanta: T; movedRecipient: T } | null {
 	const santaOf = new Map([...next].map(([g, r]) => [r, g]))
-	const candidates = [...next.keys()].filter((x) => x !== santa && x !== recipient && santaOf.has(x))
+	const candidates = [...next.keys()].filter(x => x !== santa && x !== recipient && santaOf.has(x))
 	for (let i = candidates.length - 1; i > 0; i--) {
 		const j = randomInt(i + 1)
 		;[candidates[i], candidates[j]] = [candidates[j], candidates[i]]

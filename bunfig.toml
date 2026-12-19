@@ -33,6 +33,7 @@ useTabs = true
 semi = false
 singleQuote = true
 trailingComma = "es5"
+arrowParens = "avoid"
 
 # `bun lint` (and `bun run lint`, which fails on warnings too): Bun's defaults, ESLint's and
 # typescript-eslint's recommended rules, plus the ones that need types. Each file is checked with

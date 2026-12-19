@@ -93,7 +93,7 @@ function drawError(c: Ctx, error: DrawError, partyId: PartyId) {
 	return c.html(<MessagePage title={title} message={message} backTo={`/parties/${partyId}`} />, status)
 }
 
-drawRoutes.post('/parties/:id/lock', async (c) => {
+drawRoutes.post('/parties/:id/lock', async c => {
 	const partyId = partyIdParam(c)
 	const result = await lockParty({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return drawError(c, result.error, partyId)
@@ -101,7 +101,7 @@ drawRoutes.post('/parties/:id/lock', async (c) => {
 	return c.redirect(`/parties/${partyId}`, 303)
 })
 
-drawRoutes.post('/parties/:id/unlock', async (c) => {
+drawRoutes.post('/parties/:id/unlock', async c => {
 	const partyId = partyIdParam(c)
 	const result = await unlockParty({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return drawError(c, result.error, partyId)
@@ -109,14 +109,14 @@ drawRoutes.post('/parties/:id/unlock', async (c) => {
 	return c.redirect(`/parties/${partyId}`, 303)
 })
 
-drawRoutes.get('/parties/:id/draw', async (c) => {
+drawRoutes.get('/parties/:id/draw', async c => {
 	const partyId = partyIdParam(c)
 	const result = await previewDraw({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return drawError(c, result.error, partyId)
 	return c.html(<DrawConfirmPage preview={result.value} />)
 })
 
-drawRoutes.post('/parties/:id/draw', async (c) => {
+drawRoutes.post('/parties/:id/draw', async c => {
 	const partyId = partyIdParam(c)
 	const result = await runDraw(
 		{ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL },
@@ -130,7 +130,7 @@ drawRoutes.post('/parties/:id/draw', async (c) => {
 	return c.redirect(`/parties/${partyId}`, 303)
 })
 
-drawRoutes.get('/parties/:id/recipient', async (c) => {
+drawRoutes.get('/parties/:id/recipient', async c => {
 	const partyId = partyIdParam(c)
 	const result = await getMyRecipient({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return drawError(c, result.error, partyId)
@@ -146,14 +146,14 @@ const pairInput = async (c: Ctx) => {
 	return { partyId: partyIdParam(c), a: formString(form.a) as UserId, b: formString(form.b) as UserId }
 }
 
-drawRoutes.get('/parties/:id/exclusions', async (c) => {
+drawRoutes.get('/parties/:id/exclusions', async c => {
 	const partyId = partyIdParam(c)
 	const result = await listExclusions({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return drawError(c, result.error, partyId)
 	return c.html(<ExclusionsPage data={result.value} />)
 })
 
-drawRoutes.post('/parties/:id/exclusions', async (c) => {
+drawRoutes.post('/parties/:id/exclusions', async c => {
 	const input = await pairInput(c)
 	const result = await addExclusion({ db: c.var.db }, currentActor(c), input)
 	if (!result.ok) {
@@ -168,7 +168,7 @@ drawRoutes.post('/parties/:id/exclusions', async (c) => {
 	return c.redirect(`/parties/${input.partyId}/exclusions`, 303)
 })
 
-drawRoutes.post('/parties/:id/exclusions/remove', async (c) => {
+drawRoutes.post('/parties/:id/exclusions/remove', async c => {
 	const input = await pairInput(c)
 	const result = await removeExclusion({ db: c.var.db }, currentActor(c), input)
 	if (!result.ok) return drawError(c, result.error, input.partyId)

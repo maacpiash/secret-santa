@@ -48,7 +48,7 @@ function withMailer() {
 const statusOf = async (db: Db, partyId: PartyId) =>
 	(await db.select({ status: parties.status }).from(parties).where(eq(parties.id, partyId)).get())?.status
 const santaOf = (pairs: Map<UserId, UserId>, person: UserId) => [...pairs].find(([, r]) => r === person)![0]
-const ids = (people: Actor[]) => people.map((p) => p.id)
+const ids = (people: Actor[]) => people.map(p => p.id)
 
 describe('leaving after the draw', () => {
 	it('hands your recipient to whoever was buying for you, and emails only them', async () => {
@@ -67,14 +67,14 @@ describe('leaving after the draw', () => {
 
 		const after = await pairingsOf(db, partyId)
 		expect(after.get(santa)).toBe(before.get(me.id))
-		expect(isOneLoop(after, ids(everyone.filter((p) => p.id !== me.id)))).toBe(true)
+		expect(isOneLoop(after, ids(everyone.filter(p => p.id !== me.id)))).toBe(true)
 		// Nobody else's recipient changed.
 		for (const [giver, recipient] of after) if (giver !== santa) expect(before.get(giver)).toBe(recipient)
 		expect((await getMember(db, partyId, me.id))?.status).toBe('removed')
 		expect(await statusOf(db, partyId)).toBe('drawn')
 
-		const santaEmail = emailOf(everyone.find((p) => p.id === santa)!)
-		expect(sent.map((e) => [e.kind, e.to])).toEqual([['recipient-changed', santaEmail]])
+		const santaEmail = emailOf(everyone.find(p => p.id === santa)!)
+		expect(sent.map(e => [e.kind, e.to])).toEqual([['recipient-changed', santaEmail]])
 		expect(sent[0].text).toContain(`${BASE}/parties/${partyId}/recipient`)
 		for (const person of ['Olive Owner', 'Guest 1', 'Guest 2', 'Guest 3', 'Guest 4'])
 			expect(sent[0].text + sent[0].subject).not.toContain(person)
@@ -89,7 +89,7 @@ describe('leaving after the draw', () => {
 		expect((await pairingsOf(db, partyId)).size).toBe(0)
 		const party = await db.select().from(parties).where(eq(parties.id, partyId)).get()
 		expect(party).toMatchObject({ status: 'open', drawnAt: null, drawnBy: null, lockedAt: null })
-		expect(sent.map((e) => [e.kind, e.to]).sort()).toEqual(
+		expect(sent.map(e => [e.kind, e.to]).sort()).toEqual(
 			[
 				['draw-cancelled', emailOf(owner)],
 				['draw-cancelled', emailOf(guests[1])],
@@ -122,9 +122,9 @@ describe('leaving after the draw', () => {
 				leaveParty(withMailer().deps, a, partyId),
 				leaveParty(withMailer().deps, b, partyId),
 			])
-			expect(results.every((r) => r.ok)).toBe(true)
+			expect(results.every(r => r.ok)).toBe(true)
 
-			const left = ids(everyone.filter((p) => p.id !== a.id && p.id !== b.id))
+			const left = ids(everyone.filter(p => p.id !== a.id && p.id !== b.id))
 			const pairs = await pairingsOf(db, partyId)
 			if (left.length >= 3) {
 				expect(await statusOf(db, partyId)).toBe('drawn')
@@ -148,14 +148,14 @@ describe('removing someone after the draw', () => {
 		expect(result.ok && result.value.dropOut.kind).toBe('takeover')
 		const after = await pairingsOf(db, partyId)
 		expect(after.get(santa)).toBe(before.get(guests[2].id))
-		expect(isOneLoop(after, ids(everyone.filter((p) => p.id !== guests[2].id)))).toBe(true)
+		expect(isOneLoop(after, ids(everyone.filter(p => p.id !== guests[2].id)))).toBe(true)
 		expect(sent).toHaveLength(1)
 	})
 
 	it('still refuses hosts, and anyone while the party is locked', async () => {
 		const { partyId, owner } = await createDrawnPartyOf(db, 4)
 		const coHost = (await db.select().from(partyMembers).where(eq(partyMembers.partyId, partyId)).all()).find(
-			(m) => m.role === 'guest'
+			m => m.role === 'guest'
 		)!
 		await db.update(partyMembers).set({ role: 'owner' }).where(eq(partyMembers.userId, coHost.userId))
 		expect(await removeMember(withMailer().deps, owner, { partyId, userId: coHost.userId })).toEqual({
@@ -171,8 +171,8 @@ describe('removing someone after the draw', () => {
 			removeMember(withMailer().deps, owner, { partyId, userId: target.id }),
 			leaveParty(withMailer().deps, target, partyId),
 		])
-		expect(results.some((r) => r.ok)).toBe(true)
-		expect(isOneLoop(await pairingsOf(db, partyId), ids(everyone.filter((p) => p.id !== target.id)))).toBe(true)
+		expect(results.some(r => r.ok)).toBe(true)
+		expect(isOneLoop(await pairingsOf(db, partyId), ids(everyone.filter(p => p.id !== target.id)))).toBe(true)
 	})
 })
 

@@ -98,16 +98,16 @@ export async function platformOverview(
 			.get(),
 	])
 
-	const countsOf = new Map(counts.map((c) => [c.partyId, c]))
+	const countsOf = new Map(counts.map(c => [c.partyId, c]))
 	const hostsOf = new Map<PartyId, { name: string; email: string }[]>()
 	for (const h of hosts) hostsOf.set(h.partyId, [...(hostsOf.get(h.partyId) ?? []), { name: h.name, email: h.email }])
-	const myParties = new Set(mine.map((m) => m.partyId))
+	const myParties = new Set(mine.map(m => m.partyId))
 
 	return {
 		ok: true,
 		value: {
 			organisers: organisers?.n ?? 0,
-			parties: rows.map((p) => {
+			parties: rows.map(p => {
 				const c = countsOf.get(p.id)
 				return {
 					...p,

@@ -24,7 +24,7 @@ const BASE = 'http://localhost:8787'
 const CLIENT_ID = 'test-google-client-id' // vitest.config.ts
 
 /** The `name=value` part of each Set-Cookie on a response. */
-export const cookiesFrom = (res: Response) => res.headers.getSetCookie().map((c) => c.split(';')[0])
+export const cookiesFrom = (res: Response) => res.headers.getSetCookie().map(c => c.split(';')[0])
 /** Cookie header values (or lists of them) joined into one `Cookie` header. */
 export const joinCookies = (...parts: (string | string[])[]) => parts.flat().filter(Boolean).join('; ')
 

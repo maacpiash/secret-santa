@@ -62,13 +62,13 @@ platformRoutes.use(`${ORGANISERS}/invites/:inviteId/resend`, limitSends)
 // Only reachable by the platform owner, so a refusal from a use case means the role changed mid-request.
 const notFound = (c: Ctx) => c.html(<MessagePage title="Not found" message="There's nothing here." />, 404)
 
-platformRoutes.get('/platform', async (c) => {
+platformRoutes.get('/platform', async c => {
 	const result = await platformOverview({ db: c.var.db }, currentActor(c))
 	if (!result.ok) return notFound(c)
 	return c.html(<OverviewPage data={result.value} />)
 })
 
-platformRoutes.get(ORGANISERS, async (c) => {
+platformRoutes.get(ORGANISERS, async c => {
 	const result = await listOrganisers({ db: c.var.db }, currentActor(c))
 	if (!result.ok) return notFound(c)
 	const done = c.req.query('done')
@@ -76,7 +76,7 @@ platformRoutes.get(ORGANISERS, async (c) => {
 	return c.html(<OrganisersPage data={result.value} notice={notice} />)
 })
 
-platformRoutes.post(`${ORGANISERS}/invite`, async (c) => {
+platformRoutes.post(`${ORGANISERS}/invite`, async c => {
 	const actor = currentActor(c)
 	const raw = formString((await c.req.parseBody()).email)
 	const email = normalizeEmail(raw)
@@ -103,7 +103,7 @@ const inviteGone = (c: Ctx) =>
 		404
 	)
 
-platformRoutes.post(`${ORGANISERS}/invites/:inviteId/resend`, async (c) => {
+platformRoutes.post(`${ORGANISERS}/invites/:inviteId/resend`, async c => {
 	const inviteId = c.req.param('inviteId') as InviteId
 	const result = await resendOrganiserInvite(deps(c), currentActor(c), inviteId)
 	if (!result.ok) return result.error === 'forbidden' ? notFound(c) : inviteGone(c)
@@ -111,7 +111,7 @@ platformRoutes.post(`${ORGANISERS}/invites/:inviteId/resend`, async (c) => {
 	return c.redirect(`${ORGANISERS}?done=resent`, 303)
 })
 
-platformRoutes.post(`${ORGANISERS}/invites/:inviteId/revoke`, async (c) => {
+platformRoutes.post(`${ORGANISERS}/invites/:inviteId/revoke`, async c => {
 	const inviteId = c.req.param('inviteId') as InviteId
 	const result = await revokeOrganiserInvite({ db: c.var.db }, currentActor(c), inviteId)
 	if (!result.ok) return result.error === 'forbidden' ? notFound(c) : inviteGone(c)
@@ -130,15 +130,15 @@ const notAnOrganiser = (c: Ctx) =>
 	)
 
 // The confirmation page, for browsers without the Popover API.
-platformRoutes.get(`${ORGANISERS}/:userId/remove`, async (c) => {
+platformRoutes.get(`${ORGANISERS}/:userId/remove`, async c => {
 	const result = await listOrganisers({ db: c.var.db }, currentActor(c))
 	if (!result.ok) return notFound(c)
-	const organiser = result.value.organisers.find((o) => o.id === c.req.param('userId'))
+	const organiser = result.value.organisers.find(o => o.id === c.req.param('userId'))
 	if (!organiser) return notAnOrganiser(c)
 	return c.html(<RemoveOrganiserPage organiser={organiser} />)
 })
 
-platformRoutes.post(`${ORGANISERS}/:userId/remove`, async (c) => {
+platformRoutes.post(`${ORGANISERS}/:userId/remove`, async c => {
 	const userId = c.req.param('userId') as UserId
 	const result = await removeOrganiser({ db: c.var.db }, currentActor(c), userId)
 	if (!result.ok) return result.error === 'forbidden' ? notFound(c) : notAnOrganiser(c)
@@ -174,7 +174,7 @@ function inviteError(c: Ctx, error: AcceptOrganiserInviteError) {
 	}
 }
 
-platformRoutes.get('/o/:token', async (c) => {
+platformRoutes.get('/o/:token', async c => {
 	const token = c.req.param('token')
 	const result = await previewOrganiserInvite({ db: c.var.db }, c.var.user ? currentActor(c) : null, token)
 	c.header('Cache-Control', 'no-store') // the URL holds a secret
@@ -186,7 +186,7 @@ platformRoutes.get('/o/:token', async (c) => {
 	return c.html(<OrganiserInviteLandingPage token={token} invite={result.value} />)
 })
 
-platformRoutes.post('/o/:token', requireUser, async (c) => {
+platformRoutes.post('/o/:token', requireUser, async c => {
 	const result = await acceptOrganiserInvite({ db: c.var.db }, currentActor(c), c.req.param('token'))
 	if (!result.ok) {
 		auditRefusal(c, 'organiser_invite.refused', { reason: result.error })

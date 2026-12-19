@@ -102,7 +102,7 @@ test('a party, from setting it up to deleting it', async ({ host, newPerson, inb
 
 	await test.step('everyone opens the link in their draw email and sees who they drew', async () => {
 		for (const [name, person] of Object.entries(people)) {
-			const email = await inbox.next(person.email, (e) => e.text.includes(`${at('/recipient')}\n`))
+			const email = await inbox.next(person.email, e => e.text.includes(`${at('/recipient')}\n`))
 			await person.open(at('/recipient'))
 			drew[name] = await recipientOf(person)
 			// The email had a link, never the name.
@@ -135,7 +135,7 @@ test('a party, from setting it up to deleting it', async ({ host, newPerson, inb
 	})
 
 	await test.step('a guest leaves: whoever drew them takes over their recipient, nobody else changes', async () => {
-		const santaName = Object.keys(drew).find((name) => drew[name] === 'Ben')!
+		const santaName = Object.keys(drew).find(name => drew[name] === 'Ben')!
 		const santa = people[santaName]
 
 		await ben.page.goto(at())
@@ -149,11 +149,11 @@ test('a party, from setting it up to deleting it', async ({ host, newPerson, inb
 		await expect(ben.page.getByText(partyName)).toHaveCount(0)
 
 		// Ben's Santa is told by email, with a link only.
-		const email = await inbox.next(santa.email, (e) => e.text.includes(at('/recipient')))
+		const email = await inbox.next(santa.email, e => e.text.includes(at('/recipient')))
 		expect(email.text).not.toContain(drew.Ben)
 		await santa.open(at('/recipient'))
 		expect(await recipientOf(santa)).toBe(drew.Ben)
-		for (const name of Object.keys(drew).filter((n) => n !== santaName && n !== 'Ben')) {
+		for (const name of Object.keys(drew).filter(n => n !== santaName && n !== 'Ben')) {
 			await people[name].page.goto(at('/recipient'))
 			expect(await recipientOf(people[name])).toBe(drew[name])
 		}
@@ -183,7 +183,7 @@ test('a party, from setting it up to deleting it', async ({ host, newPerson, inb
 			await person.page.goto(at('/recipient'))
 			const main = person.page.getByRole('main')
 			await expect(main).toContainText(`Ho ho ho, ${name}! This year you give to ${drew[name]}.`)
-			for (const other of Object.values(drew).filter((r) => r !== drew[name] && r !== name)) {
+			for (const other of Object.values(drew).filter(r => r !== drew[name] && r !== name)) {
 				await expect(main).not.toContainText(other)
 			}
 		}

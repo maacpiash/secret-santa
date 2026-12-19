@@ -55,7 +55,7 @@ const events = () =>
 	lines
 		.map(([first]) => first)
 		.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null && 'event' in x)
-const event = (name: string) => events().filter((e) => e.event === name)
+const event = (name: string) => events().filter(e => e.event === name)
 
 beforeEach(() => {
 	lines = []
@@ -142,7 +142,7 @@ describe('audit events', () => {
 
 		// The audit events only: in tests (and local dev) the console mailer prints whole emails on purpose.
 		const logged = JSON.stringify(events())
-		expect(events().map((e) => e.event)).toEqual(
+		expect(events().map(e => e.event)).toEqual(
 			expect.arrayContaining([
 				'signup.succeeded',
 				'login.email_requested',

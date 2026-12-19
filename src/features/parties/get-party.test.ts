@@ -39,7 +39,7 @@ describe('getParty', () => {
 			budgetCents: 5000,
 		})
 		expect(result.value.management?.shareLinkEnabled).toBe(false)
-		expect(result.value.management?.members.map((m) => [m.name, m.role, m.status])).toEqual([
+		expect(result.value.management?.members.map(m => [m.name, m.role, m.status])).toEqual([
 			['Olive Owner', 'owner', 'approved'],
 			['Gus Guest', 'guest', 'approved'],
 			['Pat Pending', 'guest', 'pending'],

@@ -66,7 +66,7 @@ function linkError(c: Ctx, error: JoinViaLinkError) {
 	}
 }
 
-membershipRoutes.get('/p/:token', async (c) => {
+membershipRoutes.get('/p/:token', async c => {
 	const token = c.req.param('token')
 	const result = await previewShareLink({ db: c.var.db }, c.var.user ? currentActor(c) : null, token)
 	c.header('Cache-Control', 'no-store') // the URL holds a secret
@@ -81,7 +81,7 @@ membershipRoutes.get('/p/:token', async (c) => {
 	return c.html(<JoinPage partyName={name} token={token} userName={c.var.user?.name ?? null} />)
 })
 
-membershipRoutes.post('/p/:token', requireUser, async (c) => {
+membershipRoutes.post('/p/:token', requireUser, async c => {
 	const result = await joinViaLink({ db: c.var.db }, currentActor(c), c.req.param('token'))
 	if (!result.ok) return linkError(c, result.error)
 	audit(c, 'party.joined_by_link', { partyId: result.value.partyId })
@@ -138,7 +138,7 @@ function respond(
 	return c.html(<MessagePage title={title} message={message} backTo={back} />, status)
 }
 
-membershipRoutes.post('/parties/:id/members/:userId/approve', async (c) =>
+membershipRoutes.post('/parties/:id/members/:userId/approve', async c =>
 	respond(c, target(c), await approveMember({ db: c.var.db }, currentActor(c), target(c)), ['member.approved'])
 )
 
@@ -146,7 +146,7 @@ membershipRoutes.post('/parties/:id/members/:userId/approve', async (c) =>
 const dropOutDeps = (c: Ctx) => ({ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL })
 
 // After the draw, removing someone changes it, so the party page links here to confirm first.
-membershipRoutes.get('/parties/:id/members/:userId/remove', async (c) => {
+membershipRoutes.get('/parties/:id/members/:userId/remove', async c => {
 	const input = target(c)
 	const result = await previewRemove({ db: c.var.db }, currentActor(c), input)
 	if (!result.ok) return respond(c, input, result, ['member.removed'])
@@ -161,13 +161,13 @@ membershipRoutes.get('/parties/:id/members/:userId/remove', async (c) => {
 	)
 })
 
-membershipRoutes.post('/parties/:id/members/:userId/remove', async (c) => {
+membershipRoutes.post('/parties/:id/members/:userId/remove', async c => {
 	const result = await removeMember(dropOutDeps(c), currentActor(c), target(c))
 	if (result.ok) auditDropOut(c, result.value.dropOut)
 	return respond(c, target(c), result, ['member.removed'])
 })
 
-membershipRoutes.post('/parties/:id/members/:userId/co-host', async (c) => {
+membershipRoutes.post('/parties/:id/members/:userId/co-host', async c => {
 	const coHost = await flag(c, 'coHost')
 	return respond(c, target(c), await setCoHost({ db: c.var.db }, currentActor(c), { ...target(c), coHost }), [
 		'member.co_host_changed',
@@ -175,7 +175,7 @@ membershipRoutes.post('/parties/:id/members/:userId/co-host', async (c) => {
 	])
 })
 
-membershipRoutes.post('/parties/:id/members/:userId/participates', async (c) => {
+membershipRoutes.post('/parties/:id/members/:userId/participates', async c => {
 	const participates = await flag(c, 'participates')
 	return respond(
 		c,
@@ -219,7 +219,7 @@ function leaveError(c: Ctx, error: LeavePartyError, partyId: PartyId) {
 }
 
 // A confirmation page rather than a JS confirm(): no inline scripts (see the CSP plans in the roadmap).
-membershipRoutes.get('/parties/:id/leave', async (c) => {
+membershipRoutes.get('/parties/:id/leave', async c => {
 	const partyId = c.req.param('id') as PartyId
 	const result = await previewLeave({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return leaveError(c, result.error, partyId)
@@ -236,7 +236,7 @@ membershipRoutes.get('/parties/:id/leave', async (c) => {
 	)
 })
 
-membershipRoutes.post('/parties/:id/leave', async (c) => {
+membershipRoutes.post('/parties/:id/leave', async c => {
 	const partyId = c.req.param('id') as PartyId
 	const result = await leaveParty(dropOutDeps(c), currentActor(c), partyId)
 	if (!result.ok) return leaveError(c, result.error, partyId)

@@ -78,7 +78,7 @@ describe('the login page', () => {
 			await request('/login', { email: 'someone@example.test', [TURNSTILE_FIELD]: 'bad' }),
 			await request('/login/verify', { email: 'someone@example.test', otp: '123456', name: 'A' }), // no code cookie
 		]
-		expect(responses.map((r) => r.status)).toEqual([400, 403, 400])
+		expect(responses.map(r => r.status)).toEqual([400, 403, 400])
 		for (const res of responses) {
 			const { html, scripts, csp } = await scriptsAndPolicy(res)
 			expect(html).toContain('class="cf-turnstile"')

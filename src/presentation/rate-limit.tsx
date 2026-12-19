@@ -73,4 +73,4 @@ export const limitInviteSendsFrom =
 	}
 
 /** Party invites: back to the party's invites page. */
-export const limitInviteSends = limitInviteSendsFrom((c) => `/parties/${c.req.param('id')}/invites`)
+export const limitInviteSends = limitInviteSendsFrom(c => `/parties/${c.req.param('id')}/invites`)

@@ -247,7 +247,7 @@ describe('parseMessageHtml always gives a balanced tree', () => {
 			const once = await clean(html)
 			expect(await clean(once), html).toBe(once)
 			const tree = await parseMessageHtml(once)
-			expect(await parseMessageHtml(toEditorHtml(tree, (name) => name)), html).toEqual(tree) // and through the editor
+			expect(await parseMessageHtml(toEditorHtml(tree, name => name)), html).toEqual(tree) // and through the editor
 		}
 	})
 })
@@ -255,7 +255,7 @@ describe('parseMessageHtml always gives a balanced tree', () => {
 describe('toEditorHtml', () => {
 	it('writes paragraphs as Trix’s <div>s, placeholders as Trix chips, and unknown ones as text', async () => {
 		const tree = await parseMessageHtml('<p>Hi {{guest_name}} {{made_up}}</p>')
-		const html = toEditorHtml(tree, (name) => (name === 'guest_name' ? 'Guest <name>' : null))
+		const html = toEditorHtml(tree, name => (name === 'guest_name' ? 'Guest <name>' : null))
 		expect(html).toBe(
 			'<div>Hi <figure data-trix-attachment="{&quot;content&quot;:&quot;\\u003cspan class=\\&quot;placeholder-chip\\&quot;\\u003eGuest &amp;lt;name&amp;gt;\\u003c/span\\u003e&quot;,&quot;contentType&quot;:&quot;application/vnd.santa.placeholder&quot;,&quot;field&quot;:&quot;guest_name&quot;}" data-trix-content-type="application/vnd.santa.placeholder"></figure> {{made_up}}</div>'
 		)

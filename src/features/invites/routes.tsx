@@ -89,7 +89,7 @@ const count = (c: Ctx, name: string) => {
 	return Number.isInteger(n) && n > 0 ? Math.min(n, MAX_INVITES_PER_SEND) : 0
 }
 
-inviteRoutes.get('/parties/:id/invites', async (c) => {
+inviteRoutes.get('/parties/:id/invites', async c => {
 	const partyId = partyIdParam(c)
 	const result = await listInvites({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return ownerError(c, result.error, partyId)
@@ -105,7 +105,7 @@ inviteRoutes.get('/parties/:id/invites', async (c) => {
 	return c.html(<InvitesPage data={result.value} notice={notice} />)
 })
 
-inviteRoutes.post('/parties/:id/invites', async (c) => {
+inviteRoutes.post('/parties/:id/invites', async c => {
 	const partyId = partyIdParam(c)
 	const actor = currentActor(c)
 	const form = await c.req.parseBody()
@@ -139,7 +139,7 @@ inviteRoutes.post('/parties/:id/invites', async (c) => {
 	return c.redirect(`/parties/${partyId}/invites?${q}`, 303)
 })
 
-inviteRoutes.post('/parties/:id/invites/:inviteId/resend', async (c) => {
+inviteRoutes.post('/parties/:id/invites/:inviteId/resend', async c => {
 	const partyId = partyIdParam(c)
 	const inviteId = c.req.param('inviteId') as InviteId
 	const result = await resendInvite(inviteDeps(c), currentActor(c), { partyId, inviteId })
@@ -148,7 +148,7 @@ inviteRoutes.post('/parties/:id/invites/:inviteId/resend', async (c) => {
 	return c.redirect(`/parties/${partyId}/invites?resent=1`, 303)
 })
 
-inviteRoutes.post('/parties/:id/invites/:inviteId/revoke', async (c) => {
+inviteRoutes.post('/parties/:id/invites/:inviteId/revoke', async c => {
 	const partyId = partyIdParam(c)
 	const inviteId = c.req.param('inviteId') as InviteId
 	const result = await revokeInvite({ db: c.var.db }, currentActor(c), { partyId, inviteId })
@@ -193,7 +193,7 @@ function inviteError(c: Ctx, error: AcceptInviteError) {
 	}
 }
 
-inviteRoutes.get('/i/:token', async (c) => {
+inviteRoutes.get('/i/:token', async c => {
 	const token = c.req.param('token')
 	const result = await previewInvite({ db: c.var.db }, c.var.user ? currentActor(c) : null, token)
 	c.header('Cache-Control', 'no-store') // the URL holds a secret
@@ -205,7 +205,7 @@ inviteRoutes.get('/i/:token', async (c) => {
 	return c.html(<InviteLandingPage token={token} invite={result.value} />)
 })
 
-inviteRoutes.post('/i/:token', requireUser, async (c) => {
+inviteRoutes.post('/i/:token', requireUser, async c => {
 	const result = await acceptInvite({ db: c.var.db }, currentActor(c), c.req.param('token'))
 	if (!result.ok) {
 		auditRefusal(c, 'invite.refused', { reason: result.error })

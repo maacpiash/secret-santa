@@ -92,8 +92,8 @@ export async function previewDeleteAccount({ db }: { db: Db }, actor: Actor): Pr
 		.orderBy(parties.name)
 		.all()
 	return {
-		partiesDeleted: rows.filter((r) => r.goes).map(({ id, name }) => ({ id, name })),
-		partiesLeft: rows.filter((r) => !r.goes).map(({ id, name, status }) => ({ id, name, status })),
+		partiesDeleted: rows.filter(r => r.goes).map(({ id, name }) => ({ id, name })),
+		partiesLeft: rows.filter(r => !r.goes).map(({ id, name, status }) => ({ id, name, status })),
 	}
 }
 
@@ -110,9 +110,9 @@ export async function deleteAccount(
 		const { partiesLeft } = await previewDeleteAccount({ db }, actor)
 		const at = now()
 		const plans = await Promise.all(
-			partiesLeft.filter((p) => p.status === 'drawn').map((p) => planDropOut(db, p.id, actor.id))
+			partiesLeft.filter(p => p.status === 'drawn').map(p => planDropOut(db, p.id, actor.id))
 		)
-		const changes = plans.map((plan) => dropOutStatements(db, plan, at))
+		const changes = plans.map(plan => dropOutStatements(db, plan, at))
 		try {
 			await runBatch(db, deleteStatements(db, actor, changes))
 			for (const plan of plans) await notifyDropOut({ db, mailer, baseUrl }, plan)
@@ -156,11 +156,11 @@ function deleteStatements(db: Db, actor: Actor, changes: ReturnType<typeof dropO
 		db.update(parties).set({ drawnBy: null }).where(eq(parties.drawnBy, me)),
 		db.update(partyMembers).set({ approvedBy: null }).where(eq(partyMembers.approvedBy, me)),
 		// Drawn parties: my assignments go (or the whole draw, if it's cancelled)...
-		...changes.flatMap((c) => c.before),
+		...changes.flatMap(c => c.before),
 		// My memberships elsewhere (cascades to anything left of my assignments).
 		db.delete(partyMembers).where(eq(partyMembers.userId, me)),
 		// ...and once I'm out, whoever was buying for me takes over my recipient.
-		...changes.flatMap((c) => c.after),
+		...changes.flatMap(c => c.after),
 		// Invites I accepted: spent, and they hold my address.
 		db.delete(invites).where(eq(invites.acceptedBy, me)),
 		// Sessions and linked accounts cascade.

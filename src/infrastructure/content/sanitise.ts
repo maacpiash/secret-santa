@@ -229,8 +229,8 @@ export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
 	const root: MessageNode[] = []
 	const stack: Open[] = []
 	const children = () => stack.at(-1)?.node.children ?? root
-	const inside = (tag: MessageTag) => stack.some((o) => o.node.tag === tag)
-	const inInline = () => stack.some((o) => !BLOCKS.has(o.node.tag))
+	const inside = (tag: MessageTag) => stack.some(o => o.node.tag === tag)
+	const inInline = () => stack.some(o => !BLOCKS.has(o.node.tag))
 	// Inline content straight in the root gets a <p>, closed again when a block starts.
 	const ensureBlock = () => {
 		if (stack.length > 0) return
@@ -257,7 +257,7 @@ export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
 		}
 
 		if (token.kind === 'end') {
-			const at = stack.findLastIndex((o) => o.id === token.id)
+			const at = stack.findLastIndex(o => o.id === token.id)
 			if (at !== -1) stack.length = at // closes it, and anything left open inside it
 			continue
 		}
@@ -295,7 +295,7 @@ export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
 		}
 		if (BLOCKS.has(tag)) {
 			if (inInline()) continue // a block inside bold or a link: its content stays inline
-			const textBlock = stack.findLastIndex((o) => TEXT_BLOCKS.has(o.node.tag))
+			const textBlock = stack.findLastIndex(o => TEXT_BLOCKS.has(o.node.tag))
 			if (tag !== 'li' && textBlock !== -1) stack.length = textBlock // closes it
 		} else {
 			ensureBlock()
@@ -372,8 +372,7 @@ export function writeHtml(nodes: readonly MessageNode[], options: WriteOptions, 
 }
 
 /** What's stored: placeholders as `{{name}}`. Parsing it again gives the same tree. */
-export const toStoredHtml = (nodes: readonly MessageNode[]) =>
-	writeHtml(nodes, { placeholder: (name) => `{{${name}}}` })
+export const toStoredHtml = (nodes: readonly MessageNode[]) => writeHtml(nodes, { placeholder: name => `{{${name}}}` })
 
 /**
  * For the editor: paragraphs as Trix's <div>s, and placeholders as Trix content attachments
@@ -382,8 +381,8 @@ export const toStoredHtml = (nodes: readonly MessageNode[]) =>
  */
 export function toEditorHtml(nodes: readonly MessageNode[], label: (name: string) => string | null): string {
 	return writeHtml(nodes, {
-		tagName: (tag) => (tag === 'p' ? 'div' : tag),
-		placeholder: (name) => {
+		tagName: tag => (tag === 'p' ? 'div' : tag),
+		placeholder: name => {
 			const text = label(name)
 			if (text === null) return escapeHtml(`{{${name}}}`)
 			const attachment = { content: placeholderChip(text), contentType: PLACEHOLDER_CONTENT_TYPE, field: name }
@@ -405,9 +404,9 @@ export function textToMessageHtml(text: string): string {
 	return text
 		.replaceAll(/\r\n?/g, '\n')
 		.split(/\n[ \t]*\n\s*/)
-		.map((paragraph) => paragraph.trim())
+		.map(paragraph => paragraph.trim())
 		.filter(Boolean)
-		.map((paragraph) => `<p>${paragraph.split('\n').map(escapeHtml).join('<br>')}</p>`)
+		.map(paragraph => `<p>${paragraph.split('\n').map(escapeHtml).join('<br>')}</p>`)
 		.join('')
 }
 
@@ -438,7 +437,7 @@ export function textLength(nodes: readonly MessageNode[]): number {
 
 /** True when there's nothing to read: no words and no placeholders. */
 export const isBlank = (nodes: readonly MessageNode[]): boolean =>
-	nodes.every((node) =>
+	nodes.every(node =>
 		node.type === 'text'
 			? !node.text.replaceAll('\u00a0', ' ').trim()
 			: node.type === 'element'

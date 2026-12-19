@@ -48,7 +48,7 @@ export const isPlaceholderName = (name: string): name is PlaceholderName => Obje
 
 /** The placeholders `kind` can use, in the order the editor offers them. */
 export const placeholdersFor = (kind: PartyMessageKind): PlaceholderName[] =>
-	(Object.keys(PLACEHOLDERS) as PlaceholderName[]).filter((name) =>
+	(Object.keys(PLACEHOLDERS) as PlaceholderName[]).filter(name =>
 		(PLACEHOLDERS[name].kinds as readonly string[]).includes(kind)
 	)
 
@@ -61,7 +61,7 @@ export const placeholderToken = (name: string) => `{{${name}}}`
 
 /** The names in a text's `{{name}}` tokens, known or not, each once. */
 export const placeholderNamesIn = (text: string): string[] => [
-	...new Set(Array.from(text.matchAll(PLACEHOLDER_TOKEN), (m) => m[1])),
+	...new Set(Array.from(text.matchAll(PLACEHOLDER_TOKEN), m => m[1])),
 ]
 
 /**
@@ -112,7 +112,7 @@ export const MESSAGE_SLUGS: Record<PartyMessageKind, string> = {
 }
 
 export const kindFromSlug = (slug: string): PartyMessageKind | null =>
-	(Object.keys(MESSAGE_SLUGS) as PartyMessageKind[]).find((kind) => MESSAGE_SLUGS[kind] === slug) ?? null
+	(Object.keys(MESSAGE_SLUGS) as PartyMessageKind[]).find(kind => MESSAGE_SLUGS[kind] === slug) ?? null
 
 // ─── Until a host writes their own ──────────────────────────────────────────
 

@@ -153,7 +153,7 @@ export function ExclusionsPage({ data, error }: { data: ExclusionsData; error?: 
 						<label>
 							This person
 							<select name="a" required>
-								{people.map((p) => (
+								{people.map(p => (
 									<option value={p.userId}>{p.name}</option>
 								))}
 							</select>

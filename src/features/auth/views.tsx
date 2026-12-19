@@ -261,7 +261,7 @@ function DeleteAccountDetails(props: { preview: DeleteAccountPreview }) {
 				<>
 					<p>These parties will be deleted, for everyone in them:</p>
 					<ul>
-						{partiesDeleted.map((p) => (
+						{partiesDeleted.map(p => (
 							<li>{p.name}</li>
 						))}
 					</ul>
@@ -271,7 +271,7 @@ function DeleteAccountDetails(props: { preview: DeleteAccountPreview }) {
 				<>
 					<p>You'll be removed from:</p>
 					<ul>
-						{partiesLeft.map((p) => (
+						{partiesLeft.map(p => (
 							<li>
 								{p.name}
 								{STATUS_NOTES[p.status]}

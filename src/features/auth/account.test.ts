@@ -109,7 +109,7 @@ describe('linking Google with a different address', () => {
 		// Later, logged out: "Continue with Google" lands in that same account.
 		const signIn = await request('/auth/google', { method: 'POST' })
 		const back = await returnFromGoogle(signIn, '')
-		const googleSession = joinCookies(cookiesFrom(back).filter((c) => c.includes('session_token=')))
+		const googleSession = joinCookies(cookiesFrom(back).filter(c => c.includes('session_token=')))
 		expect(googleSession).not.toBe('')
 		const html = await (await request('/account', { cookie: googleSession })).text()
 		expect(html).toContain(emailOf(me)) // the account's own email, not the Gmail one
@@ -172,7 +172,7 @@ describe('signing in with Google: verified addresses only', () => {
 		const me = await createUser(db)
 		const returnFromGoogle = await fakeGoogle({ sub: `sub-ok-${me.id}`, email: emailOf(me) })
 		const back = await returnFromGoogle(await request('/auth/google', { method: 'POST' }), '')
-		expect(cookiesFrom(back).some((c) => c.includes('session_token='))).toBe(true)
+		expect(cookiesFrom(back).some(c => c.includes('session_token='))).toBe(true)
 		expect(await googleAccounts(me.id)).toHaveLength(1)
 	})
 
@@ -187,7 +187,7 @@ describe('signing in with Google: verified addresses only', () => {
 		const location = new URL(back.headers.get('location')!, BASE)
 		expect(location.pathname).toBe('/login')
 		expect(location.searchParams.get('error')).toBe('google')
-		expect(cookiesFrom(back).some((c) => c.includes('session_token='))).toBe(false)
+		expect(cookiesFrom(back).some(c => c.includes('session_token='))).toBe(false)
 		expect(await googleAccounts(me.id)).toEqual([])
 	})
 
@@ -336,7 +336,7 @@ describe('deleting an account', () => {
 
 		expect(res.status).toBe(303)
 		expect(res.headers.get('location')).toBe('/login?deleted=1')
-		expect(res.headers.getSetCookie().some((c) => c.includes('session_token=;') && /max-age=0/i.test(c))).toBe(true)
+		expect(res.headers.getSetCookie().some(c => c.includes('session_token=;') && /max-age=0/i.test(c))).toBe(true)
 		expect(await db.select().from(user).where(eq(user.id, owner.id)).get()).toBeUndefined()
 		expect(await db.select().from(parties).where(eq(parties.id, partyId)).get()).toBeUndefined()
 

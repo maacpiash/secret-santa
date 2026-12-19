@@ -93,7 +93,7 @@ type Block = string | { strong: string } | { link: string; label: string } | { c
  */
 function toHtml(blocks: Block[]): string {
 	const body = blocks
-		.map((b) =>
+		.map(b =>
 			typeof b === 'string'
 				? `<p style="margin:0 0 16px">${escapeHtml(b)}</p>`
 				: 'cleanHtml' in b

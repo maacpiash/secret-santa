@@ -33,7 +33,7 @@ describe('cryptoRandomInt', () => {
 		expect(cryptoRandomInt(1)).toBe(0)
 	})
 
-	it.each([0, -1, 1.5, Number.NaN, 2 ** 32 + 1])('refuses %s', (max) => {
+	it.each([0, -1, 1.5, Number.NaN, 2 ** 32 + 1])('refuses %s', max => {
 		expect(() => cryptoRandomInt(max)).toThrow(RangeError)
 	})
 })

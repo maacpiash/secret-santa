@@ -59,7 +59,7 @@ describe('platformOverview', () => {
 		const { actor } = await platformOwner(db)
 		const result = await platformOverview({ db }, actor)
 		if (!result.ok) throw new Error(result.error)
-		const party = result.value.parties.find((p) => p.id === partyId)
+		const party = result.value.parties.find(p => p.id === partyId)
 		// Approved: owner, co-host, guest, sitting out. In the draw: all of them but the one sitting out.
 		expect(party).toMatchObject({
 			name: 'Overview party',
@@ -69,7 +69,7 @@ describe('platformOverview', () => {
 			inDraw: 3,
 			viewerIsMember: false,
 		})
-		expect(party!.hosts.map((h) => h.email).sort()).toEqual([emailOf(owner), emailOf(coHost)].sort())
+		expect(party!.hosts.map(h => h.email).sort()).toEqual([emailOf(owner), emailOf(coHost)].sort())
 	})
 
 	it('knows which parties the platform owner is in, so only those link to their page', async () => {
@@ -85,7 +85,7 @@ describe('platformOverview', () => {
 		})
 		const result = await platformOverview({ db }, actor)
 		if (!result.ok) throw new Error(result.error)
-		expect(result.value.parties.find((p) => p.id === partyId)?.viewerIsMember).toBe(true)
+		expect(result.value.parties.find(p => p.id === partyId)?.viewerIsMember).toBe(true)
 	})
 
 	it('holds no pairing: guests are only counted, so no giver or recipient can show', async () => {
@@ -95,7 +95,7 @@ describe('platformOverview', () => {
 		const { actor } = await platformOwner(db)
 		const result = await platformOverview({ db }, actor)
 		if (!result.ok) throw new Error(result.error)
-		const party = result.value.parties.find((p) => p.id === partyId)!
+		const party = result.value.parties.find(p => p.id === partyId)!
 		expect(Object.keys(party).sort()).toEqual([
 			'createdAt',
 			'hosts',

@@ -53,13 +53,13 @@ const fmt = (n: number) => n.toLocaleString('en-AU')
 
 /** What's wrong with the placeholders in a field, or null. */
 function placeholderError(kind: PartyMessageKind, names: string[]): string | null {
-	const unknown = names.filter((name) => !isPlaceholderName(name))
+	const unknown = names.filter(name => !isPlaceholderName(name))
 	if (unknown.length > 0) {
-		return `${unknown.map((name) => `{{${name}}}`).join(', ')} ${unknown.length === 1 ? "isn't a placeholder" : "aren't placeholders"}. Use the ones listed here.`
+		return `${unknown.map(name => `{{${name}}}`).join(', ')} ${unknown.length === 1 ? "isn't a placeholder" : "aren't placeholders"}. Use the ones listed here.`
 	}
-	const notHere = names.filter((name) => !canUsePlaceholder(kind, name))
+	const notHere = names.filter(name => !canUsePlaceholder(kind, name))
 	if (notHere.length > 0) {
-		return `${notHere.map((name) => PLACEHOLDERS[name as keyof typeof PLACEHOLDERS].label).join(', ')} can't go in this message.`
+		return `${notHere.map(name => PLACEHOLDERS[name as keyof typeof PLACEHOLDERS].label).join(', ')} can't go in this message.`
 	}
 	return null
 }

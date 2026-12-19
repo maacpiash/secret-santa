@@ -115,12 +115,12 @@ export async function planDropOut(
 				)
 			)
 			.all()
-		return { kind: 'cancel', partyId, notify: notify.map((m) => m.id), reason }
+		return { kind: 'cancel', partyId, notify: notify.map(m => m.id), reason }
 	}
 	if ((others?.n ?? 0) < MIN_DRAW_PARTICIPANTS) return cancel('too_few_left')
 
-	const santa = theirs.find((a) => a.recipientId === leaverId)?.giverId
-	const recipient = theirs.find((a) => a.giverId === leaverId)?.recipientId
+	const santa = theirs.find(a => a.recipientId === leaverId)?.giverId
+	const recipient = theirs.find(a => a.giverId === leaverId)?.recipientId
 	if (!santa || !recipient || santa === recipient) return { kind: 'detach', partyId, leaverId }
 
 	const excluded = await db
@@ -139,7 +139,7 @@ export async function planDropOut(
 		.where(eq(assignments.partyId, partyId))
 		.all()
 	const next = new Map(
-		loop.filter((a) => a.giverId !== leaverId && a.recipientId !== leaverId).map((a) => [a.giverId, a.recipientId])
+		loop.filter(a => a.giverId !== leaverId && a.recipientId !== leaverId).map(a => [a.giverId, a.recipientId])
 	)
 	const fix = findRepair(next, { santa, recipient }, allowed, randomInt)
 	if (!fix) return cancel('no_repair')
@@ -257,7 +257,7 @@ export async function notifyDropOut(
 	const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
 	const partyUrl = new URL(`/parties/${plan.partyId}`, baseUrl).toString()
 	await Promise.all(
-		people.map((p) =>
+		people.map(p =>
 			mailer.send(
 				plan.kind !== 'cancel'
 					? emails.recipientChanged(p.email, { partyName: party.name, url: `${partyUrl}/recipient`, from })

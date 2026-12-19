@@ -50,6 +50,6 @@ async function load(db: Db, partyId: PartyId, at: Date) {
 		partyId,
 		partyName: party!.name,
 		partyStatus: party!.status,
-		invites: rows.map((i) => ({ ...i, role: i.role ?? 'guest', expired: isExpired(i.expiresAt, at) })),
+		invites: rows.map(i => ({ ...i, role: i.role ?? 'guest', expired: isExpired(i.expiresAt, at) })),
 	}
 }

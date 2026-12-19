@@ -37,7 +37,7 @@ describe('GET /i/:token (logged out)', () => {
 		expect(html).toContain('Family Christmas')
 		expect(html).toContain('friend@example.com')
 		expect(html).toContain(`/login?next=${encodeURIComponent(`/i/${token}`)}`)
-		expect(res.headers.getSetCookie().some((c) => c.startsWith('join=') && c.includes('HttpOnly'))).toBe(true)
+		expect(res.headers.getSetCookie().some(c => c.startsWith('join=') && c.includes('HttpOnly'))).toBe(true)
 	})
 
 	it("says so when the link doesn't work, without a cookie", async () => {

@@ -40,7 +40,7 @@ async function lockedPartyOf(db: Db, size: number) {
 
 function draw(db: Db, actor: Actor, partyId: PartyId) {
 	const { sent, mailer } = captureMailer()
-	return runDraw({ db, mailer, baseUrl: BASE }, actor, partyId).then((result) => ({ result, sent }))
+	return runDraw({ db, mailer, baseUrl: BASE }, actor, partyId).then(result => ({ result, sent }))
 }
 
 describe('runDraw', () => {
@@ -52,12 +52,12 @@ describe('runDraw', () => {
 		expect(result).toEqual({ ok: true, value: { participants: 5 } })
 
 		const pairs = await pairingsOf(db, partyId)
-		const ids = everyone.map((p) => p.id).sort()
-		expect(pairs.map((p) => p.giverId).sort()).toEqual(ids)
-		expect(pairs.map((p) => p.recipientId).sort()).toEqual(ids)
-		expect(pairs.every((p) => p.giverId !== p.recipientId)).toBe(true)
+		const ids = everyone.map(p => p.id).sort()
+		expect(pairs.map(p => p.giverId).sort()).toEqual(ids)
+		expect(pairs.map(p => p.recipientId).sort()).toEqual(ids)
+		expect(pairs.every(p => p.giverId !== p.recipientId)).toBe(true)
 		// One loop: following the gifts from anyone visits all 5 before coming back.
-		const next = new Map(pairs.map((p) => [p.giverId, p.recipientId]))
+		const next = new Map(pairs.map(p => [p.giverId, p.recipientId]))
 		let at = owner.id
 		const visited = new Set()
 		do {
@@ -79,7 +79,7 @@ describe('runDraw', () => {
 
 		const { result } = await draw(db, owner, partyId)
 		expect(result).toEqual({ ok: true, value: { participants: 3 } })
-		const people = new Set((await pairingsOf(db, partyId)).flatMap((p) => [p.giverId, p.recipientId]))
+		const people = new Set((await pairingsOf(db, partyId)).flatMap(p => [p.giverId, p.recipientId]))
 		expect(people.has(guests[0].id)).toBe(false)
 		expect(people.has(removed.id)).toBe(false)
 	})
@@ -88,7 +88,7 @@ describe('runDraw', () => {
 		const { owner, partyId, everyone } = await lockedPartyOf(db, 4)
 		const { sent } = await draw(db, owner, partyId)
 
-		expect(sent.map((e) => e.to).sort()).toEqual(everyone.map(emailOf).sort())
+		expect(sent.map(e => e.to).sort()).toEqual(everyone.map(emailOf).sort())
 		for (const email of sent) {
 			expect(email.kind).toBe('draw')
 			expect(email.from).toEqual({ localPart: 'office-party', name: 'Office party' })
@@ -144,8 +144,8 @@ describe('runDraw', () => {
 
 		const [a, b] = await Promise.all([draw(db, owner, partyId), draw(db, coHost, partyId)])
 		const results = [a.result, b.result]
-		expect(results.filter((r) => r.ok)).toHaveLength(1)
-		expect(results.filter((r) => !r.ok && r.error === 'already_drawn')).toHaveLength(1)
+		expect(results.filter(r => r.ok)).toHaveLength(1)
+		expect(results.filter(r => !r.ok && r.error === 'already_drawn')).toHaveLength(1)
 		expect(a.sent.length + b.sent.length).toBe(6) // one set of emails
 		expect(await pairingsOf(db, partyId)).toHaveLength(6)
 	})

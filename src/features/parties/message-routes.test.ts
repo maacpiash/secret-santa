@@ -128,10 +128,10 @@ describe('the editor page', () => {
 		const toolbar = (html: string) =>
 			html.slice(html.indexOf('<template id="message-toolbar-template">'), html.indexOf('</template>'))
 		const invite = toolbar(await (await request(`/parties/${partyId}/messages/invite`, { cookie })).text())
-		const attributes = Array.from(invite.matchAll(/data-trix-attribute="(\w+)"/g), (m) => m[1])
+		const attributes = Array.from(invite.matchAll(/data-trix-attribute="(\w+)"/g), m => m[1])
 		expect(attributes).toEqual(['bold', 'italic', 'href', 'heading2', 'bullet', 'number'])
 		expect(invite).toContain('Insert field ▾')
-		const fields = (html: string) => Array.from(html.matchAll(/data-field="(\w+)"/g), (m) => m[1])
+		const fields = (html: string) => Array.from(html.matchAll(/data-field="(\w+)"/g), m => m[1])
 		expect(fields(invite)).toEqual(['party_name', 'host_names', 'budget', 'swap_date', 'inviter_name'])
 		const reveal = toolbar(await (await request(`/parties/${partyId}/messages/reveal`, { cookie })).text())
 		expect(fields(reveal)).toContain('recipient_name')
@@ -246,7 +246,7 @@ describe('saving', () => {
 	it('logs who changed which message, never what it says', async () => {
 		const { owner, partyId, cookie } = await hostOf(db)
 		const lines: unknown[] = []
-		vi.spyOn(console, 'log').mockImplementation((first) => void lines.push(first))
+		vi.spyOn(console, 'log').mockImplementation(first => void lines.push(first))
 		await save(partyId, 'reveal', cookie, { body_html: '<div>Secret words</div>' })
 		await request(`/parties/${partyId}/messages/reveal/reset`, { cookie, form: {} })
 		expect(lines).toEqual([
@@ -410,10 +410,10 @@ describe('the hosts’ words, where they go', () => {
 		expect((await runDraw({ db, mailer, baseUrl: BASE }, owner, partyId)).ok).toBe(true)
 
 		const names = ['Olive Owner', 'Guest 1', 'Guest 2', 'Guest 3']
-		expect(sent.map((e) => e.subject).sort()).toEqual(names.map((n) => `Ho ho ho, ${n}`).sort())
+		expect(sent.map(e => e.subject).sort()).toEqual(names.map(n => `Ho ho ho, ${n}`).sort())
 		for (const email of sent) {
-			const reader = names[everyone.findIndex((p) => emailOf(p) === email.to)]
-			for (const other of names.filter((n) => n !== reader))
+			const reader = names[everyone.findIndex(p => emailOf(p) === email.to)]
+			for (const other of names.filter(n => n !== reader))
 				expect(`${email.subject} ${email.text} ${email.html}`).not.toContain(other)
 			expect(email.text).toContain(`Who is it?\n${BASE}/parties/${partyId}/recipient`)
 		}

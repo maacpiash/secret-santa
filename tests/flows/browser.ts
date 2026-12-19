@@ -47,7 +47,7 @@ export class Inbox {
 
 	/** Everything sent to `address`, oldest first. */
 	to(address: string): Email[] {
-		return this.sent.filter((e) => e.to === address)
+		return this.sent.filter(e => e.to === address)
 	}
 
 	/** The latest email to `address`; fails the test if there isn't one. */
@@ -62,8 +62,8 @@ export class Inbox {
 		const text = this.latest(address).text
 		const url = text
 			.match(/https?:\/\/[^\s)]+/g)
-			?.map((u) => new URL(u))
-			.find((u) => pattern.test(u.pathname))
+			?.map(u => new URL(u))
+			.find(u => pattern.test(u.pathname))
 		expect(url, `a link matching ${pattern} in "${text}"`).toBeDefined()
 		return url!.pathname + url!.search
 	}
@@ -141,11 +141,11 @@ export class Browser {
 	}
 
 	private keep(setCookie: string) {
-		const [pair, ...attributes] = setCookie.split(';').map((s) => s.trim())
+		const [pair, ...attributes] = setCookie.split(';').map(s => s.trim())
 		const at = pair.indexOf('=')
 		const name = pair.slice(0, at)
 		const expired = attributes.some(
-			(a) => /^max-age=(0|-)/i.test(a) || (/^expires=/i.test(a) && Date.parse(a.slice(8)) < Date.now())
+			a => /^max-age=(0|-)/i.test(a) || (/^expires=/i.test(a) && Date.parse(a.slice(8)) < Date.now())
 		)
 		if (expired) this.jar.delete(name)
 		else this.jar.set(name, pair.slice(at + 1))

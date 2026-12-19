@@ -140,7 +140,7 @@ describe('sendAfterResponse', () => {
 		const failing = { send: async () => Promise.reject(new Error('Email Sending failed (E_RATE_LIMIT_EXCEEDED)')) }
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 		try {
-			await sendAfterResponse(failing, { waitUntil: (p) => pending.push(p) }).send(
+			await sendAfterResponse(failing, { waitUntil: p => pending.push(p) }).send(
 				emails.code('ann@example.test', '493817')
 			)
 			expect(pending).toHaveLength(1)

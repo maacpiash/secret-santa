@@ -62,7 +62,7 @@ describe('managing exclusions', () => {
 		expect(await pairsIn(partyId)).toHaveLength(1)
 
 		const page = await listExclusions({ db }, owner, partyId)
-		expect(page.ok && page.value.pairs.map((p) => [p.a.name, p.b.name].sort())).toEqual([['Guest 1', 'Guest 2']])
+		expect(page.ok && page.value.pairs.map(p => [p.a.name, p.b.name].sort())).toEqual([['Guest 1', 'Guest 2']])
 	})
 
 	it('refuses the same person twice, and people outside the party', async () => {
@@ -94,7 +94,7 @@ describe('managing exclusions', () => {
 
 	it('changes only while the party is open', async () => {
 		const { owner, partyId, guests } = await createPartyOf(db, 4)
-		const [a, b, c] = guests.map((g) => g.id)
+		const [a, b, c] = guests.map(g => g.id)
 		await addExclusion({ db }, owner, { partyId, a, b })
 		await lockParty({ db }, owner, partyId)
 		expect(await addExclusion({ db }, owner, { partyId, a, b: c })).toEqual({ ok: false, error: 'party_not_open' })
@@ -103,7 +103,7 @@ describe('managing exclusions', () => {
 		// And the database refuses a new pair while locked, whatever the app does.
 		await expect(
 			db.insert(exclusions).values({ partyId, userA: a < c ? a : c, userB: a < c ? c : a, createdAt: new Date() })
-		).rejects.toSatisfy((err) => hasDbErrorCode(err, 'party_not_open'))
+		).rejects.toSatisfy(err => hasDbErrorCode(err, 'party_not_open'))
 	})
 
 	it('removes a pair while open', async () => {
@@ -122,7 +122,7 @@ describe('the draw with exclusions', () => {
 	it('never pairs an excluded couple', async () => {
 		for (let run = 0; run < 10; run++) {
 			const { owner, partyId, everyone } = await createPartyOf(db, 6)
-			const ids = everyone.map((p) => p.id)
+			const ids = everyone.map(p => p.id)
 			for (let i = 0; i < 6; i += 2) await addExclusion({ db }, owner, { partyId, a: ids[i], b: ids[i + 1] })
 			expect((await draw(owner, partyId)).ok).toBe(true)
 			const allowed = notExcluded(await pairsIn(partyId))
@@ -149,7 +149,7 @@ describe('the draw with exclusions', () => {
 			db
 				.insert(assignments)
 				.values({ partyId, giverId: guests[1].id, recipientId: guests[0].id, createdAt: new Date() })
-		).rejects.toSatisfy((err) => hasDbErrorCode(err, 'invalid_assignment'))
+		).rejects.toSatisfy(err => hasDbErrorCode(err, 'invalid_assignment'))
 	})
 })
 
@@ -178,23 +178,23 @@ describe('dropping out with exclusions', () => {
 		const result = await leaveParty({ db, mailer, baseUrl: BASE }, guests[0], partyId)
 		expect(result.ok && result.value.dropOut.kind).toBe('repair')
 
-		const left = everyone.map((p) => p.id).filter((id) => id !== leaver)
+		const left = everyone.map(p => p.id).filter(id => id !== leaver)
 		const after = await pairingsOf(db, partyId)
 		expect(isOneLoop(after, left)).toBe(true)
 		const allowed = notExcluded(await pairsIn(partyId))
 		for (const [g, r] of after) expect(allowed(g, r)).toBe(true)
 		// Exactly three people have a new recipient, and only they are emailed.
-		const changed = left.filter((id) => before.get(id) !== after.get(id))
+		const changed = left.filter(id => before.get(id) !== after.get(id))
 		expect(changed).toHaveLength(3)
 		expect(changed).toContain(santa)
-		expect(sent.map((e) => e.to).sort()).toEqual(changed.map((id) => emailOf({ id, role: 'user' })).sort())
-		expect(sent.every((e) => e.kind === 'recipient-changed')).toBe(true)
+		expect(sent.map(e => e.to).sort()).toEqual(changed.map(id => emailOf({ id, role: 'user' })).sort())
+		expect(sent.every(e => e.kind === 'recipient-changed')).toBe(true)
 	})
 
 	it('cancels the draw when no single move can keep the exclusions', async () => {
 		// 4 people, one leaves: 3 left in a loop, and the only possible loops all break an exclusion.
 		const { partyId, owner, everyone, guests, santa } = await conflictAfterDraw(4)
-		const others = everyone.map((p) => p.id).filter((id) => id !== guests[0].id && id !== santa)
+		const others = everyone.map(p => p.id).filter(id => id !== guests[0].id && id !== santa)
 		await setPartyStatus(db, partyId, 'open')
 		for (const other of others) await addExclusion({ db }, owner, { partyId, a: santa, b: other })
 		await setPartyStatus(db, partyId, 'drawn')
@@ -204,7 +204,7 @@ describe('dropping out with exclusions', () => {
 		expect(result.ok && result.value.dropOut).toMatchObject({ kind: 'cancel', reason: 'no_repair' })
 		expect((await pairingsOf(db, partyId)).size).toBe(0)
 		expect((await db.select().from(parties).where(eq(parties.id, partyId)).get())?.status).toBe('open')
-		expect(sent.every((e) => e.kind === 'draw-cancelled' && e.text.includes("couldn't be fixed"))).toBe(true)
+		expect(sent.every(e => e.kind === 'draw-cancelled' && e.text.includes("couldn't be fixed"))).toBe(true)
 		expect(sent).toHaveLength(3)
 	})
 })

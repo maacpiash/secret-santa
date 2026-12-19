@@ -24,7 +24,7 @@ const people = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`)
 
 /** Follows the gifts from the first giver: one loop means we visit everyone before coming back. */
 function loopLength(pairs: Pair<string>[]): number {
-	const next = new Map(pairs.map((p) => [p.giver, p.recipient]))
+	const next = new Map(pairs.map(p => [p.giver, p.recipient]))
 	let at = pairs[0].giver
 	let steps = 0
 	do {
@@ -44,7 +44,7 @@ describe('shuffle', () => {
 
 	it('asks for a position in the unshuffled part each time (Fisher–Yates)', () => {
 		const asked: number[] = []
-		shuffle(people(5), (max) => (asked.push(max), 0))
+		shuffle(people(5), max => (asked.push(max), 0))
 		expect(asked).toEqual([5, 4, 3, 2])
 	})
 })
@@ -52,13 +52,13 @@ describe('shuffle', () => {
 describe('drawLoop', () => {
 	it.each([2, 3, 4, 5, 10, 31])(
 		'with %i people: everyone gives once and receives once, in one loop, never to themselves',
-		(n) => {
+		n => {
 			for (let run = 0; run < 200; run++) {
 				const pairs = drawLoop(people(n), cryptoRandomInt)
 				expect(pairs).toHaveLength(n)
-				expect(new Set(pairs.map((p) => p.giver)).size).toBe(n)
-				expect(new Set(pairs.map((p) => p.recipient)).size).toBe(n)
-				expect(pairs.every((p) => p.giver !== p.recipient)).toBe(true)
+				expect(new Set(pairs.map(p => p.giver)).size).toBe(n)
+				expect(new Set(pairs.map(p => p.recipient)).size).toBe(n)
+				expect(pairs.every(p => p.giver !== p.recipient)).toBe(true)
 				expect(loopLength(pairs)).toBe(n)
 			}
 		}
@@ -70,7 +70,7 @@ describe('drawLoop', () => {
 		for (let run = 0; run < 6000; run++) {
 			const pairs = drawLoop(people(4), cryptoRandomInt)
 			const key = pairs
-				.map((p) => `${p.giver}>${p.recipient}`)
+				.map(p => `${p.giver}>${p.recipient}`)
 				.sort()
 				.join(',')
 			counts.set(key, (counts.get(key) ?? 0) + 1)
@@ -89,12 +89,12 @@ describe('drawLoopAvoiding', () => {
 	const couples = (n: number) =>
 		Array.from({ length: n / 2 }, (_, i) => ({ userA: `p${2 * i}`, userB: `p${2 * i + 1}` }))
 
-	it.each([4, 6, 10, 30])('with %i people in couples: one loop, and nobody draws their partner', (n) => {
+	it.each([4, 6, 10, 30])('with %i people in couples: one loop, and nobody draws their partner', n => {
 		const allowed = notExcluded(couples(n))
 		for (let run = 0; run < 100; run++) {
 			const pairs = drawLoopAvoiding(people(n), cryptoRandomInt, allowed)!
 			expect(loopLength(pairs)).toBe(n)
-			expect(pairs.every((p) => allowed(p.giver, p.recipient))).toBe(true)
+			expect(pairs.every(p => allowed(p.giver, p.recipient))).toBe(true)
 		}
 	})
 
@@ -107,7 +107,7 @@ describe('drawLoopAvoiding', () => {
 		}
 		const pairs = drawLoopAvoiding(people(n), cryptoRandomInt, allowed)!
 		expect(loopLength(pairs)).toBe(n)
-		expect(pairs.every((p) => allowed(p.giver, p.recipient))).toBe(true)
+		expect(pairs.every(p => allowed(p.giver, p.recipient))).toBe(true)
 	})
 
 	it('returns null when no loop is possible', () => {

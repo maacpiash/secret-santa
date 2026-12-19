@@ -23,7 +23,7 @@ import { createParty, expect, type Person, test, unique } from './fixtures'
 
 async function expectNoViolations(person: Person, label: string) {
 	const { violations } = await new AxeBuilder({ page: person.page }).analyze()
-	const found = violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
+	const found = violations.map(v => `${v.id} (${v.impact}): ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)
 	expect(found, `accessibility problems on ${label}`).toEqual([])
 }
 

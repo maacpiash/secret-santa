@@ -76,7 +76,7 @@ export async function listExclusions(
 		value: {
 			party,
 			people,
-			pairs: pairs.map((p) => ({ a: { userId: p.aId, name: p.aName }, b: { userId: p.bId, name: p.bName } })),
+			pairs: pairs.map(p => ({ a: { userId: p.aId, name: p.aName }, b: { userId: p.bId, name: p.bName } })),
 		},
 	}
 }

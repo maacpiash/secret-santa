@@ -82,7 +82,7 @@ export function InvitesPage(props: {
 				<p class="muted">No invites waiting.</p>
 			) : (
 				<ul class="people">
-					{data.invites.map((i) => (
+					{data.invites.map(i => (
 						<li>
 							<span>
 								{i.email}{' '}

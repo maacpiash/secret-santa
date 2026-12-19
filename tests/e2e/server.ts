@@ -82,7 +82,7 @@ export default async function globalSetup() {
 	wrangler.stderr.pipe(log)
 	const stop = async () => {
 		wrangler.kill()
-		await new Promise<void>((done) => siteverify.server.close(() => done()))
+		await new Promise<void>(done => siteverify.server.close(() => done()))
 	}
 	try {
 		await waitUntilReady(wrangler)
@@ -131,7 +131,7 @@ async function waitUntilReady(wrangler: ChildProcess) {
 	while (Date.now() < deadline) {
 		if (exited) throw new Error(`wrangler dev stopped before it was ready: see ${SERVER_LOG}`)
 		if (await answers(`${BASE_URL}/login`)) return
-		await new Promise((r) => setTimeout(r, 250))
+		await new Promise(r => setTimeout(r, 250))
 	}
 	throw new Error(`wrangler dev wasn't ready after a minute: see ${SERVER_LOG}`)
 }
@@ -170,7 +170,7 @@ async function startFakeSiteverify(): Promise<{ server: Server; url: string }> {
 		})
 	})
 	// 127.0.0.1, not localhost: workerd may try ::1 first. Any free port.
-	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+	await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
 	const { port } = server.address() as { port: number }
 	return { server, url: `http://127.0.0.1:${port}/siteverify` }
 }

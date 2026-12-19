@@ -64,7 +64,7 @@ const login = (email: string, cookie: string, next: string) =>
 
 /** Codes Better Auth holds for `email` (their identifiers name the address). */
 const codesFor = async (db: Db, email: string) =>
-	(await db.select().from(verification).all()).filter((v) => v.identifier.includes(email)).length
+	(await db.select().from(verification).all()).filter(v => v.identifier.includes(email)).length
 const dailyCountFor = async (db: Db, email: string) =>
 	(
 		await db
@@ -217,7 +217,7 @@ describe('the log', () => {
 			(x): x is Record<string, unknown> =>
 				typeof x === 'object' && x !== null && (x as { event?: unknown }).event === name
 		)
-	const spyOnLog = () => vi.spyOn(console, 'log').mockImplementation((first) => void lines.push(first))
+	const spyOnLog = () => vi.spyOn(console, 'log').mockImplementation(first => void lines.push(first))
 
 	it('tells each wrong-address case apart, with ids and a reason, never an address', async () => {
 		lines = []

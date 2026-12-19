@@ -55,7 +55,7 @@ describe('safeNext', () => {
 describe('looksLikeEmail', () => {
 	it.each(['ann@example.com', 'ann.lee+santa@mail.example.co.uk', "o'brien@example.com", 'zoë@exämple.com'])(
 		'accepts %s',
-		(email) => {
+		email => {
 			expect(looksLikeEmail(email)).toBe(true)
 		}
 	)

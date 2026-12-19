@@ -45,7 +45,7 @@ export function emailFromIdToken(idToken: string | null): string | null {
 	const payload = idToken?.split('.')[1]
 	if (!payload) return null
 	try {
-		const bytes = Uint8Array.from(atob(payload.replaceAll('-', '+').replaceAll('_', '/')), (ch) => ch.charCodeAt(0))
+		const bytes = Uint8Array.from(atob(payload.replaceAll('-', '+').replaceAll('_', '/')), ch => ch.charCodeAt(0))
 		const claims: unknown = JSON.parse(new TextDecoder().decode(bytes))
 		const email = typeof claims === 'object' && claims !== null && 'email' in claims ? claims.email : null
 		return typeof email === 'string' ? email : null

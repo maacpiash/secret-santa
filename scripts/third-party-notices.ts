@@ -86,7 +86,7 @@ function bundledPackageDirs(): string[] {
 function readPackage(dir: string): Package {
 	const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as PackageJson
 	const files = readdirSync(dir)
-	const find = (pattern: RegExp) => files.find((file) => pattern.test(file))
+	const find = (pattern: RegExp) => files.find(file => pattern.test(file))
 	const licenceFile = find(/^(licen[cs]e|copying)(\.(md|txt))?$/i)
 	const standard = join(root, 'scripts/licenses', `${pkg.license}.txt`)
 	const text = licenceFile
@@ -127,7 +127,7 @@ function browserPackageDirs(): string[] {
 	const { dependencies = {} } = JSON.parse(readFileSync(join(trix, 'package.json'), 'utf8')) as {
 		dependencies?: Record<string, string>
 	}
-	const dirs = Object.keys(dependencies).map((name) => {
+	const dirs = Object.keys(dependencies).map(name => {
 		const nested = join(trix, 'node_modules', name)
 		const dir = existsSync(nested) ? nested : join(root, 'node_modules', name)
 		const { version } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as PackageJson
@@ -146,7 +146,7 @@ const packages = [...bundledPackageDirs(), ...browserPackageDirs()]
 // Two versions of one package (zod) with the same licence text are listed once.
 const entries: { name: string; versions: string[]; pkg: Package }[] = []
 for (const pkg of packages) {
-	const same = entries.find((e) => e.name === pkg.name && e.pkg.text === pkg.text && e.pkg.notice === pkg.notice)
+	const same = entries.find(e => e.name === pkg.name && e.pkg.text === pkg.text && e.pkg.notice === pkg.notice)
 	if (same) {
 		if (!same.versions.includes(pkg.version)) same.versions.push(pkg.version)
 	} else entries.push({ name: pkg.name, versions: [pkg.version], pkg })
@@ -164,7 +164,7 @@ const lines = [
 	'',
 	'| Package | Version | Licence |',
 	'|---|---|---|',
-	...entries.map((e) => `| [${e.name}](${e.pkg.url}) | ${e.versions.join(', ')} | ${e.pkg.licence} |`),
+	...entries.map(e => `| [${e.name}](${e.pkg.url}) | ${e.versions.join(', ')} | ${e.pkg.licence} |`),
 ]
 for (const { name, versions, pkg } of entries) {
 	lines.push(

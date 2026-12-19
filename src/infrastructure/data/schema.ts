@@ -49,7 +49,7 @@ import {
 
 /** CHECK (col IN ('a', 'b')) built from the same tuple the TypeScript union comes from. */
 const oneOf = (col: AnySQLiteColumn, values: readonly string[]) =>
-	sql`${col} in (${sql.raw(values.map((v) => `'${v}'`).join(', '))})`
+	sql`${col} in (${sql.raw(values.map(v => `'${v}'`).join(', '))})`
 
 const ms = (name: string) => integer(name, { mode: 'timestamp_ms' })
 
@@ -85,7 +85,7 @@ export const parties = sqliteTable(
 			.$type<UserId>()
 			.references(() => user.id),
 	},
-	(t) => [
+	t => [
 		uniqueIndex('parties_join_token_hash_uq').on(t.joinTokenHash),
 		check('parties_status_ck', oneOf(t.status, PARTY_STATUSES)),
 		check('parties_budget_ck', sql`${t.budgetCents} is null or ${t.budgetCents} >= 0`),
@@ -121,7 +121,7 @@ export const invites = sqliteTable(
 			.references(() => user.id),
 		revokedAt: ms('revoked_at'),
 	},
-	(t) => [
+	t => [
 		uniqueIndex('invites_token_hash_uq').on(t.tokenHash),
 		// At most one live invite per email per party, and per email for organiser invites.
 		uniqueIndex('invites_live_party_uq')
@@ -169,7 +169,7 @@ export const partyMembers = sqliteTable(
 			.references(() => user.id),
 		removedAt: ms('removed_at'),
 	},
-	(t) => [
+	t => [
 		primaryKey({ columns: [t.partyId, t.userId] }),
 		index('party_members_user_idx').on(t.userId), // "my parties"
 		check('party_members_role_ck', oneOf(t.role, MEMBER_ROLES)),
@@ -194,7 +194,7 @@ export const assignments = sqliteTable(
 		recipientId: text('recipient_id').$type<UserId>().notNull(),
 		createdAt: ms('created_at').notNull(),
 	},
-	(t) => [
+	t => [
 		primaryKey({ columns: [t.partyId, t.giverId] }),
 		uniqueIndex('assignments_recipient_uq').on(t.partyId, t.recipientId), // everyone receives exactly once
 		check('assignments_not_self_ck', sql`${t.giverId} <> ${t.recipientId}`),
@@ -227,7 +227,7 @@ export const exclusions = sqliteTable(
 		userB: text('user_b').$type<UserId>().notNull(),
 		createdAt: ms('created_at').notNull(),
 	},
-	(t) => [
+	t => [
 		primaryKey({ columns: [t.partyId, t.userA, t.userB] }),
 		index('exclusions_user_b_idx').on(t.partyId, t.userB), // for the cascade from party_members
 		check('exclusions_order_ck', sql`${t.userA} < ${t.userB}`),
@@ -257,7 +257,7 @@ export const loginEmailRequests = sqliteTable(
 		addressHash: text('address_hash').notNull(),
 		requestedAt: ms('requested_at').notNull(),
 	},
-	(t) => [
+	t => [
 		index('login_email_requests_address_idx').on(t.addressHash, t.requestedAt),
 		index('login_email_requests_time_idx').on(t.requestedAt),
 	]
@@ -287,7 +287,7 @@ export const partyMessages = sqliteTable(
 			.$type<UserId>()
 			.references(() => user.id, { onDelete: 'set null' }),
 	},
-	(t) => [
+	t => [
 		primaryKey({ columns: [t.partyId, t.kind] }),
 		check('party_messages_kind_ck', oneOf(t.kind, PARTY_MESSAGE_KINDS)),
 		check(
@@ -312,7 +312,7 @@ export const messageTestSends = sqliteTable(
 			.references(() => user.id, { onDelete: 'cascade' }),
 		sentAt: ms('sent_at').notNull(),
 	},
-	(t) => [
+	t => [
 		index('message_test_sends_user_idx').on(t.userId, t.sentAt),
 		index('message_test_sends_time_idx').on(t.sentAt),
 	]

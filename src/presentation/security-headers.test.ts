@@ -68,7 +68,7 @@ describe('Content-Security-Policy', () => {
 			await request('/no-such-page'),
 			await request('/api/auth/get-session'),
 		]
-		expect(responses.map((r) => r.status)).toEqual([200, 400, 302, 404, 404])
+		expect(responses.map(r => r.status)).toEqual([200, 400, 302, 404, 404])
 		for (const res of responses) expect(res.headers.get('content-security-policy')).toBe(STRICT_CSP)
 	})
 

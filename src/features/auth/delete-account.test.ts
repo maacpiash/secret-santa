@@ -37,7 +37,7 @@ const deps = () => ({ db, mailer: captureMailer().mailer, baseUrl: 'http://local
 const partyExists = async (id: PartyId) => !!(await db.select().from(parties).where(eq(parties.id, id)).get())
 const membersOf = async (id: PartyId) =>
 	(await db.select({ userId: partyMembers.userId }).from(partyMembers).where(eq(partyMembers.partyId, id)).all()).map(
-		(m) => m.userId
+		m => m.userId
 	)
 
 describe('deleteAccount', () => {
@@ -83,7 +83,7 @@ describe('deleteAccount', () => {
 		const { owner, partyId } = await createTestParty(db)
 		const me = await addMember(db, partyId, { role: 'owner' })
 		await db.update(partyMembers).set({ status: 'removed', role: 'guest' }).where(eq(partyMembers.userId, owner.id))
-		expect((await previewDeleteAccount({ db }, me)).partiesDeleted.map((p) => p.id)).toEqual([partyId])
+		expect((await previewDeleteAccount({ db }, me)).partiesDeleted.map(p => p.id)).toEqual([partyId])
 
 		await deleteAccount(deps(), me)
 		expect(await partyExists(partyId)).toBe(false)
@@ -106,12 +106,12 @@ describe('deleteAccount', () => {
 
 		const { sent, mailer } = captureMailer()
 		const result = await deleteAccount({ db, mailer, baseUrl: 'http://localhost:8787' }, me)
-		expect(result.ok && result.value.dropOuts.map((d) => d.kind)).toEqual(['takeover'])
+		expect(result.ok && result.value.dropOuts.map(d => d.kind)).toEqual(['takeover'])
 		const left = await db.select().from(assignments).where(eq(assignments.partyId, partyId)).all()
-		expect(left.map((r) => `${r.giverId}→${r.recipientId}`).sort()).toEqual(
+		expect(left.map(r => `${r.giverId}→${r.recipientId}`).sort()).toEqual(
 			[`${owner.id}→${a.id}`, `${a.id}→${b.id}`, `${b.id}→${owner.id}`].sort()
 		)
-		expect(sent.map((e) => [e.kind, e.to])).toEqual([['recipient-changed', emailOf(owner)]])
+		expect(sent.map(e => [e.kind, e.to])).toEqual([['recipient-changed', emailOf(owner)]])
 	})
 
 	it('in a drawn party of 3, cancels the draw and reopens the party', async () => {
@@ -132,7 +132,7 @@ describe('deleteAccount', () => {
 		await deleteAccount({ db, mailer, baseUrl: 'http://localhost:8787' }, me)
 		expect(await db.select().from(assignments).where(eq(assignments.partyId, partyId)).all()).toEqual([])
 		expect((await db.select().from(parties).where(eq(parties.id, partyId)).get())?.status).toBe('open')
-		expect(sent.map((e) => [e.kind, e.to]).sort()).toEqual(
+		expect(sent.map(e => [e.kind, e.to]).sort()).toEqual(
 			[
 				['draw-cancelled', emailOf(a)],
 				['draw-cancelled', emailOf(owner)],

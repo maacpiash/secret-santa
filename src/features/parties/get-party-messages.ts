@@ -71,7 +71,7 @@ export async function getPartyMessages(
 	if (!party) return { ok: false, error: 'party_not_found' }
 
 	const messages = PARTY_MESSAGE_KINDS.map((kind): PartyMessageSummary => {
-		const row = saved.find((m) => m.kind === kind)
+		const row = saved.find(m => m.kind === kind)
 		return {
 			kind,
 			custom: row !== undefined,

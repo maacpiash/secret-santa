@@ -56,14 +56,14 @@ describe('sendInvites', () => {
 		})
 
 		const rows = await invitesFor(partyId)
-		expect(rows.map((r) => [r.email, r.role, r.kind, r.expiresAt])).toEqual([
+		expect(rows.map(r => [r.email, r.role, r.kind, r.expiresAt])).toEqual([
 			['ann@example.com', 'owner', 'party', inviteExpiresAt(now)],
 			['bob@example.com', 'owner', 'party', inviteExpiresAt(now)],
 		])
-		const ann = rows.find((r) => r.email === 'ann@example.com')!
+		const ann = rows.find(r => r.email === 'ann@example.com')!
 		expect(ann.tokenHash).toBe(await sha256Hex(`tok-${partyId}-0`))
 
-		expect(sent.map((e) => e.to)).toEqual(['ann@example.com', 'bob@example.com'])
+		expect(sent.map(e => e.to)).toEqual(['ann@example.com', 'bob@example.com'])
 		expect(sent[0].subject).toContain('Family Christmas')
 		expect(sent[0].text).toContain(`${baseUrl}/i/tok-${partyId}-0`)
 		expect(sent[0].text).toContain('co-host')
@@ -153,7 +153,7 @@ describe('resendInvite / revokeInvite / listInvites', () => {
 		const [ann, bob] = (await invitesFor(partyId)).sort((a, b) => a.email.localeCompare(b.email))
 
 		const page = await listInvites({ db, now: () => new Date('2026-02-01T00:00:00Z') }, owner, partyId)
-		expect(page.ok && page.value.invites.map((i) => [i.email, i.expired])).toEqual(
+		expect(page.ok && page.value.invites.map(i => [i.email, i.expired])).toEqual(
 			expect.arrayContaining([
 				['ann@example.com', true],
 				['bob@example.com', true],
@@ -170,7 +170,7 @@ describe('resendInvite / revokeInvite / listInvites', () => {
 			ok: true,
 			value: null,
 		})
-		const annAfter = (await invitesFor(partyId)).find((r) => r.id === ann.id)!
+		const annAfter = (await invitesFor(partyId)).find(r => r.id === ann.id)!
 		expect(annAfter.tokenHash).toBe(await sha256Hex(`second-${partyId}`))
 		expect(annAfter.expiresAt).toEqual(inviteExpiresAt(t1))
 		expect(sent.at(-1)?.text).toContain(`/i/second-${partyId}`)
@@ -186,7 +186,7 @@ describe('resendInvite / revokeInvite / listInvites', () => {
 		})
 
 		const after = await listInvites({ db }, owner, partyId)
-		expect(after.ok && after.value.invites.map((i) => i.email)).toEqual(['ann@example.com'])
+		expect(after.ok && after.value.invites.map(i => i.email)).toEqual(['ann@example.com'])
 	})
 
 	it('are for owners only', async () => {

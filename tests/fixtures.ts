@@ -117,13 +117,13 @@ export async function createDrawnPartyOf(db: Db, size: number, name = 'Office pa
 /** Every pairing in a party, as a giver → recipient map. Tests only: the app never lists them. */
 export async function pairingsOf(db: Db, partyId: PartyId) {
 	const rows = await db.select().from(assignments).where(eq(assignments.partyId, partyId)).all()
-	return new Map(rows.map((r) => [r.giverId, r.recipientId]))
+	return new Map(rows.map(r => [r.giverId, r.recipientId]))
 }
 
 /** True when `pairs` is one gift loop through exactly `people`: everyone gives and receives once, nobody to themselves. */
 export function isOneLoop(pairs: Map<UserId, UserId>, people: UserId[]) {
 	if (pairs.size !== people.length || new Set(pairs.values()).size !== people.length) return false
-	if (!people.every((p) => pairs.has(p))) return false
+	if (!people.every(p => pairs.has(p))) return false
 	let at = people[0]
 	for (let i = 0; i < people.length; i++) at = pairs.get(at)!
 	const seen = new Set<UserId>()
@@ -183,8 +183,8 @@ export async function sessionCookie(email: string, name = 'Test User'): Promise<
 	const otp = /\b(\d{6})\b/.exec(sent.at(-1)?.text ?? '')?.[1]
 	if (!otp) throw new Error('no code in the email')
 	const res = await auth.api.signInEmailOTP({ body: { email, otp, name }, asResponse: true })
-	const cookies = res.headers.getSetCookie().map((c) => c.split(';')[0])
-	if (!cookies.some((c) => c.includes('session_token='))) throw new Error(`login failed: ${res.status}`)
+	const cookies = res.headers.getSetCookie().map(c => c.split(';')[0])
+	if (!cookies.some(c => c.includes('session_token='))) throw new Error(`login failed: ${res.status}`)
 	return cookies.join('; ')
 }
 

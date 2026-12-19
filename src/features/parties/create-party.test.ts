@@ -27,7 +27,7 @@ describe('createParty', () => {
 	const db = testDb()
 	const details = { name: 'Office party', budgetCents: 5000, swapDate: null, emailName: 'office-party' }
 
-	it.each(['admin', 'organiser'] as const)('lets an %s create a party and makes them its owner', async (role) => {
+	it.each(['admin', 'organiser'] as const)('lets an %s create a party and makes them its owner', async role => {
 		// There's only one admin allowed; reuse it if an earlier test already made it.
 		const actor = role === 'admin' ? await adminActor() : await createUser(db, role)
 		const now = new Date('2026-12-01T10:00:00Z')

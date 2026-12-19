@@ -54,8 +54,8 @@ export async function listOrganisers(
 	return {
 		ok: true,
 		value: {
-			organisers: organisers.map((o) => ({ ...o, id: o.id as UserId })),
-			invites: pending.map((i) => ({ ...i, expired: isExpired(i.expiresAt, at) })),
+			organisers: organisers.map(o => ({ ...o, id: o.id as UserId })),
+			invites: pending.map(i => ({ ...i, expired: isExpired(i.expiresAt, at) })),
 		},
 	}
 }

@@ -30,7 +30,7 @@ export function allEmails(): Email[] {
 	return log
 		.split('✉️  To: ')
 		.slice(1)
-		.map((block) => {
+		.map(block => {
 			const [head, ...rest] = block.split('\n\n')
 			const to = head.split('\n')[0].trim()
 			const subject = /Subject: (.*)/.exec(head)?.[1].trim() ?? ''
@@ -74,13 +74,13 @@ export class Inbox {
 
 	/** Waits for the next email to `address` with a link whose path matches `path`; returns its path and query. */
 	async link(address: string, path: RegExp): Promise<string> {
-		const email = await this.next(address, (e) => linkIn(e, path) !== undefined)
+		const email = await this.next(address, e => linkIn(e, path) !== undefined)
 		return linkIn(email, path)!
 	}
 
 	/** Waits for the next email to `address` with a 6-digit code, and returns the code. */
 	async code(address: string): Promise<string> {
-		const email = await this.next(address, (e) => /\b\d{6}\b/.test(e.text))
+		const email = await this.next(address, e => /\b\d{6}\b/.test(e.text))
 		return /\b(\d{6})\b/.exec(email.text)![1]
 	}
 }
@@ -89,7 +89,7 @@ export class Inbox {
 export function linkIn(email: Email, path: RegExp): string | undefined {
 	const url = email.text
 		.match(/https?:\/\/[^\s)]+/g)
-		?.map((u) => new URL(u))
-		.find((u) => path.test(u.pathname))
+		?.map(u => new URL(u))
+		.find(u => path.test(u.pathname))
 	return url && url.pathname + url.search
 }

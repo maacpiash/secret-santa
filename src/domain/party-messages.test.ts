@@ -120,21 +120,13 @@ describe('placeholders', () => {
 
 describe('when a message can change', () => {
 	it('follows when it is sent', () => {
-		expect(['open', 'locked', 'drawn'].map((s) => isEditable('invite_email', s as never))).toEqual([
+		expect(['open', 'locked', 'drawn'].map(s => isEditable('invite_email', s as never))).toEqual([
 			true,
 			false,
 			false,
 		])
-		expect(['open', 'locked', 'drawn'].map((s) => isEditable('draw_email', s as never))).toEqual([
-			true,
-			true,
-			false,
-		])
-		expect(['open', 'locked', 'drawn'].map((s) => isEditable('reveal_page', s as never))).toEqual([
-			true,
-			true,
-			true,
-		])
+		expect(['open', 'locked', 'drawn'].map(s => isEditable('draw_email', s as never))).toEqual([true, true, false])
+		expect(['open', 'locked', 'drawn'].map(s => isEditable('reveal_page', s as never))).toEqual([true, true, true])
 	})
 })
 

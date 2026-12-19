@@ -53,7 +53,7 @@ describe('getMyRecipient', () => {
 
 		for (const person of everyone) {
 			const result = await getMyRecipient({ db }, person, partyId)
-			const mine = pairs.find((p) => p.giverId === person.id)!
+			const mine = pairs.find(p => p.giverId === person.id)!
 			expect(result.ok && result.value.outcome).toEqual({
 				kind: 'buying_for',
 				name: await nameOf(mine.recipientId),

@@ -90,7 +90,7 @@ export async function runDraw(
 	if (people.length < MIN_DRAW_PARTICIPANTS) return { ok: false, error: 'not_enough_participants' }
 
 	const loop = drawLoopAvoiding(
-		people.map((p) => p.id),
+		people.map(p => p.id),
 		randomInt,
 		notExcluded(excluded)
 	)
@@ -139,7 +139,7 @@ export async function runDraw(
 	const url = new URL(`/parties/${partyId}/recipient`, baseUrl).toString()
 	const from = party.emailName ? { localPart: party.emailName, name: party.name } : undefined
 	await Promise.all(
-		people.map((p) =>
+		people.map(p =>
 			mailer.send(
 				emails.drawDone(p.email, {
 					message: renderEmailMessage(message, { ...values, guest_name: p.name }),
