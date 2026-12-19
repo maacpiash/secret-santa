@@ -3,7 +3,7 @@ title: Organise code in flat feature folders
 parent: Decisions
 nav_order: 8
 status: accepted
-date: 2026-12-08
+date: 2026-12-19
 decision-makers: Ahad Chowdhury
 consulted: Claude Code
 ---
@@ -45,7 +45,7 @@ Chosen option: "flat feature folders, with shared code in top-level layer folder
 
 ### Confirmation
 
-Code review against the layer rules in [ARCHITECTURE.md](../../ARCHITECTURE.md) and hard rule 1 in [AGENTS.md](../../AGENTS.md).
+`bun run lint` checks hard rule 1 in [AGENTS.md](../../AGENTS.md) and the layer rules in [ARCHITECTURE.md](../../ARCHITECTURE.md), with `import/no-restricted-paths` zones in `bunfig.toml` ([Type-check and lint with Bun](029-type-check-and-lint-with-bun.md)). Test files are exempt. Inside a feature the layer is decided by file names, which the zones can't see, so code review still checks that a use case doesn't import `hono` or `presentation/`.
 
 ## Pros and Cons of the Options
 
@@ -72,4 +72,5 @@ Code review against the layer rules in [ARCHITECTURE.md](../../ARCHITECTURE.md) 
 
 - 8 December 2026: the layout and Drizzle without repositories were decided when the project was set up (`dd67e2c`, former decisions 15 and 16). The `application/` folder came the same day with parties and share links (`1fe898c`, former decision 22).
 - In the same session, other layouts were raised and set aside for later: making features part of the application layer, dissolving `application/` into `features/auth/` (which would break hard rule 1), and merging `domain/` and `application/` into `core/`.
+- 19 December 2026: the layer rules and hard rule 1 became lint rules (`95f1cf0`), instead of the `dependency-cruiser` rules on the roadmap. See [Type-check and lint with Bun](029-type-check-and-lint-with-bun.md).
 - Details: [ARCHITECTURE.md](../../ARCHITECTURE.md), [conventions.md](../conventions.md).

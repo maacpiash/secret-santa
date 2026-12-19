@@ -25,9 +25,9 @@ Why things are the way they are, as [MADR](https://adr.github.io/madr/) architec
 | [Show each person only their own pairing](005-show-each-person-only-their-own-pairing.md) | 2026-12-10 |
 | [Enforce party rules with guarded SQL and triggers](006-enforce-party-rules-with-guarded-sql-and-triggers.md) | 2026-12-08 |
 | [Manage the schema with Drizzle and root-level migrations](007-manage-the-schema-with-drizzle-and-root-level-migrations.md) | 2026-12-08 |
-| [Organise code in flat feature folders](008-organise-code-in-flat-feature-folders.md) | 2026-12-08 |
+| [Organise code in flat feature folders](008-organise-code-in-flat-feature-folders.md) | 2026-12-19 |
 | [Render pages on the server with hono/jsx](009-render-pages-on-the-server-with-hono-jsx.md) | 2026-12-11 |
-| [Run tests in workerd with Vitest](010-run-tests-in-workerd-with-vitest.md) | 2026-12-11 |
+| [Run tests in workerd with Vitest](010-run-tests-in-workerd-with-vitest.md) | 2026-12-19 |
 | [Keep local config in .env with a separate cookie secret](011-keep-local-config-in-env-with-a-separate-cookie-secret.md) | 2026-12-08 |
 | [Let people ask to join with a share link](012-let-people-ask-to-join-with-a-share-link.md) | 2026-12-08 |
 | [Manage members from the party page](013-manage-members-from-the-party-page.md) | 2026-12-08 |
@@ -46,6 +46,7 @@ Why things are the way they are, as [MADR](https://adr.github.io/madr/) architec
 | [Let hosts write party messages in a rich-text editor](026-let-hosts-write-party-messages-in-a-rich-text-editor.md) | 2026-12-11 |
 | [Let hosts change the budget and swap date after the draw](027-let-hosts-change-the-budget-and-swap-date-after-the-draw.md) | 2026-12-11 |
 | [Test in real browsers with Playwright](028-test-in-real-browsers-with-playwright.md) | 2026-12-15 |
+| [Type-check and lint with Bun](029-type-check-and-lint-with-bun.md) | 2026-12-20 |
 
 ## Former decision numbers
 
