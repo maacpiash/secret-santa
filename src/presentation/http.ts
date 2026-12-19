@@ -47,5 +47,9 @@ export const formString = (value: unknown) => (typeof value === 'string' ? value
 // header (<>()[]\,;:"), so an address can only ever be one plain address.
 const EMAIL = /^[^\s\p{Cc}@<>()[\]\\,;:"]{1,64}@(?:[^\s\p{Cc}@<>()[\]\\,;:".]+\.)+[^\s\p{Cc}@<>()[\]\\,;:".]+$/u
 
-/** A plausible single address: `local@domain.tld`, at most 254 characters, local part at most 64. */
-export const looksLikeEmail = (value: string) => value.length <= 254 && EMAIL.test(value)
+/**
+ * A plausible single address: `local@domain.tld`, at most 254 characters, local part at most 64.
+ * No ReDoS: domain labels can't contain the dot between them, so there's one way to match, and the
+ * length is capped first.
+ */
+export const looksLikeEmail = (value: string) => value.length <= 254 && EMAIL.test(value) // nosemgrep: detect-redos

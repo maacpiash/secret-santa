@@ -117,9 +117,12 @@ export function emailNameFor(
 	return form.emailName.trim().toLowerCase() || toEmailName(oneLine(form.name), reserved)
 }
 
-/** Letters, digits and single hyphens; starts and ends with a letter or digit. Safe in any mail header. */
+/**
+ * Letters, digits and single hyphens; starts and ends with a letter or digit. Safe in any mail header.
+ * No ReDoS: each repeat must start with a hyphen, so there's one way to match, and the length is capped first.
+ */
 export const isValidEmailName = (value: string) =>
-	value.length <= MAX_EMAIL_NAME_LENGTH && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+	value.length <= MAX_EMAIL_NAME_LENGTH && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) // nosemgrep: detect-redos
 
 /** "Family Christmas 2026!" → "family-christmas-2026". Never empty, never reserved. */
 export function toEmailName(partyName: string, reserved: ReadonlySet<string> = new Set(RESERVED_EMAIL_NAMES)): string {

@@ -24,6 +24,8 @@ export function MessagePage(props: { title: string; message: string; backTo?: st
 			<h1>{props.title}</h1>
 			<p>{props.message}</p>
 			<p>
+				{/* backTo is always a path a route builds (/parties/…), never input, so never javascript:. */}
+				{/* nosemgrep: react-href-var */}
 				<a href={props.backTo ?? '/'}>{props.backTo ? 'Go back' : 'Go to my parties'}</a>
 			</p>
 		</Layout>

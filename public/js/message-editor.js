@@ -195,7 +195,9 @@
 					throw new Error(`Preview: ${res.status}`);
 				const html = await res.text();
 				if (current.signal.aborted) return;
-				body.innerHTML = html; // from our own server, cleaned and escaped there
+				// From our own server, cleaned and escaped there, and the page's CSP blocks inline scripts.
+				// nosemgrep: insecure-innerhtml, insecure-document-method
+				body.innerHTML = html;
 				body.removeAttribute("aria-busy");
 			} catch {
 				if (current.signal.aborted) return;
@@ -254,17 +256,20 @@
 			const index = items.indexOf(
 				/** @type {HTMLButtonElement} */ (document.activeElement),
 			);
-			const keys = /** @type {Record<string, () => void>} */ ({
-				ArrowDown: () => focusItem(index + 1),
-				ArrowUp: () => focusItem(index - 1),
-				Home: () => focusItem(0),
-				End: () => focusItem(-1),
-				Escape: () => close(true),
-				Tab: () => close(),
-			});
-			if (!(event.key in keys)) return;
+			// A Map, not an object: `in` would also find inherited properties such as toString.
+			/** @type {Map<string, () => void>} */
+			const keys = new Map([
+				["ArrowDown", () => focusItem(index + 1)],
+				["ArrowUp", () => focusItem(index - 1)],
+				["Home", () => focusItem(0)],
+				["End", () => focusItem(-1)],
+				["Escape", () => close(true)],
+				["Tab", () => close()],
+			]);
+			const action = keys.get(event.key);
+			if (!action) return;
 			if (event.key !== "Tab") event.preventDefault();
-			keys[event.key]();
+			action();
 		});
 		for (const item of items) {
 			item.addEventListener("click", () => {
@@ -394,24 +399,32 @@
 					!element.contains(event.target)
 				)
 					return;
-				const moves = /** @type {Record<string, () => void>} */ ({
-					ArrowDown: () => (active = (active + 1) % matches.length),
-					ArrowUp: () =>
-						(active =
-							(active - 1 + matches.length) % matches.length),
-					Enter: () => pick(matches[active]),
-					Tab: () => pick(matches[active]),
-					Escape: () => {
-						const [start] = element.editor.getSelectedRange();
-						dismissed = element.editor
-							.getDocument()
-							.toString()
-							.slice(0, start);
-						close();
-					},
-				});
+				/** @type {Map<string, () => void>} */
+				const moves = new Map([
+					["ArrowDown", () => (active = (active + 1) % matches.length)],
+					[
+						"ArrowUp",
+						() =>
+							(active =
+								(active - 1 + matches.length) % matches.length),
+					],
+					["Enter", () => pick(matches[active])],
+					["Tab", () => pick(matches[active])],
+					[
+						"Escape",
+						() => {
+							const [start] = element.editor.getSelectedRange();
+							dismissed = element.editor
+								.getDocument()
+								.toString()
+								.slice(0, start);
+							close();
+						},
+					],
+				]);
+				const move = moves.get(event.key);
 				if (
-					!(event.key in moves) ||
+					!move ||
 					event.shiftKey ||
 					event.altKey ||
 					event.metaKey ||
@@ -421,7 +434,7 @@
 					return;
 				event.preventDefault();
 				event.stopImmediatePropagation();
-				moves[event.key]();
+				move();
 				if (!list.hidden) show();
 			},
 			true,

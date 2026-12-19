@@ -155,7 +155,8 @@ jobs:
                   output-format: table
                   cache-db: true
 
-            # 5. SAST
+            # 5. SAST, on the code that ships: tests are left out. A line reviewed as
+            # safe carries a `nosemgrep: <rule>` comment saying why.
             - name: OpenGrep (SAST)
               run: |
                   set -euo pipefail
@@ -163,6 +164,17 @@ jobs:
                   git init -q "$rules"
                   git -C "$rules" fetch -q --depth 1 https://github.com/opengrep/opengrep-rules "$OPENGREP_RULES_REF"
                   git -C "$rules" checkout -q FETCH_HEAD
+
+                  # Rules that don't fit this app:
+                  #   jquery: there's no jQuery; it reads Hono's c.html() as jQuery's .html()
+                  #   react/portability: i18next; the app is English-only
+                  #   react/best-practice: React style advice, not security (this is hono/jsx)
+                  #   html-in-template-string: flags every HTML template with a variable in it,
+                  #     escaped or not, and the emails and editor HTML are built that way, escaped
+                  rm -r "$rules/javascript/jquery" \
+                    "$rules/javascript/lang/security/html-in-template-string.yaml" \
+                    "$rules/typescript/react/portability" \
+                    "$rules/typescript/react/best-practice"
 
                   extra=()
                   # Optional: your own rules (e.g. party-ownership checks) in .opengrep/
@@ -174,6 +186,7 @@ jobs:
                     "${extra[@]}" \
                     --severity ERROR --severity WARNING \
                     --jobs 2 --max-memory 2048 \
+                    --exclude '*.test.ts' --exclude '*.test.tsx' --exclude tests \
                     .
 
             # 6. Build: bundle the Worker exactly as `deploy` would, without deploying
