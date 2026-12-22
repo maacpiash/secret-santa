@@ -17,15 +17,14 @@
  */
 // The invited person accepts: they become an approved member with the invite's role.
 // This is also how people who left, or were removed, come back: their old row is reactivated.
-import { and, eq, exists, gt, isNull, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
+import { acceptGuard, checkAccept, type AcceptRefusal } from '../../application/invites'
 import type { Actor, InviteId, MemberRole, PartyId, Result, UserId } from '../../domain/types'
-import { user } from '../../infrastructure/data/auth-schema'
 import type { Db } from '../../infrastructure/data/client'
 import { invites, parties, partyMembers } from '../../infrastructure/data/schema'
 import { findInviteByToken } from './find-invite'
-import { isExpired } from '../../domain/invite-expiry'
 
-export type AcceptInviteError = 'invalid_invite' | 'expired' | 'wrong_email' | 'party_not_open'
+export type AcceptInviteError = AcceptRefusal | 'party_not_open'
 
 export async function acceptInvite(
 	{ db, now = () => new Date() }: { db: Db; now?: () => Date },
@@ -33,19 +32,12 @@ export async function acceptInvite(
 	token: string
 ): Promise<Result<{ partyId: PartyId }, AcceptInviteError>> {
 	const invite = await findInviteByToken(db, token)
-	if (!invite || invite.revokedAt) return { ok: false, error: 'invalid_invite' }
-	if (invite.acceptedAt) {
-		// Accepting twice (double-click, back button) is fine; someone else's used invite isn't.
-		return invite.acceptedBy === actor.id
-			? { ok: true, value: { partyId: invite.partyId } }
-			: { ok: false, error: 'invalid_invite' }
-	}
+	if (!invite) return { ok: false, error: 'invalid_invite' }
+	const { id, partyId, role, invitedBy } = invite
 	const at = now()
-	if (isExpired(invite.expiresAt, at)) return { ok: false, error: 'expired' }
-
-	// The account's own address, from the database: an invite works only for the address it was sent to.
-	const me = await db.select({ email: user.email }).from(user).where(eq(user.id, actor.id)).get()
-	if (me?.email !== invite.email) return { ok: false, error: 'wrong_email' }
+	const check = await checkAccept(db, invite, actor.id, at)
+	if (check === 'already') return { ok: true, value: { partyId } }
+	if (check !== 'accept') return { ok: false, error: check }
 	if (invite.partyStatus !== 'open') return { ok: false, error: 'party_not_open' }
 
 	// One batch (a transaction). The upsert is guarded on the party being open and the invite still
@@ -54,6 +46,7 @@ export async function acceptInvite(
 	//   removed (left or taken out) → approved again, back in the draw, joined now
 	//   pending (asked via the share link) → approved
 	//   approved → unchanged, except a co-host invite promotes a guest (never demotes an owner)
+	const { stillLive, markAccepted } = acceptGuard(db, id, actor.id, at)
 	const wasApproved = sql`party_members.status = 'approved'`
 	const wasRemoved = sql`party_members.status = 'removed'`
 	// Fixed column names only (never user input), so sql.raw is safe here.
@@ -65,38 +58,20 @@ export async function acceptInvite(
 			.select(
 				db
 					.select({
-						partyId: sql<PartyId>`${invite.partyId}`.as('party_id'),
+						partyId: sql<PartyId>`${partyId}`.as('party_id'),
 						userId: sql<UserId>`${actor.id}`.as('user_id'),
-						role: sql<MemberRole>`${invite.role}`.as('role'),
+						role: sql<MemberRole>`${role}`.as('role'),
 						status: sql<'approved'>`'approved'`.as('status'),
 						participates: sql<boolean>`1`.as('participates'),
 						source: sql<'invite'>`'invite'`.as('source'),
-						inviteId: sql<InviteId>`${invite.id}`.as('invite_id'),
+						inviteId: sql<InviteId>`${id}`.as('invite_id'),
 						joinedAt: sql<Date>`${at.getTime()}`.as('joined_at'),
 						approvedAt: sql<Date>`${at.getTime()}`.as('approved_at'),
-						approvedBy: sql<UserId>`${invite.invitedBy}`.as('approved_by'),
+						approvedBy: sql<UserId>`${invitedBy}`.as('approved_by'),
 						removedAt: sql<Date | null>`null`.as('removed_at'),
 					})
 					.from(parties)
-					.where(
-						and(
-							eq(parties.id, invite.partyId),
-							eq(parties.status, 'open'),
-							exists(
-								db
-									.select({ id: invites.id })
-									.from(invites)
-									.where(
-										and(
-											eq(invites.id, invite.id),
-											isNull(invites.acceptedAt),
-											isNull(invites.revokedAt),
-											gt(invites.expiresAt, at)
-										)
-									)
-							)
-						)
-					)
+					.where(and(eq(parties.id, partyId), eq(parties.status, 'open'), stillLive))
 			)
 			.onConflictDoUpdate({
 				target: [partyMembers.partyId, partyMembers.userId],
@@ -113,28 +88,18 @@ export async function acceptInvite(
 				},
 			})
 			.returning({ userId: partyMembers.userId }),
-		db
-			.update(invites)
-			.set({ acceptedAt: at, acceptedBy: actor.id })
-			.where(
-				and(
-					eq(invites.id, invite.id),
-					isNull(invites.acceptedAt),
-					isNull(invites.revokedAt),
-					gt(invites.expiresAt, at)
-				)
-			),
+		markAccepted,
 	])
-	if (upserted.length > 0) return { ok: true, value: { partyId: invite.partyId } }
+	if (upserted.length > 0) return { ok: true, value: { partyId } }
 
 	// Lost a race: find out to what.
 	const latest = await db
 		.select({ status: parties.status, acceptedBy: invites.acceptedBy })
 		.from(invites)
 		.innerJoin(parties, eq(parties.id, invites.partyId))
-		.where(eq(invites.id, invite.id))
+		.where(eq(invites.id, id))
 		.get()
-	if (latest?.acceptedBy === actor.id) return { ok: true, value: { partyId: invite.partyId } }
+	if (latest?.acceptedBy === actor.id) return { ok: true, value: { partyId } }
 	if (latest && latest.status !== 'open') return { ok: false, error: 'party_not_open' }
 	return { ok: false, error: 'invalid_invite' }
 }

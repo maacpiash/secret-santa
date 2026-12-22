@@ -16,6 +16,7 @@ src/
   application/
     require-party-role.ts        party-scoped authorisation, shared by every party feature
     drop-out.ts                  dropOut(): taking someone out of parties; after the draw, the Santa takes over, the loop is repaired, or the draw is cancelled (leave, remove, delete account). Plans, batches, retries and emails; callers get back only what happened, never a pairing
+    invites.ts                   the invite lifecycle for party and organiser invites: issue, reissue, revoke, the accept checks and the guarded "accepted" write
     party-message.ts             a party's message (its hosts' or the default) with its values, ready to send or show
   infrastructure/
     auth/

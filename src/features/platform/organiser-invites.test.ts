@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-// Organiser invites (send, resend, cancel, accept) and taking the role away, against local D1.
+// Organiser invites (send, resend, revoke, accept) and taking the role away, against local D1.
 import { and, eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
@@ -103,7 +103,7 @@ describe('inviting an organiser', () => {
 		expect(sent).toEqual([])
 	})
 
-	it('sends one live invite per address, and renews one that expired', async () => {
+	it('says when an invite is already out, and sends a new link once it has expired', async () => {
 		const address = `twice-${crypto.randomUUID()}@example.test`
 		const { actor } = await platformOwner(db)
 		const start = new Date()
@@ -120,16 +120,10 @@ describe('inviting an organiser', () => {
 		})
 		expect(renewed).toEqual({ ok: true, value: { outcome: 'invited', inviteId } }) // the same row, a new link
 		expect(sent).toHaveLength(1)
-		const row = await db
-			.select({ expiresAt: invites.expiresAt })
-			.from(invites)
-			.where(eq(invites.id, inviteId))
-			.get()
-		expect(row!.expiresAt.getTime()).toBe(later.getTime() + 14 * DAY)
 	})
 })
 
-describe('resending and cancelling', () => {
+describe('resending and revoking', () => {
 	const db = testDb()
 
 	it('resend replaces the link: the old one stops working', async () => {
@@ -148,12 +142,11 @@ describe('resending and cancelling', () => {
 		expect(await acceptOrganiserInvite({ db }, someone, fresh)).toEqual({ ok: true, value: null })
 	})
 
-	it('cancel makes the link stop working, and only touches live organiser invites', async () => {
+	it('revoke makes the link stop working', async () => {
 		const someone = await createUser(db)
 		const { token, inviteId } = await invite(db, emailOf(someone))
 		const { actor } = await platformOwner(db)
 		expect(await revokeOrganiserInvite({ db }, actor, inviteId)).toEqual({ ok: true, value: null })
-		expect(await revokeOrganiserInvite({ db }, actor, inviteId)).toEqual({ ok: false, error: 'invite_not_found' })
 		expect(await acceptOrganiserInvite({ db }, someone, token)).toEqual({ ok: false, error: 'invalid_invite' })
 		expect(await previewOrganiserInvite({ db }, null, token)).toEqual({ ok: false, error: 'invalid_invite' })
 	})
@@ -245,7 +238,7 @@ describe('accepting', () => {
 		expect(await roleOf(db, actor)).toBe('admin')
 	})
 
-	it('loses cleanly to a cancel that lands first', async () => {
+	it('loses cleanly to a revoke that lands first', async () => {
 		const someone = await createUser(db)
 		const { token, inviteId } = await invite(db, emailOf(someone))
 		const { actor } = await platformOwner(db)

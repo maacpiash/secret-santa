@@ -103,29 +103,6 @@ describe('sendInvites', () => {
 		})
 	})
 
-	it('renews an expired invite instead of skipping it', async () => {
-		const { owner, partyId } = await createTestParty(db)
-		const { sent, mailer } = captureMailer()
-		const t0 = new Date('2026-01-01T00:00:00Z')
-		await sendInvites({ db, mailer, baseUrl, now: () => t0 }, owner, {
-			partyId,
-			emails: ['late@example.com'],
-			role: 'guest',
-		})
-
-		const later = new Date('2026-02-01T00:00:00Z')
-		const result = await sendInvites({ db, mailer, baseUrl, now: () => later }, owner, {
-			partyId,
-			emails: ['late@example.com'],
-			role: 'guest',
-		})
-		expect(result.ok && result.value.invited).toEqual(['late@example.com'])
-		const rows = await invitesFor(partyId)
-		expect(rows).toHaveLength(1)
-		expect(rows[0].expiresAt).toEqual(inviteExpiresAt(later))
-		expect(sent).toHaveLength(2)
-	})
-
 	it('is for owners of open parties', async () => {
 		const { owner, partyId } = await createTestParty(db)
 		const guest = await addMember(db, partyId)
@@ -140,7 +117,8 @@ describe('sendInvites', () => {
 })
 
 describe('resendInvite / revokeInvite / listInvites', () => {
-	it('resend replaces the link and the expiry; revoke cancels; the list shows what is waiting', async () => {
+	// The link and expiry rules themselves are tested in application/invites.test.ts.
+	it('resend emails the new link; revoke takes it off the list, which shows what is waiting', async () => {
 		const { owner, partyId } = await createTestParty(db)
 		const { sent, mailer } = captureMailer()
 		const t0 = new Date('2026-01-01T00:00:00Z')
@@ -170,16 +148,9 @@ describe('resendInvite / revokeInvite / listInvites', () => {
 			ok: true,
 			value: null,
 		})
-		const annAfter = (await invitesFor(partyId)).find(r => r.id === ann.id)!
-		expect(annAfter.tokenHash).toBe(await sha256Hex(`second-${partyId}`))
-		expect(annAfter.expiresAt).toEqual(inviteExpiresAt(t1))
 		expect(sent.at(-1)?.text).toContain(`/i/second-${partyId}`)
 
 		expect(await revokeInvite({ db }, owner, { partyId, inviteId: bob.id })).toEqual({ ok: true, value: null })
-		expect(await revokeInvite({ db }, owner, { partyId, inviteId: bob.id })).toEqual({
-			ok: false,
-			error: 'invite_not_found',
-		})
 		expect(await resendInvite({ db, mailer, baseUrl }, owner, { partyId, inviteId: bob.id })).toEqual({
 			ok: false,
 			error: 'invite_not_found',

@@ -15,9 +15,10 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-// The owners' invites page: invites not yet accepted or cancelled, expired ones included
+// The owners' invites page: open invites (not yet accepted or revoked), expired ones included
 // (they can be resent). Owners typed these addresses, so showing them to owners is fine.
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
+import { openInvite } from '../../application/invites'
 import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
 import type { Actor, PartyId, Result } from '../../domain/types'
 import type { Db } from '../../infrastructure/data/client'
@@ -42,7 +43,7 @@ async function load(db: Db, partyId: PartyId, at: Date) {
 		db
 			.select({ id: invites.id, email: invites.email, role: invites.role, expiresAt: invites.expiresAt })
 			.from(invites)
-			.where(and(eq(invites.partyId, partyId), isNull(invites.acceptedAt), isNull(invites.revokedAt)))
+			.where(and(eq(invites.partyId, partyId), openInvite))
 			.orderBy(desc(invites.createdAt))
 			.all(),
 	])

@@ -17,10 +17,11 @@
  */
 // Who may create a new account: only someone who arrived through an open party's share link,
 // or a live invite sent to that exact email. (The platform owner is handled in create-auth.)
-import { and, eq, gt, isNull } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
+import { liveInviteAddress } from '../../application/invites'
 import type { JoinContext } from '../../domain/types'
 import type { Db } from '../../infrastructure/data/client'
-import { invites, parties } from '../../infrastructure/data/schema'
+import { parties } from '../../infrastructure/data/schema'
 import { sha256Hex } from '../../infrastructure/security/tokens'
 
 export async function isEligibleToSignUp(
@@ -44,25 +45,9 @@ export async function isEligibleToSignUp(
 }
 
 /**
- * The address an invite in the join cookie was sent to, while it can still be used to sign up
- * (not accepted, cancelled or expired; for a party invite, the party is open). Null otherwise,
- * or when the cookie holds a share link.
+ * The address an invite in the join cookie was sent to, while it can still be used to sign up.
+ * Null otherwise, or when the cookie holds a share link.
  */
 export async function invitedAddress(db: Db, join: JoinContext | null, now = new Date()): Promise<string | null> {
-	if (join?.kind !== 'invite') return null
-	const invite = await db
-		.select({ email: invites.email, kind: invites.kind, partyStatus: parties.status })
-		.from(invites)
-		.leftJoin(parties, eq(parties.id, invites.partyId))
-		.where(
-			and(
-				eq(invites.tokenHash, await sha256Hex(join.token)),
-				isNull(invites.acceptedAt),
-				isNull(invites.revokedAt),
-				gt(invites.expiresAt, now)
-			)
-		)
-		.get()
-	if (!invite) return null
-	return invite.kind === 'organiser' || invite.partyStatus === 'open' ? invite.email : null
+	return join?.kind === 'invite' ? liveInviteAddress(db, join.token, now) : null
 }
