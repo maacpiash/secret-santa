@@ -59,11 +59,8 @@ describe('leaving after the draw', () => {
 		const { sent, deps } = withMailer()
 
 		const result = await leaveParty(deps, me, partyId)
-		expect(result.ok && result.value.dropOut).toMatchObject({
-			kind: 'takeover',
-			santaId: santa,
-			recipientId: before.get(me.id),
-		})
+		// Only what happened, for the audit log: never who now buys for whom.
+		expect(result.ok && result.value.dropOut).toEqual({ kind: 'takeover', partyId })
 
 		const after = await pairingsOf(db, partyId)
 		expect(after.get(santa)).toBe(before.get(me.id))

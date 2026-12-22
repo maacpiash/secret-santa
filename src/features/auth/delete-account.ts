@@ -25,16 +25,7 @@
 // and "approved by" / "drawn by" become empty.
 import { and, eq, inArray, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import {
-	DROP_OUT_ATTEMPTS,
-	dropOutStatements,
-	isStaleDropOut,
-	notifyDropOut,
-	planDropOut,
-	runBatch,
-	type DropOutDeps,
-	type DropOutPlan,
-} from '../../application/drop-out'
+import { dropOut, type DropOutDeps, type DropOutOutcome } from '../../application/drop-out'
 import type { Actor, PartyId, PartyStatus, Result } from '../../domain/types'
 import { user } from '../../infrastructure/data/auth-schema'
 import type { Db } from '../../infrastructure/data/client'
@@ -99,71 +90,68 @@ export async function previewDeleteAccount({ db }: { db: Db }, actor: Actor): Pr
 
 /** `dropOuts`: what happened to each drawn party they were in (already emailed about), for the audit log. */
 export async function deleteAccount(
-	{ db, mailer, baseUrl, now = () => new Date() }: DropOutDeps,
+	deps: DropOutDeps,
 	actor: Actor
-): Promise<Result<{ dropOuts: DropOutPlan[] }, DeleteAccountError>> {
+): Promise<Result<{ dropOuts: DropOutOutcome[] }, DeleteAccountError>> {
 	// The platform owner's account anchors organiser invites and the platform itself.
 	if (actor.role === 'admin') return { ok: false, error: 'platform_owner' }
 
-	for (let attempt = 0; ; attempt++) {
+	const { db } = deps
+	const result = await dropOut<never>(deps, actor.id, async () => {
 		// Drawn parties that carry on without me: the Santa takes over, or the draw is cancelled.
 		const { partiesLeft } = await previewDeleteAccount({ db }, actor)
-		const at = now()
-		const plans = await Promise.all(
-			partiesLeft.filter(p => p.status === 'drawn').map(p => planDropOut(db, p.id, actor.id))
-		)
-		const changes = plans.map(plan => dropOutStatements(db, plan, at))
-		try {
-			await runBatch(db, deleteStatements(db, actor, changes))
-			for (const plan of plans) await notifyDropOut({ db, mailer, baseUrl }, plan)
-			return { ok: true, value: { dropOuts: plans } }
-		} catch (err) {
-			// Someone else dropped out of one of those parties first: plan again. In the end, delete
-			// anyway: losing the takeover (a manual fix) beats refusing to delete an account.
-			if (!isStaleDropOut(err) || attempt >= DROP_OUT_ATTEMPTS - 1) throw err
+		return {
+			partyIds: partiesLeft.filter(p => p.status === 'drawn').map(p => p.id),
+			statements: () => deleteStatements(db, actor),
 		}
-	}
+	})
+	// Others kept dropping out of those parties first: give up rather than delete without the
+	// takeover. Rare enough to be an error.
+	if (!result.ok) throw new Error('deleteAccount: drop-out plans kept going stale')
+	return { ok: true, value: { dropOuts: result.value } }
 }
 
-function deleteStatements(db: Db, actor: Actor, changes: ReturnType<typeof dropOutStatements>[]) {
+function deleteStatements(db: Db, actor: Actor) {
 	const me = actor.id
 	const otherHost = alias(partyMembers, 'other_host')
 	// One batch (a transaction), in foreign-key order. Each statement works from what's in the
-	// database at that moment, so nothing can slip in between a check and a write.
-	return [
-		// Cascades to their members, invites and assignments.
-		db.delete(parties).where(goesWithAccount(db, actor)),
-		// Invites I sent in parties that carry on: hand them to another host, so they still work.
-		// Every such party has one (else it went above); if not, NOT NULL fails and nothing happens.
-		db
-			.update(invites)
-			.set({
-				invitedBy: sql`(${db
-					.select({ id: otherHost.userId })
-					.from(otherHost)
-					.where(
-						and(
-							eq(otherHost.partyId, invites.partyId),
-							ne(otherHost.userId, me),
-							eq(otherHost.role, 'owner'),
-							eq(otherHost.status, 'approved')
+	// database at that moment, so nothing can slip in between a check and a write. dropOut() puts
+	// the draw changes around `remove`: my assignments go (or the whole draw, if it's cancelled)
+	// before it, and once I'm out, whoever was buying for me takes over my recipient.
+	return {
+		first: [
+			// Cascades to their members, invites and assignments.
+			db.delete(parties).where(goesWithAccount(db, actor)),
+			// Invites I sent in parties that carry on: hand them to another host, so they still work.
+			// Every such party has one (else it went above); if not, NOT NULL fails and nothing happens.
+			db
+				.update(invites)
+				.set({
+					invitedBy: sql`(${db
+						.select({ id: otherHost.userId })
+						.from(otherHost)
+						.where(
+							and(
+								eq(otherHost.partyId, invites.partyId),
+								ne(otherHost.userId, me),
+								eq(otherHost.role, 'owner'),
+								eq(otherHost.status, 'approved')
+							)
 						)
-					)
-					.orderBy(otherHost.joinedAt)
-					.limit(1)})`,
-			})
-			.where(eq(invites.invitedBy, me)),
-		db.update(parties).set({ drawnBy: null }).where(eq(parties.drawnBy, me)),
-		db.update(partyMembers).set({ approvedBy: null }).where(eq(partyMembers.approvedBy, me)),
-		// Drawn parties: my assignments go (or the whole draw, if it's cancelled)...
-		...changes.flatMap(c => c.before),
+						.orderBy(otherHost.joinedAt)
+						.limit(1)})`,
+				})
+				.where(eq(invites.invitedBy, me)),
+			db.update(parties).set({ drawnBy: null }).where(eq(parties.drawnBy, me)),
+			db.update(partyMembers).set({ approvedBy: null }).where(eq(partyMembers.approvedBy, me)),
+		],
 		// My memberships elsewhere (cascades to anything left of my assignments).
-		db.delete(partyMembers).where(eq(partyMembers.userId, me)),
-		// ...and once I'm out, whoever was buying for me takes over my recipient.
-		...changes.flatMap(c => c.after),
-		// Invites I accepted: spent, and they hold my address.
-		db.delete(invites).where(eq(invites.acceptedBy, me)),
-		// Sessions and linked accounts cascade.
-		db.delete(user).where(eq(user.id, me)),
-	]
+		remove: [db.delete(partyMembers).where(eq(partyMembers.userId, me))],
+		last: [
+			// Invites I accepted: spent, and they hold my address.
+			db.delete(invites).where(eq(invites.acceptedBy, me)),
+			// Sessions and linked accounts cascade.
+			db.delete(user).where(eq(user.id, me)),
+		],
+	}
 }

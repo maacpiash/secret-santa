@@ -15,7 +15,7 @@ src/
     party-messages.ts            party messages: placeholders, when each can change, limits, defaults, filling in
   application/
     require-party-role.ts        party-scoped authorisation, shared by every party feature
-    drop-out.ts                  after the draw: the Santa takes over, the loop is repaired, or the draw is cancelled (leave, remove, delete account)
+    drop-out.ts                  dropOut(): taking someone out of parties; after the draw, the Santa takes over, the loop is repaired, or the draw is cancelled (leave, remove, delete account). Plans, batches, retries and emails; callers get back only what happened, never a pairing
     party-message.ts             a party's message (its hosts' or the default) with its values, ready to send or show
   infrastructure/
     auth/

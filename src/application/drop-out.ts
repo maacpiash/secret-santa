@@ -26,14 +26,16 @@
 // log it (AGENTS.md hard rule 2). Shared by membership (leave, remove) and auth (delete account),
 // which can't import each other. See product-rules.md#dropping-out-after-the-draw.
 //
-// Use: plan → put `before` ahead of the statement that removes the person, `after` behind it, all
-// in one db.batch() → after it succeeds, `notifyDropOut`. The triggers (migrations 0004, 0006) refuse a
-// plan that went stale in between (someone else dropped out first), so the batch fails as a whole:
-// call again with a fresh plan (`isStaleDropOut` says when).
+// Use: `dropOut(deps, leaverId, tryOnce)`. Each try, `tryOnce` checks what it needs and returns the
+// statements that take the person out; this module plans the draw change, puts its statements
+// around those in one db.batch(), and emails whoever it affects. The triggers (migrations 0004,
+// 0006) refuse a plan that went stale in between (someone else dropped out first), so the batch
+// fails as a whole and we plan again, up to DROP_OUT_ATTEMPTS times. Callers get back only what
+// happened to each draw (DropOutOutcome), never who buys for whom.
 import { and, count, eq, inArray, ne, or } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { findRepair, notExcluded } from '../domain/gift-loop'
-import { MIN_DRAW_PARTICIPANTS, type PartyId, type UserId } from '../domain/types'
+import { MIN_DRAW_PARTICIPANTS, type PartyId, type Result, type UserId } from '../domain/types'
 import { user } from '../infrastructure/data/auth-schema'
 import type { Db } from '../infrastructure/data/client'
 import { hasDbErrorCode } from '../infrastructure/data/errors'
@@ -44,7 +46,9 @@ import { cryptoRandomInt } from '../infrastructure/security/random'
 /** What a use case that removes someone needs, to handle the draw. */
 export type DropOutDeps = { db: Db; mailer: Mailer; baseUrl: string; now?: () => Date }
 
-export type DropOutPlan =
+type CancelReason = 'too_few_left' | 'no_repair'
+
+type DropOutPlan =
 	/** Not drawn, or they weren't in the draw: nothing to change. */
 	| { kind: 'none'; partyId: PartyId }
 	/** `santaId` now buys for `recipientId`. */
@@ -64,11 +68,11 @@ export type DropOutPlan =
 			movedRecipientId: UserId
 	  }
 	/** Too few left, or no repair: the draw is undone and the party reopens. `notify`: everyone else still in it. */
-	| { kind: 'cancel'; partyId: PartyId; notify: UserId[]; reason: 'too_few_left' | 'no_repair' }
+	| { kind: 'cancel'; partyId: PartyId; notify: UserId[]; reason: CancelReason }
 	/** Their loop was already broken (e.g. a manual fix): just drop their assignments. */
 	| { kind: 'detach'; partyId: PartyId; leaverId: UserId }
 
-export async function planDropOut(
+async function planDropOut(
 	db: Db,
 	partyId: PartyId,
 	leaverId: UserId,
@@ -103,7 +107,7 @@ export async function planDropOut(
 	])
 	if (theirs.length === 0) return { kind: 'none', partyId }
 
-	const cancel = async (reason: 'too_few_left' | 'no_repair'): Promise<DropOutPlan> => {
+	const cancel = async (reason: CancelReason): Promise<DropOutPlan> => {
 		const notify = await db
 			.select({ id: partyMembers.userId })
 			.from(partyMembers)
@@ -156,7 +160,7 @@ export async function planDropOut(
 }
 
 /** The statements to run around the one that removes the person, in the same batch. */
-export function dropOutStatements(
+function dropOutStatements(
 	db: Db,
 	plan: DropOutPlan,
 	at: Date
@@ -227,14 +231,11 @@ export function dropOutStatements(
 }
 
 /** The batch failed because the plan went stale (someone else dropped out first): plan again. */
-export const isStaleDropOut = (err: unknown) =>
+const isStaleDropOut = (err: unknown) =>
 	hasDbErrorCode(err, 'invalid_assignment') || hasDbErrorCode(err, 'party_not_open')
 
 /** Emails after the batch: everyone with a new recipient, or everyone left when the draw is cancelled. Links only. */
-export async function notifyDropOut(
-	{ db, mailer, baseUrl }: { db: Db; mailer: Mailer; baseUrl: string },
-	plan: DropOutPlan
-) {
+async function notifyDropOut({ db, mailer, baseUrl }: { db: Db; mailer: Mailer; baseUrl: string }, plan: DropOutPlan) {
 	const to =
 		plan.kind === 'takeover'
 			? [plan.santaId]
@@ -267,9 +268,70 @@ export async function notifyDropOut(
 	)
 }
 
-/** db.batch() for a list built at run time (its type wants a non-empty tuple). */
-export const runBatch = (db: Db, items: BatchItem<'sqlite'>[]) =>
-	db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])
+/** What a drop-out did to a party's draw, for the audit log: never who buys for whom. */
+export type DropOutOutcome =
+	| { kind: 'none' | 'takeover' | 'repair' | 'detach'; partyId: PartyId }
+	| { kind: 'cancel'; partyId: PartyId; reason: CancelReason }
+
+const outcomeOf = (plan: DropOutPlan): DropOutOutcome =>
+	plan.kind === 'cancel'
+		? { kind: 'cancel', partyId: plan.partyId, reason: plan.reason }
+		: { kind: plan.kind, partyId: plan.partyId }
+
+type Statements = BatchItem<'sqlite'>[]
+
+/** One try: refuse, or say which parties they leave and the statements that take them out. */
+export type DropOutTry<E extends string> =
+	| { refuse: E }
+	| {
+			/** Parties that aren't drawn, or where they aren't in the draw, need no change. */
+			partyIds: PartyId[]
+			/** `remove` takes them out: the draw changes go around it, `first` and `last` around those. */
+			statements: (at: Date) => { first?: Statements; remove: Statements; last?: Statements }
+	  }
 
 /** How many times a drop-out is tried with a fresh plan before giving up. */
-export const DROP_OUT_ATTEMPTS = 3
+const DROP_OUT_ATTEMPTS = 3
+
+/**
+ * Takes `leaverId` out of parties, handling each party's draw (see the top of this file).
+ * `onError` turns a database error the caller expects into one of its refusals, or into 'retry'
+ * (try again: `tryOnce` will see what changed); anything else is thrown. 'gave_up': every try went
+ * stale.
+ */
+export async function dropOut<E extends string>(
+	{ db, mailer, baseUrl, now = () => new Date() }: DropOutDeps,
+	leaverId: UserId,
+	tryOnce: () => Promise<DropOutTry<E>>,
+	onError: (err: unknown) => E | 'retry' | undefined = () => undefined
+): Promise<Result<DropOutOutcome[], E | 'gave_up'>> {
+	for (let attempt = 0; attempt < DROP_OUT_ATTEMPTS; attempt++) {
+		const next = await tryOnce()
+		if ('refuse' in next) return { ok: false, error: next.refuse }
+
+		const at = now()
+		const plans = await Promise.all(next.partyIds.map(partyId => planDropOut(db, partyId, leaverId)))
+		const changes = plans.map(plan => dropOutStatements(db, plan, at))
+		const { first = [], remove, last = [] } = next.statements(at)
+		const batch = [
+			...first,
+			...changes.flatMap(c => c.before),
+			...remove,
+			// After the removal: the triggers count who's still in the draw.
+			...changes.flatMap(c => c.after),
+			...last,
+		]
+		try {
+			await db.batch(batch as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]) // its type wants a non-empty tuple
+		} catch (err) {
+			if (isStaleDropOut(err)) continue
+			const handled = onError(err)
+			if (handled === undefined) throw err
+			if (handled === 'retry') continue
+			return { ok: false, error: handled }
+		}
+		for (const plan of plans) await notifyDropOut({ db, mailer, baseUrl }, plan)
+		return { ok: true, value: plans.map(outcomeOf) }
+	}
+	return { ok: false, error: 'gave_up' }
+}
