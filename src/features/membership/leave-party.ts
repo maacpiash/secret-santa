@@ -23,7 +23,6 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { dropOut, type DropOutDeps, type DropOutOutcome } from '../../application/drop-out'
 import type { Actor, PartyId, Result } from '../../domain/types'
-import { hasDbErrorCode } from '../../infrastructure/data/errors'
 import { partyMembers } from '../../infrastructure/data/schema'
 import { findMember } from './find-member'
 
@@ -45,26 +44,24 @@ export async function leaveParty(
 			if (member.partyStatus === 'locked') return { refuse: 'party_not_open' }
 			return {
 				partyIds: [partyId],
-				statements: at => ({
-					// role → guest: owners must be approved (CHECK), so an owner leaving steps down too.
-					// No status guard here: the triggers refuse it while locked, or while they still have
-					// assignments in a drawn party (a stale plan), and the whole batch is undone.
-					remove: [
-						db
-							.update(partyMembers)
-							.set({ status: 'removed', role: 'guest', removedAt: at })
-							.where(
-								and(
-									eq(partyMembers.partyId, partyId),
-									eq(partyMembers.userId, actor.id),
-									inArray(partyMembers.status, ['pending', 'approved'])
-								)
-							),
-					],
-				}),
+				// role → guest: owners must be approved (CHECK), so an owner leaving steps down too.
+				// No status guard here: the triggers refuse it while locked, or while they still have
+				// assignments in a drawn party (a stale plan), and the whole batch is undone.
+				statements: at => [
+					db
+						.update(partyMembers)
+						.set({ status: 'removed', role: 'guest', removedAt: at })
+						.where(
+							and(
+								eq(partyMembers.partyId, partyId),
+								eq(partyMembers.userId, actor.id),
+								inArray(partyMembers.status, ['pending', 'approved'])
+							)
+						),
+				],
 			}
 		},
-		err => (hasDbErrorCode(err, 'last_owner') ? 'last_owner' : undefined)
+		{ last_owner: 'last_owner' }
 	)
 	if (result.ok) return { ok: true, value: { dropOut: result.value[0] } }
 	// Gave up: locked in the meantime, or others kept dropping out first.

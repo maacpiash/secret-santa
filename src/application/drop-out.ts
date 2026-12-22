@@ -28,7 +28,7 @@
 //
 // Use: `dropOut(deps, leaverId, tryOnce)`. Each try, `tryOnce` checks what it needs and returns the
 // statements that take the person out; this module plans the draw change, puts its statements
-// around those in one db.batch(), and emails whoever it affects. The triggers (migrations 0004,
+// before and after those in one db.batch(), and emails whoever it affects. The triggers (migrations 0004,
 // 0006) refuse a plan that went stale in between (someone else dropped out first), so the batch
 // fails as a whole and we plan again, up to DROP_OUT_ATTEMPTS times. Callers get back only what
 // happened to each draw (DropOutOutcome), never who buys for whom.
@@ -286,8 +286,8 @@ export type DropOutTry<E extends string> =
 	| {
 			/** Parties that aren't drawn, or where they aren't in the draw, need no change. */
 			partyIds: PartyId[]
-			/** `remove` takes them out: the draw changes go around it, `first` and `last` around those. */
-			statements: (at: Date) => { first?: Statements; remove: Statements; last?: Statements }
+			/** The draw changes go before and after these, in the same batch. */
+			statements: (at: Date) => Statements
 	  }
 
 /** How many times a drop-out is tried with a fresh plan before giving up. */
@@ -295,15 +295,15 @@ const DROP_OUT_ATTEMPTS = 3
 
 /**
  * Takes `leaverId` out of parties, handling each party's draw (see the top of this file).
- * `onError` turns a database error the caller expects into one of its refusals, or into 'retry'
- * (try again: `tryOnce` will see what changed); anything else is thrown. 'gave_up': every try went
- * stale.
+ * `dbErrors`: database error codes the caller expects (a trigger's or constraint's name), each
+ * turned into one of its refusals or into 'retry' (try again: `tryOnce` will see what changed).
+ * Any other error is thrown. 'gave_up': every try went stale.
  */
 export async function dropOut<E extends string>(
 	{ db, mailer, baseUrl, now = () => new Date() }: DropOutDeps,
 	leaverId: UserId,
 	tryOnce: () => Promise<DropOutTry<E>>,
-	onError: (err: unknown) => E | 'retry' | undefined = () => undefined
+	dbErrors: Record<string, E | 'retry'> = {}
 ): Promise<Result<DropOutOutcome[], E | 'gave_up'>> {
 	for (let attempt = 0; attempt < DROP_OUT_ATTEMPTS; attempt++) {
 		const next = await tryOnce()
@@ -312,25 +312,23 @@ export async function dropOut<E extends string>(
 		const at = now()
 		const plans = await Promise.all(next.partyIds.map(partyId => planDropOut(db, partyId, leaverId)))
 		const changes = plans.map(plan => dropOutStatements(db, plan, at))
-		const { first = [], remove, last = [] } = next.statements(at)
 		const batch = [
-			...first,
 			...changes.flatMap(c => c.before),
-			...remove,
+			...next.statements(at),
 			// After the removal: the triggers count who's still in the draw.
 			...changes.flatMap(c => c.after),
-			...last,
 		]
 		try {
 			await db.batch(batch as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]) // its type wants a non-empty tuple
 		} catch (err) {
 			if (isStaleDropOut(err)) continue
-			const handled = onError(err)
-			if (handled === undefined) throw err
+			const code = Object.keys(dbErrors).find(c => hasDbErrorCode(err, c))
+			if (code === undefined) throw err
+			const handled = dbErrors[code]
 			if (handled === 'retry') continue
 			return { ok: false, error: handled }
 		}
-		for (const plan of plans) await notifyDropOut({ db, mailer, baseUrl }, plan)
+		await Promise.all(plans.map(plan => notifyDropOut({ db, mailer, baseUrl }, plan)))
 		return { ok: true, value: plans.map(outcomeOf) }
 	}
 	return { ok: false, error: 'gave_up' }

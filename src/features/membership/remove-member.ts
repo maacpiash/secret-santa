@@ -22,7 +22,6 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { dropOut, type DropOutDeps, type DropOutOutcome } from '../../application/drop-out'
 import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
 import type { Actor, Result } from '../../domain/types'
-import { hasDbErrorCode } from '../../infrastructure/data/errors'
 import { partyMembers } from '../../infrastructure/data/schema'
 import type { MemberActionInput } from './approve-member'
 import { findMember } from './find-member'
@@ -48,27 +47,25 @@ export async function removeMember(
 			if (member.role === 'owner') return { refuse: 'member_is_owner' }
 			return {
 				partyIds: [partyId],
-				statements: at => ({
-					// No role or party-status guard in WHERE: if they were made a host in the meantime, the
-					// "owners are approved" CHECK fails; if the party was locked, or the plan went stale, a
-					// trigger does. Either way the whole batch, draw changes included, is undone.
-					remove: [
-						db
-							.update(partyMembers)
-							.set({ status: 'removed', removedAt: at })
-							.where(
-								and(
-									eq(partyMembers.partyId, partyId),
-									eq(partyMembers.userId, userId),
-									inArray(partyMembers.status, ['pending', 'approved'])
-								)
-							),
-					],
-				}),
+				// No role or party-status guard in WHERE: if they were made a host in the meantime, the
+				// "owners are approved" CHECK fails; if the party was locked, or the plan went stale, a
+				// trigger does. Either way the whole batch, draw changes included, is undone.
+				statements: at => [
+					db
+						.update(partyMembers)
+						.set({ status: 'removed', removedAt: at })
+						.where(
+							and(
+								eq(partyMembers.partyId, partyId),
+								eq(partyMembers.userId, userId),
+								inArray(partyMembers.status, ['pending', 'approved'])
+							)
+						),
+				],
 			}
 		},
 		// Made a host in the meantime: look again, and the checks above say so.
-		err => (hasDbErrorCode(err, 'party_members_owner_ck') ? 'retry' : undefined)
+		{ party_members_owner_ck: 'retry' }
 	)
 	if (result.ok) return { ok: true, value: { dropOut: result.value[0] } }
 	return { ok: false, error: result.error === 'gave_up' ? 'party_not_open' : result.error }

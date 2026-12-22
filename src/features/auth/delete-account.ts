@@ -116,42 +116,39 @@ function deleteStatements(db: Db, actor: Actor) {
 	const otherHost = alias(partyMembers, 'other_host')
 	// One batch (a transaction), in foreign-key order. Each statement works from what's in the
 	// database at that moment, so nothing can slip in between a check and a write. dropOut() puts
-	// the draw changes around `remove`: my assignments go (or the whole draw, if it's cancelled)
-	// before it, and once I'm out, whoever was buying for me takes over my recipient.
-	return {
-		first: [
-			// Cascades to their members, invites and assignments.
-			db.delete(parties).where(goesWithAccount(db, actor)),
-			// Invites I sent in parties that carry on: hand them to another host, so they still work.
-			// Every such party has one (else it went above); if not, NOT NULL fails and nothing happens.
-			db
-				.update(invites)
-				.set({
-					invitedBy: sql`(${db
-						.select({ id: otherHost.userId })
-						.from(otherHost)
-						.where(
-							and(
-								eq(otherHost.partyId, invites.partyId),
-								ne(otherHost.userId, me),
-								eq(otherHost.role, 'owner'),
-								eq(otherHost.status, 'approved')
-							)
+	// the draw changes before and after these: my assignments go (or the whole draw, if it's
+	// cancelled) first, and once I'm out, whoever was buying for me takes over my recipient.
+	return [
+		// Cascades to their members, invites and assignments.
+		db.delete(parties).where(goesWithAccount(db, actor)),
+		// Invites I sent in parties that carry on: hand them to another host, so they still work.
+		// Every such party has one (else it went above); if not, NOT NULL fails and nothing happens.
+		db
+			.update(invites)
+			.set({
+				invitedBy: sql`(${db
+					.select({ id: otherHost.userId })
+					.from(otherHost)
+					.where(
+						and(
+							eq(otherHost.partyId, invites.partyId),
+							ne(otherHost.userId, me),
+							eq(otherHost.role, 'owner'),
+							eq(otherHost.status, 'approved')
 						)
-						.orderBy(otherHost.joinedAt)
-						.limit(1)})`,
-				})
-				.where(eq(invites.invitedBy, me)),
-			db.update(parties).set({ drawnBy: null }).where(eq(parties.drawnBy, me)),
-			db.update(partyMembers).set({ approvedBy: null }).where(eq(partyMembers.approvedBy, me)),
-		],
-		// My memberships elsewhere (cascades to anything left of my assignments).
-		remove: [db.delete(partyMembers).where(eq(partyMembers.userId, me))],
-		last: [
-			// Invites I accepted: spent, and they hold my address.
-			db.delete(invites).where(eq(invites.acceptedBy, me)),
-			// Sessions and linked accounts cascade.
-			db.delete(user).where(eq(user.id, me)),
-		],
-	}
+					)
+					.orderBy(otherHost.joinedAt)
+					.limit(1)})`,
+			})
+			.where(eq(invites.invitedBy, me)),
+		db.update(parties).set({ drawnBy: null }).where(eq(parties.drawnBy, me)),
+		db.update(partyMembers).set({ approvedBy: null }).where(eq(partyMembers.approvedBy, me)),
+		// My memberships elsewhere (cascades to anything left of my assignments). After the delete
+		// above: it finds the parties to delete through my host memberships.
+		db.delete(partyMembers).where(eq(partyMembers.userId, me)),
+		// Invites I accepted: spent, and they hold my address.
+		db.delete(invites).where(eq(invites.acceptedBy, me)),
+		// Sessions and linked accounts cascade.
+		db.delete(user).where(eq(user.id, me)),
+	]
 }
