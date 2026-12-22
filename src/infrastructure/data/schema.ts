@@ -123,7 +123,7 @@ export const invites = sqliteTable(
 	},
 	t => [
 		uniqueIndex('invites_token_hash_uq').on(t.tokenHash),
-		// At most one live invite per email per party, and per email for organiser invites.
+		// At most one open invite (not accepted or revoked) per email per party, and per email for organiser invites.
 		uniqueIndex('invites_live_party_uq')
 			.on(t.partyId, t.email)
 			.where(sql`kind = 'party' and accepted_at is null and revoked_at is null`),

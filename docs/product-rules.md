@@ -50,7 +50,7 @@ open ──lock──► locked ──draw──► drawn
 - An owner enters email addresses; each gets a unique invite link (expires; can be revoked).
 - An invite works only for **the address it was sent to**. Someone logged in with a different email sees "this invite was for x".
 - Accepting makes you an **approved** member straight away, since the owner chose your address. A co-host invite makes you an approved owner.
-- At most one live invite per email per party. Invites expire after **14 days**; "Resend" sends a new link with a new expiry (the old link stops working). Inviting an address whose invite has expired renews it.
+- At most one open invite (not accepted or revoked) per email per party. Invites expire after **14 days**; "Resend" sends a new link with a new expiry (the old link stops working). Inviting an address whose invite has expired renews it.
 - Accepting also works for someone who **left or was removed**: they're back as an approved member, in the draw. A pending member who accepts is approved; an approved guest who accepts a co-host invite becomes a co-host (an invite never demotes anyone).
 - Current members (approved or pending) aren't sent invites.
 
@@ -63,7 +63,7 @@ open ──lock──► locked ──draw──► drawn
 ### Organiser invite (`/o/<token>`)
 
 - Only the platform owner can send these, from **Platform → Organisers** (`/platform/organisers`). Accepting grants the `organiser` platform role.
-- Like an email invite: the link works only for **the address it was sent to**, for **14 days**, one live invite per address, and "Resend" sends a new link (the old one stops working). It can be cancelled.
+- Like an email invite: the link works only for **the address it was sent to**, for **14 days**, one open invite per address, and "Resend" sends a new link (the old one stops working). It can be revoked.
 - It lets that address create an account; the landing page asks them to log in or sign up first, then accept.
 - Nobody who can already create parties (an organiser, or the platform owner) is sent one. Accepting never changes the platform owner's role.
 

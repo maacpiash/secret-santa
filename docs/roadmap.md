@@ -22,7 +22,7 @@ Per-request services middleware, cookies, layout; one email box; codes tied to t
 
 ### 5. Invites ✅
 
-`features/invites/`: owners invite by email (one per line, up to 50; as guest or co-host) from `/parties/:id/invites`, and resend (new link, new 14-day expiry) or cancel. `GET /i/:token` sets the join cookie and checks the address; `POST /i/:token` accepts in one batch (guarded upsert + mark accepted). Accepting reactivates the row of someone who left or was removed, approves a pending member, and promotes (never demotes) existing members. Logout can return to an invite (`next`).
+`features/invites/`: owners invite by email (one per line, up to 50; as guest or co-host) from `/parties/:id/invites`, and resend (new link, new 14-day expiry) or revoke. `GET /i/:token` sets the join cookie and checks the address; `POST /i/:token` accepts in one batch (guarded upsert + mark accepted). Accepting reactivates the row of someone who left or was removed, approves a pending member, and promotes (never demotes) existing members. Logout can return to an invite (`next`).
 
 Also: **Your account** (`/account`) to link or unlink a Google account, including one with a different address, so both logins open the same account (refused when the Google address has its own account); and to **delete your account**. See [auth.md](auth.md#linking-google-with-a-different-address) and [product-rules.md](product-rules.md#deleting-an-account).
 
@@ -40,7 +40,7 @@ Hosts mark pairs who mustn't draw each other (both ways) on `/parties/:id/exclus
 
 ### 7. Platform ✅
 
-`features/platform/`, for the platform owner only (anyone else gets a 404): `/platform` lists every party with its status, hosts (names and addresses) and member counts, **no pairings**; `/platform/organisers` invites organisers by email (resend, cancel) and removes the role (their parties carry on). `GET /o/:token` sets the join cookie so the invited address can sign up; `POST /o/:token` makes them an organiser in one guarded batch. Audit events `organiser_invite.*` and `organiser.removed`. See [product-rules.md](product-rules.md#organiser-invite-otoken), [Make organisers by invite and give the platform owner an overview](decisions/025-make-organisers-by-invite-and-give-the-platform-owner-an-overview.md).
+`features/platform/`, for the platform owner only (anyone else gets a 404): `/platform` lists every party with its status, hosts (names and addresses) and member counts, **no pairings**; `/platform/organisers` invites organisers by email (resend, revoke) and removes the role (their parties carry on). `GET /o/:token` sets the join cookie so the invited address can sign up; `POST /o/:token` makes them an organiser in one guarded batch. Audit events `organiser_invite.*` and `organiser.removed`. See [product-rules.md](product-rules.md#organiser-invite-otoken), [Make organisers by invite and give the platform owner an overview](decisions/025-make-organisers-by-invite-and-give-the-platform-owner-an-overview.md).
 
 ### 7b. Custom party messages ✅
 

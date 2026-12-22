@@ -17,7 +17,7 @@ Hosts invite people by typing their addresses. Each person gets their own link, 
 ## Decision Drivers
 
 - Only a hash of each link is stored, so an old link can't be sent again.
-- At most one live invite per address per party.
+- At most one open invite per address per party.
 - Invites are how people who left, or were removed, come back.
 - Nobody should be left waiting for a code that never comes.
 - What a stranger can learn about who may sign up must stay limited.
@@ -46,11 +46,11 @@ For a browser that opened an invite and then types another address:
 
 Chosen options:
 
-- "**14 days, resend replaces the token in place**", because it's long enough for a family to get round to it, and replacing in place keeps the one-live-invite rule without a revoke and an insert.
+- "**14 days, resend replaces the token in place**", because it's long enough for a family to get round to it, and replacing in place keeps the one-open-invite rule without a revoke and an insert.
 - "**An upsert**", because people who left or were removed already have a row (the primary key), and invites are how they come back. Pending members get approved, and roles only go up: an invite never demotes anyone.
 - "**Name the invited address**", because the invite page has already shown this browser the address, so naming it protects nothing, and the person was otherwise left waiting for a code that never came. This applies only to a live invite and an address with no account; nothing is sent or counted.
 
-Hosts also see invited addresses on the invites page, because they typed them and need them to resend or cancel. Member lists elsewhere show names only.
+Hosts also see invited addresses on the invites page, because they typed them and need them to resend or revoke. Member lists elsewhere show names only.
 
 ### Consequences
 
@@ -62,7 +62,7 @@ Hosts also see invited addresses on the invites page, because they typed them an
 
 ### Confirmation
 
-`features/invites/accept-invite.test.ts` (including an accept racing a cancel), `send-invites.test.ts`, `routes.test.ts`, and `features/auth/invite-address.test.ts` for the address hint.
+`application/invites.test.ts` (the lifecycle both kinds of invite share), `features/invites/accept-invite.test.ts` (including an accept racing a revoke), `send-invites.test.ts`, `routes.test.ts`, and `features/auth/invite-address.test.ts` for the address hint.
 
 ## Pros and Cons of the Options
 

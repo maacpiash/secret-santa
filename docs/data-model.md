@@ -43,7 +43,7 @@ D1 (SQLite) through Drizzle ORM. Schema source files:
 | `party_id` | set | `NULL` |
 | `role` | `guest` or `owner` (co-host) | `NULL` |
 
-Plus `email`, `token_hash` (unique), `invited_by`, `created_at`, `expires_at`, `accepted_at`, `accepted_by`, `revoked_at`. Partial unique indexes allow **one live invite** per (party, email) and per organiser email.
+Plus `email`, `token_hash` (unique), `invited_by`, `created_at`, `expires_at`, `accepted_at`, `accepted_by`, `revoked_at`. Partial unique indexes allow **one open invite** (not accepted or revoked) per (party, email) and per organiser email.
 
 **`party_members`**: primary key `(party_id, user_id)`. `role` (`owner`/`guest`), `status` (`pending`/`approved`/`removed`), `participates`, `source` (`creator`/`invite`/`link`), `invite_id`, `joined_at`, `approved_at`, `approved_by`, `removed_at`. Indexed on `user_id` for "my parties". `CHECK`: owners are always approved.
 

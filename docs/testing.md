@@ -49,7 +49,7 @@ These were verified while building (with throwaway scripts outside the repo) and
 - Lock blocked while anyone is pending (0 rows); lock succeeds once they're removed; a second lock is a no-op.
 - After lock: joining → `party_not_open`; approving or changing `participates` → `party_not_open`; promoting a co-host still allowed.
 - Assignments: self → `CHECK`; removed member or non-member as giver/recipient → `invalid_assignment`; before lock → `invalid_assignment`; same giver twice → `UNIQUE`; after the draw → `invalid_assignment`; editing → `assignments_immutable`.
-- Invites: duplicate live invite rejected; uppercase email rejected; party invite without role rejected; organiser invite with a party rejected; re-invite allowed after revoking.
+- Invites: duplicate open invite rejected; uppercase email rejected; party invite without role rejected; organiser invite with a party rejected; re-invite allowed after revoking.
 - Deleting a party cascades to members, invites and assignments with no errors.
 
 ### Auth (19 Better Auth checks + 29 HTTP checks)
