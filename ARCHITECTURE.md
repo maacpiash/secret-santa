@@ -36,10 +36,11 @@ src/
     security/turnstile.ts        verifyTurnstile(): siteverify, failing closed
     log.ts                       logEvent(): audit events as JSON lines (docs/logging.md)
   presentation/
-    app-env.ts                   Hono env type: Bindings + Variables (db, auth, email, user)
+    app-env.ts                   Hono env type: Bindings + Variables (db, auth, email, user); mailDeps() for use cases that email
     middleware.ts                services (per-request db/auth + session), requireUser, requirePlatformRole, currentActor
     cookies.ts                   our signed cookies: code-to-browser binding, join context
     http.ts                      safeNext, forwardCookies, form helpers
+    party-pages.tsx              partyIdParam(), partyError(): every party route's error pages, "not found" and "hosts only" shared
     audit.ts                     audit() / auditRefusal(): route events with the user id (and IP on refusals)
     rate-limit.tsx               Workers Rate Limiting bindings: per-IP login, per-address email, per-host invite limits
     security-headers.ts          HSTS, nosniff, Permissions-Policy; the CSP: strict (no scripts), turnstileCsp(nonce) for the login form, inlineScriptCsp(nonce) for the party form, editorCsp(nonce) for the message editor

@@ -16,16 +16,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 import { Hono, type Context } from 'hono'
-import type { PartyAccessError } from '../../application/require-party-role'
 import { isPlaceholderName, kindFromSlug, MESSAGE_SLUGS, PLACEHOLDERS } from '../../domain/party-messages'
 import { canCreateParties, type PartyId, type PartyMessageKind } from '../../domain/types'
 import { messageTextWithTokens } from '../../infrastructure/content/render'
 import { toEditorHtml, type MessageNode } from '../../infrastructure/content/sanitise'
-import type { AppEnv } from '../../presentation/app-env'
+import { mailDeps, type AppEnv } from '../../presentation/app-env'
 import { defaultLocalPart, sendingDomain } from '../../infrastructure/email'
 import { formString } from '../../presentation/http'
 import { audit } from '../../presentation/audit'
 import { currentActor, requireUser } from '../../presentation/middleware'
+import { partyError, partyIdParam, partyNotFound, type ErrorPage } from '../../presentation/party-pages'
 import { editorCsp, inlineScriptCsp, newNonce } from '../../presentation/security-headers'
 import { MessagePage } from '../../presentation/views/message-page'
 import { createParty } from './create-party'
@@ -76,9 +76,6 @@ partyRoutes.use('/', requireUser)
 partyRoutes.use('/parties', requireUser)
 partyRoutes.use('/parties/*', requireUser)
 
-// Branded at the boundary; an id that isn't a party simply matches nothing.
-const partyIdParam = (c: Ctx) => c.req.param('id') as PartyId
-
 /** `hasName`: whether the form had a name field at all (a drawn party's form doesn't). */
 const readDetailsForm = async (c: Ctx): Promise<{ values: PartyDetailsForm; hasName: boolean }> => {
 	const form = await c.req.parseBody()
@@ -108,38 +105,14 @@ function detailsPage(c: Ctx, page: (email: EmailAddressHint) => Parameters<Ctx['
 	)
 }
 
-const notFound = (c: Ctx) =>
-	c.html(<MessagePage title="Party not found" message="That party doesn't exist, or you're not in it." />, 404)
-
-function accessError(c: Ctx, error: PartyAccessError | 'party_drawn' | 'party_not_open', partyId: PartyId) {
-	const back = `/parties/${partyId}`
-	switch (error) {
-		case 'party_not_found':
-			return notFound(c)
-		case 'forbidden':
-			return c.html(
-				<MessagePage title="Hosts only" message="Only the party's hosts can do that." backTo={back} />,
-				403
-			)
-		case 'party_drawn':
-			return c.html(
-				<MessagePage
-					title="Already drawn"
-					message="Names have been drawn, so only the budget and the swap date can change now."
-					backTo={`${back}/edit`}
-				/>,
-				409
-			)
-		case 'party_not_open':
-			return c.html(
-				<MessagePage
-					title="Party locked"
-					message="Unlock the party before making a share link."
-					backTo={back}
-				/>,
-				409
-			)
-	}
+const PARTY_PAGES: Record<'party_drawn' | 'party_not_open', ErrorPage> = {
+	party_drawn: [
+		409,
+		'Already drawn',
+		'Names have been drawn, so only the budget and the swap date can change now.',
+		'/edit',
+	],
+	party_not_open: [409, 'Party locked', 'Unlock the party before making a share link.'],
 }
 
 // ─── Home: my parties ───────────────────────────────────────────────────────
@@ -160,7 +133,7 @@ partyRoutes.get('/', async c => {
 // ─── Create ─────────────────────────────────────────────────────────────────
 
 partyRoutes.get('/parties/new', c => {
-	if (!canCreateParties(currentActor(c).role)) return notFound(c) // like admin pages: don't advertise it
+	if (!canCreateParties(currentActor(c).role)) return partyNotFound(c) // like admin pages: don't advertise it
 	return detailsPage(c, email => <NewPartyPage values={EMPTY_PARTY_FORM} email={email} />)
 })
 
@@ -171,7 +144,7 @@ partyRoutes.post('/parties', async c => {
 		return detailsPage(c, email => <NewPartyPage values={values} errors={parsed.errors} email={email} />, 400)
 
 	const result = await createParty({ db: c.var.db }, currentActor(c), parsed.value)
-	if (!result.ok) return notFound(c)
+	if (!result.ok) return partyNotFound(c)
 	audit(c, 'party.created', { partyId: result.value.partyId })
 	return c.redirect(`/parties/${result.value.partyId}`, 303)
 })
@@ -180,16 +153,16 @@ partyRoutes.post('/parties', async c => {
 
 partyRoutes.get('/parties/:id', async c => {
 	const result = await getParty({ db: c.var.db }, currentActor(c), partyIdParam(c))
-	if (!result.ok) return notFound(c)
+	if (!result.ok) return partyNotFound(c)
 	return c.html(<PartyPage page={result.value} />)
 })
 
 partyRoutes.get('/parties/:id/edit', async c => {
 	const partyId = partyIdParam(c)
 	const result = await getParty({ db: c.var.db }, currentActor(c), partyId)
-	if (!result.ok) return notFound(c)
+	if (!result.ok) return partyNotFound(c)
 	// Only for showing the form; updateParty checks again on submit.
-	if (!result.value.management) return accessError(c, 'forbidden', partyId)
+	if (!result.value.management) return partyError(c, partyId, 'forbidden', PARTY_PAGES)
 	const values = toPartyDetailsForm(result.value.party)
 	// Drawn: only the budget and swap date, and no script (the email address can't change).
 	if (result.value.party.status === 'drawn') return c.html(<EditPartyPage partyId={partyId} values={values} drawn />)
@@ -205,7 +178,7 @@ partyRoutes.post('/parties/:id', async c => {
 		const gift = parseGiftDetails(values)
 		if (!gift.ok) return c.html(<EditPartyPage partyId={partyId} values={values} errors={gift.errors} drawn />, 400)
 		const result = await updateParty({ db: c.var.db }, currentActor(c), { partyId, details: gift.value })
-		if (!result.ok) return accessError(c, result.error, partyId)
+		if (!result.ok) return partyError(c, partyId, result.error, PARTY_PAGES)
 		audit(c, 'party.updated', { partyId })
 		return c.redirect(`/parties/${partyId}`, 303)
 	}
@@ -218,7 +191,7 @@ partyRoutes.post('/parties/:id', async c => {
 		)
 
 	const result = await updateParty({ db: c.var.db }, currentActor(c), { partyId, details: parsed.value })
-	if (!result.ok) return accessError(c, result.error, partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, PARTY_PAGES)
 	audit(c, 'party.updated', { partyId })
 	return c.redirect(`/parties/${partyId}`, 303)
 })
@@ -231,11 +204,11 @@ partyRoutes.post('/parties/:id/share-link', async c => {
 	const partyId = partyIdParam(c)
 	const actor = currentActor(c)
 	const result = await rotateShareLink({ db: c.var.db }, actor, partyId)
-	if (!result.ok) return accessError(c, result.error, partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, PARTY_PAGES)
 	audit(c, 'share_link.created', { partyId })
 
 	const page = await getParty({ db: c.var.db }, actor, partyId)
-	if (!page.ok) return notFound(c)
+	if (!page.ok) return partyNotFound(c)
 	const link = new URL(`/p/${result.value.token}`, c.env.BETTER_AUTH_URL).toString()
 	c.header('Cache-Control', 'no-store')
 	return c.html(<PartyPage page={page.value} newShareLink={link} />)
@@ -244,7 +217,7 @@ partyRoutes.post('/parties/:id/share-link', async c => {
 partyRoutes.post('/parties/:id/share-link/disable', async c => {
 	const partyId = partyIdParam(c)
 	const result = await disableShareLink({ db: c.var.db }, currentActor(c), partyId)
-	if (!result.ok) return accessError(c, result.error, partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, PARTY_PAGES)
 	audit(c, 'share_link.disabled', { partyId })
 	return c.redirect(`/parties/${partyId}`, 303)
 })
@@ -254,9 +227,9 @@ partyRoutes.post('/parties/:id/share-link/disable', async c => {
 /** The party, as the confirmation shows it, for a host; otherwise the error page to answer with. */
 async function partyToDelete(c: Ctx, partyId: PartyId): Promise<PartyToDelete | Response> {
 	const result = await getParty({ db: c.var.db }, currentActor(c), partyId)
-	if (!result.ok) return notFound(c)
+	if (!result.ok) return partyNotFound(c)
 	const { party, management } = result.value
-	if (!management) return accessError(c, 'forbidden', partyId)
+	if (!management) return partyError(c, partyId, 'forbidden', PARTY_PAGES)
 	return { id: party.id, name: party.name, status: party.status, people: management.members.length }
 }
 
@@ -274,7 +247,7 @@ partyRoutes.post('/parties/:id/delete', async c => {
 		return c.html(<DeletePartyPage party={party} error="Type DELETE, in capitals, to confirm." />, 400)
 	}
 	const result = await deleteParty({ db: c.var.db }, currentActor(c), partyId)
-	if (!result.ok) return accessError(c, result.error, partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, PARTY_PAGES)
 	audit(c, 'party.deleted', { partyId })
 	return c.redirect('/?deleted=1', 303)
 })
@@ -285,21 +258,18 @@ partyRoutes.post('/parties/:id/delete', async c => {
 /** null: not one of ours, so a 404. */
 const messageKindParam = (c: Ctx) => kindFromSlug(c.req.param('slug') ?? '')
 const messageUrl = (partyId: PartyId, kind: PartyMessageKind) => `/parties/${partyId}/messages/${MESSAGE_SLUGS[kind]}`
-const messageDeps = (c: Ctx) => ({ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL })
 
 const pageNotFound = (c: Ctx) => c.html(<MessagePage title="Not found" message="There's nothing here." />, 404)
 
-function messageError(c: Ctx, error: PartyMessageError, partyId: PartyId, kind: PartyMessageKind) {
-	if (error !== 'not_editable') return accessError(c, error, partyId)
-	return c.html(
-		<MessagePage
-			title="Can't change it now"
-			message="This message can't be changed any more: it has gone out already, or it only goes out while the party is open."
-			backTo={messageUrl(partyId, kind)}
-		/>,
-		409
-	)
-}
+const messageError = (c: Ctx, error: PartyMessageError, partyId: PartyId, kind: PartyMessageKind) =>
+	partyError(c, partyId, error, {
+		not_editable: [
+			409,
+			"Can't change it now",
+			"This message can't be changed any more: it has gone out already, or it only goes out while the party is open.",
+			`/messages/${MESSAGE_SLUGS[kind]}`,
+		],
+	})
 
 /** The form's fields, from a message: placeholders as chips for the editor, as `{{name}}` in the plain text box. */
 const editorForm = (message: {
@@ -348,7 +318,7 @@ function editorPage(
 partyRoutes.get('/parties/:id/messages', async c => {
 	const partyId = partyIdParam(c)
 	const result = await getPartyMessages({ db: c.var.db }, currentActor(c), partyId)
-	if (!result.ok) return accessError(c, result.error, partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, PARTY_PAGES)
 	return c.html(<PartyMessagesListPage data={result.value} />)
 })
 
@@ -356,8 +326,8 @@ partyRoutes.get('/parties/:id/messages/:slug', async c => {
 	const partyId = partyIdParam(c)
 	const kind = messageKindParam(c)
 	if (!kind) return pageNotFound(c)
-	const result = await previewPartyMessage(messageDeps(c), currentActor(c), { partyId, kind })
-	if (!result.ok) return accessError(c, result.error, partyId)
+	const result = await previewPartyMessage(mailDeps(c), currentActor(c), { partyId, kind })
+	if (!result.ok) return partyError(c, partyId, result.error, PARTY_PAGES)
 	const done = c.req.query('done') ?? ''
 	return editorPage(c, result.value, {
 		notice: Object.hasOwn(MESSAGE_NOTICES, done)
@@ -389,8 +359,8 @@ partyRoutes.post('/parties/:id/messages/:slug', async c => {
 	const { intent, parsed } = await readMessageForm(c, kind)
 
 	if (!parsed.ok) {
-		const page = await previewPartyMessage(messageDeps(c), actor, { partyId, kind })
-		if (!page.ok) return accessError(c, page.error, partyId)
+		const page = await previewPartyMessage(mailDeps(c), actor, { partyId, kind })
+		if (!page.ok) return partyError(c, partyId, page.error, PARTY_PAGES)
 		return editorPage(c, page.value, { form: editorForm(parsed.values), errors: parsed.errors }, 400)
 	}
 	const { draft } = parsed
@@ -399,7 +369,7 @@ partyRoutes.post('/parties/:id/messages/:slug', async c => {
 		let notice: string | undefined
 		let problem: string | undefined
 		if (intent === 'test') {
-			const sent = await sendTestMessage(messageDeps(c), actor, { partyId, draft })
+			const sent = await sendTestMessage(mailDeps(c), actor, { partyId, draft })
 			if (sent.ok) {
 				audit(c, 'party_message.test_sent', { partyId, kind })
 				notice = `Test sent to ${sent.value.to}. Its button opens the party page.`
@@ -409,8 +379,8 @@ partyRoutes.post('/parties/:id/messages/:slug', async c => {
 				return messageError(c, sent.error, partyId, kind)
 			}
 		}
-		const page = await previewPartyMessage(messageDeps(c), actor, { partyId, kind, draft })
-		if (!page.ok) return accessError(c, page.error, partyId)
+		const page = await previewPartyMessage(mailDeps(c), actor, { partyId, kind, draft })
+		if (!page.ok) return partyError(c, partyId, page.error, PARTY_PAGES)
 		return editorPage(
 			c,
 			page.value,
@@ -432,12 +402,12 @@ partyRoutes.post('/parties/:id/messages/:slug/preview', async c => {
 	const kind = messageKindParam(c)
 	if (!kind) return pageNotFound(c)
 	const { parsed } = await readMessageForm(c, kind)
-	const page = await previewPartyMessage(messageDeps(c), currentActor(c), {
+	const page = await previewPartyMessage(mailDeps(c), currentActor(c), {
 		partyId,
 		kind,
 		draft: parsed.ok ? parsed.draft : undefined,
 	})
-	if (!page.ok) return accessError(c, page.error, partyId)
+	if (!page.ok) return partyError(c, partyId, page.error, PARTY_PAGES)
 	if (!parsed.ok) return c.html(<MessagePreviewProblems errors={parsed.errors} />, 400)
 	return c.html(<MessagePreview data={page.value} />)
 })
@@ -448,7 +418,7 @@ partyRoutes.get('/parties/:id/messages/:slug/reset', async c => {
 	const kind = messageKindParam(c)
 	if (!kind) return pageNotFound(c)
 	const result = await getPartyMessages({ db: c.var.db }, currentActor(c), partyId)
-	if (!result.ok) return accessError(c, result.error, partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, PARTY_PAGES)
 	return c.html(<ResetMessagePage partyId={partyId} kind={kind} />)
 })
 

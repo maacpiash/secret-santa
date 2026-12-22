@@ -16,12 +16,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 import { Hono, type Context } from 'hono'
-import type { PartyId, UserId } from '../../domain/types'
-import type { AppEnv } from '../../presentation/app-env'
+import type { UserId } from '../../domain/types'
+import { mailDeps, type AppEnv } from '../../presentation/app-env'
 import { clearJoinContext, setJoinContext } from '../../presentation/cookies'
 import { audit, auditDropOut } from '../../presentation/audit'
 import type { AuditEvent, AuditFields } from '../../infrastructure/log'
 import { currentActor, requireUser } from '../../presentation/middleware'
+import { partyError, partyIdParam, type ErrorPage, type SharedRefusal } from '../../presentation/party-pages'
 import { MessagePage } from '../../presentation/views/message-page'
 import { approveMember, type MemberActionInput } from './approve-member'
 import { joinViaLink, type JoinViaLinkError } from './join-via-link'
@@ -95,7 +96,7 @@ membershipRoutes.use('/parties/:id/members/*', requireUser)
 
 // Branded at the boundary; ids that match nothing just fail the use case's checks.
 const target = (c: Ctx): MemberActionInput => ({
-	partyId: c.req.param('id') as PartyId,
+	partyId: partyIdParam(c),
 	userId: c.req.param('userId') as UserId,
 })
 
@@ -111,12 +112,7 @@ type MemberActionError =
 	| 'not_approved'
 	| 'last_owner'
 
-const MESSAGES: Record<
-	Exclude<MemberActionError, 'not_pending'>,
-	[status: 403 | 404 | 409, title: string, message: string]
-> = {
-	party_not_found: [404, 'Party not found', "That party doesn't exist, or you're not in it."],
-	forbidden: [403, 'Hosts only', "Only the party's hosts can do that."],
+const MEMBER_PAGES: Record<Exclude<MemberActionError, SharedRefusal | 'not_pending'>, ErrorPage> = {
 	member_not_found: [404, 'Not in the party', "That person isn't in this party."],
 	party_not_open: [409, 'Party locked', "The party is locked, so who's in it can't change. Unlock it first."],
 	member_is_owner: [409, "Can't remove a host", 'Make them a guest first, then remove them.'],
@@ -131,19 +127,14 @@ function respond(
 	logged: [AuditEvent, AuditFields?]
 ) {
 	if (result.ok) audit(c, logged[0], { partyId, memberId: userId, ...logged[1] })
-	const back = `/parties/${partyId}`
 	// 'not_pending' means they're already approved (e.g. a double-click): nothing to report.
-	if (result.ok || result.error === 'not_pending') return c.redirect(back, 303)
-	const [status, title, message] = MESSAGES[result.error]
-	return c.html(<MessagePage title={title} message={message} backTo={back} />, status)
+	if (result.ok || result.error === 'not_pending') return c.redirect(`/parties/${partyId}`, 303)
+	return partyError(c, partyId, result.error, MEMBER_PAGES)
 }
 
 membershipRoutes.post('/parties/:id/members/:userId/approve', async c =>
 	respond(c, target(c), await approveMember({ db: c.var.db }, currentActor(c), target(c)), ['member.approved'])
 )
-
-// Emails go out when a removal changes the draw (the Santa takes over, or it's cancelled).
-const dropOutDeps = (c: Ctx) => ({ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL })
 
 // After the draw, removing someone changes it, so the party page links here to confirm first.
 membershipRoutes.get('/parties/:id/members/:userId/remove', async c => {
@@ -162,7 +153,7 @@ membershipRoutes.get('/parties/:id/members/:userId/remove', async c => {
 })
 
 membershipRoutes.post('/parties/:id/members/:userId/remove', async c => {
-	const result = await removeMember(dropOutDeps(c), currentActor(c), target(c))
+	const result = await removeMember(mailDeps(c), currentActor(c), target(c))
 	if (result.ok) auditDropOut(c, result.value.dropOut)
 	return respond(c, target(c), result, ['member.removed'])
 })
@@ -189,41 +180,21 @@ membershipRoutes.post('/parties/:id/members/:userId/participates', async c => {
 
 membershipRoutes.use('/parties/:id/leave', requireUser)
 
-function leaveError(c: Ctx, error: LeavePartyError, partyId: PartyId) {
-	const back = `/parties/${partyId}`
-	switch (error) {
-		case 'party_not_found':
-			return c.html(
-				<MessagePage title="Party not found" message="That party doesn't exist, or you're not in it." />,
-				404
-			)
-		case 'party_not_open':
-			return c.html(
-				<MessagePage
-					title="Party locked"
-					message="The party is locked for the draw. Ask a host to unlock it if you need to drop out."
-					backTo={back}
-				/>,
-				409
-			)
-		case 'last_owner':
-			return c.html(
-				<MessagePage
-					title="You're the only host"
-					message="Make someone else a host first, then you can leave."
-					backTo={back}
-				/>,
-				409
-			)
-	}
+const LEAVE_PAGES: Record<Exclude<LeavePartyError, SharedRefusal>, ErrorPage> = {
+	party_not_open: [
+		409,
+		'Party locked',
+		'The party is locked for the draw. Ask a host to unlock it if you need to drop out.',
+	],
+	last_owner: [409, "You're the only host", 'Make someone else a host first, then you can leave.'],
 }
 
 // A confirmation page rather than a JS confirm(): no inline scripts (see the CSP plans in the roadmap).
 membershipRoutes.get('/parties/:id/leave', async c => {
-	const partyId = c.req.param('id') as PartyId
+	const partyId = partyIdParam(c)
 	const result = await previewLeave({ db: c.var.db }, currentActor(c), partyId)
-	if (!result.ok) return leaveError(c, result.error, partyId)
-	if (result.value.partyStatus === 'locked') return leaveError(c, 'party_not_open', partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, LEAVE_PAGES)
+	if (result.value.partyStatus === 'locked') return partyError(c, partyId, 'party_not_open', LEAVE_PAGES)
 	const { name, role, status, partyStatus } = result.value
 	return c.html(
 		<LeavePage
@@ -237,9 +208,9 @@ membershipRoutes.get('/parties/:id/leave', async c => {
 })
 
 membershipRoutes.post('/parties/:id/leave', async c => {
-	const partyId = c.req.param('id') as PartyId
-	const result = await leaveParty(dropOutDeps(c), currentActor(c), partyId)
-	if (!result.ok) return leaveError(c, result.error, partyId)
+	const partyId = partyIdParam(c)
+	const result = await leaveParty(mailDeps(c), currentActor(c), partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, LEAVE_PAGES)
 	audit(c, 'member.left', { partyId })
 	auditDropOut(c, result.value.dropOut)
 	return c.redirect('/', 303)

@@ -16,13 +16,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 import { Hono, type Context } from 'hono'
-import type { PartyAccessError } from '../../application/require-party-role'
-import type { InviteId, MemberRole, PartyId } from '../../domain/types'
-import type { AppEnv } from '../../presentation/app-env'
+import type { InviteId, MemberRole } from '../../domain/types'
+import { mailDeps, type AppEnv } from '../../presentation/app-env'
 import { clearJoinContext, setJoinContext } from '../../presentation/cookies'
 import { formString } from '../../presentation/http'
 import { audit, auditRefusal } from '../../presentation/audit'
 import { currentActor, requireUser } from '../../presentation/middleware'
+import { partyError, partyIdParam, type ErrorPage } from '../../presentation/party-pages'
 import { limitInviteSends } from '../../presentation/rate-limit'
 import { MessagePage } from '../../presentation/views/message-page'
 import { acceptInvite, type AcceptInviteError } from './accept-invite'
@@ -38,9 +38,6 @@ type Ctx = Context<AppEnv>
 
 export const inviteRoutes = new Hono<AppEnv>()
 
-const inviteDeps = (c: Ctx) => ({ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL })
-const partyIdParam = (c: Ctx) => c.req.param('id') as PartyId
-
 // ─── Owners: /parties/:id/invites ───────────────────────────────────────────
 
 inviteRoutes.use('/parties/:id/invites', requireUser)
@@ -49,38 +46,9 @@ inviteRoutes.use('/parties/:id/invites/*', requireUser)
 inviteRoutes.use('/parties/:id/invites', limitInviteSends)
 inviteRoutes.use('/parties/:id/invites/:inviteId/resend', limitInviteSends)
 
-function ownerError(c: Ctx, error: PartyAccessError | 'party_not_open' | 'invite_not_found', partyId: PartyId) {
-	const back = `/parties/${partyId}`
-	switch (error) {
-		case 'party_not_found':
-			return c.html(
-				<MessagePage title="Party not found" message="That party doesn't exist, or you're not in it." />,
-				404
-			)
-		case 'forbidden':
-			return c.html(
-				<MessagePage title="Hosts only" message="Only the party's hosts can do that." backTo={back} />,
-				403
-			)
-		case 'party_not_open':
-			return c.html(
-				<MessagePage
-					title="Party locked"
-					message="The party is locked, so nobody new can join. Unlock it first."
-					backTo={`${back}/invites`}
-				/>,
-				409
-			)
-		case 'invite_not_found':
-			return c.html(
-				<MessagePage
-					title="Invite not found"
-					message="That invite has already been used or cancelled."
-					backTo={`${back}/invites`}
-				/>,
-				404
-			)
-	}
+const OWNER_PAGES: Record<'party_not_open' | 'invite_not_found', ErrorPage> = {
+	party_not_open: [409, 'Party locked', 'The party is locked, so nobody new can join. Unlock it first.', '/invites'],
+	invite_not_found: [404, 'Invite not found', 'That invite has already been used or cancelled.', '/invites'],
 }
 
 // The counts after sending, from our own redirect: a whole number no bigger than one send can be.
@@ -92,7 +60,7 @@ const count = (c: Ctx, name: string) => {
 inviteRoutes.get('/parties/:id/invites', async c => {
 	const partyId = partyIdParam(c)
 	const result = await listInvites({ db: c.var.db }, currentActor(c), partyId)
-	if (!result.ok) return ownerError(c, result.error, partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, OWNER_PAGES)
 	const notice: SendNotice | undefined =
 		c.req.query('sent') !== undefined || c.req.query('resent') !== undefined
 			? {
@@ -123,12 +91,12 @@ inviteRoutes.post('/parties/:id/invites', async c => {
 					: undefined
 	if (error) {
 		const page = await listInvites({ db: c.var.db }, actor, partyId)
-		if (!page.ok) return ownerError(c, page.error, partyId)
+		if (!page.ok) return partyError(c, partyId, page.error, OWNER_PAGES)
 		return c.html(<InvitesPage data={page.value} form={{ emails: raw, role, error }} />, 400)
 	}
 
-	const result = await sendInvites(inviteDeps(c), actor, { partyId, emails: list.emails, role })
-	if (!result.ok) return ownerError(c, result.error, partyId)
+	const result = await sendInvites(mailDeps(c), actor, { partyId, emails: list.emails, role })
+	if (!result.ok) return partyError(c, partyId, result.error, OWNER_PAGES)
 	const { invited, alreadyMembers, alreadyInvited } = result.value
 	audit(c, 'invites.sent', { partyId, role, sent: invited.length })
 	const q = new URLSearchParams({
@@ -142,8 +110,8 @@ inviteRoutes.post('/parties/:id/invites', async c => {
 inviteRoutes.post('/parties/:id/invites/:inviteId/resend', async c => {
 	const partyId = partyIdParam(c)
 	const inviteId = c.req.param('inviteId') as InviteId
-	const result = await resendInvite(inviteDeps(c), currentActor(c), { partyId, inviteId })
-	if (!result.ok) return ownerError(c, result.error, partyId)
+	const result = await resendInvite(mailDeps(c), currentActor(c), { partyId, inviteId })
+	if (!result.ok) return partyError(c, partyId, result.error, OWNER_PAGES)
 	audit(c, 'invite.resent', { partyId, inviteId })
 	return c.redirect(`/parties/${partyId}/invites?resent=1`, 303)
 })
@@ -152,7 +120,7 @@ inviteRoutes.post('/parties/:id/invites/:inviteId/revoke', async c => {
 	const partyId = partyIdParam(c)
 	const inviteId = c.req.param('inviteId') as InviteId
 	const result = await revokeInvite({ db: c.var.db }, currentActor(c), { partyId, inviteId })
-	if (!result.ok) return ownerError(c, result.error, partyId)
+	if (!result.ok) return partyError(c, partyId, result.error, OWNER_PAGES)
 	audit(c, 'invite.revoked', { partyId, inviteId })
 	return c.redirect(`/parties/${partyId}/invites`, 303)
 })

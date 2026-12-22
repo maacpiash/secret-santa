@@ -18,7 +18,7 @@
 import { Hono, type Context } from 'hono'
 import { GOOGLE_EMAIL_HAS_ACCOUNT, normalizeEmail } from '../../infrastructure/auth/create-auth'
 import { TURNSTILE_FIELD, verifyTurnstile } from '../../infrastructure/security/turnstile'
-import type { AppEnv } from '../../presentation/app-env'
+import { mailDeps, type AppEnv } from '../../presentation/app-env'
 import { bindCodeToBrowser, clearCodeBinding, getCodeBinding, getJoinContext } from '../../presentation/cookies'
 import { addressHash, audit, auditDropOut, auditRefusal } from '../../presentation/audit'
 import { formString, forwardCookies, looksLikeEmail, safeNext } from '../../presentation/http'
@@ -331,7 +331,7 @@ authRoutes.post('/account/delete', requireUser, async c => {
 	if (!(await hasRecentLogin(c)))
 		return again('For safety, this needs a recent login. Log out, log back in, then try again.', 403)
 
-	const result = await deleteAccount({ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL }, actor)
+	const result = await deleteAccount(mailDeps(c), actor)
 	if (!result.ok) return PLATFORM_OWNER_KEPT(c)
 	audit(c, 'account.deleted')
 	for (const dropOut of result.value.dropOuts) auditDropOut(c, dropOut)

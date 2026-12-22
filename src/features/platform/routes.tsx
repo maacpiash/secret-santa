@@ -18,7 +18,7 @@
 import { Hono, type Context } from 'hono'
 import type { InviteId, UserId } from '../../domain/types'
 import { normalizeEmail } from '../../infrastructure/auth/create-auth'
-import type { AppEnv } from '../../presentation/app-env'
+import { mailDeps, type AppEnv } from '../../presentation/app-env'
 import { audit, auditRefusal } from '../../presentation/audit'
 import { clearJoinContext, setJoinContext } from '../../presentation/cookies'
 import { formString, looksLikeEmail } from '../../presentation/http'
@@ -46,7 +46,6 @@ type Ctx = Context<AppEnv>
 
 export const platformRoutes = new Hono<AppEnv>()
 
-const deps = (c: Ctx) => ({ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL })
 const ORGANISERS = '/platform/organisers'
 
 // ─── The platform owner: /platform ──────────────────────────────────────────
@@ -87,7 +86,7 @@ platformRoutes.post(`${ORGANISERS}/invite`, async c => {
 		return c.html(<OrganisersPage data={page.value} form={{ email: raw, error }} />, 400)
 	}
 
-	const result = await inviteOrganiser(deps(c), actor, { email })
+	const result = await inviteOrganiser(mailDeps(c), actor, { email })
 	if (!result.ok) return notFound(c)
 	if (result.value.outcome === 'invited') audit(c, 'organiser_invite.sent', { inviteId: result.value.inviteId })
 	return c.redirect(`${ORGANISERS}?done=${result.value.outcome}`, 303)
@@ -105,7 +104,7 @@ const inviteGone = (c: Ctx) =>
 
 platformRoutes.post(`${ORGANISERS}/invites/:inviteId/resend`, async c => {
 	const inviteId = c.req.param('inviteId') as InviteId
-	const result = await resendOrganiserInvite(deps(c), currentActor(c), inviteId)
+	const result = await resendOrganiserInvite(mailDeps(c), currentActor(c), inviteId)
 	if (!result.ok) return result.error === 'forbidden' ? notFound(c) : inviteGone(c)
 	audit(c, 'organiser_invite.resent', { inviteId })
 	return c.redirect(`${ORGANISERS}?done=resent`, 303)

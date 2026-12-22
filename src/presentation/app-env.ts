@@ -15,6 +15,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+import type { Context } from 'hono'
 import type { Auth } from '../infrastructure/auth/create-auth'
 import type { Db } from '../infrastructure/data/client'
 import type { Mailer } from '../infrastructure/email'
@@ -33,3 +34,6 @@ export type AppEnv = {
 		user: SessionUser | null
 	}
 }
+
+/** For use cases that send email: the database, the mailer, and the site's URL for links. */
+export const mailDeps = (c: Context<AppEnv>) => ({ db: c.var.db, mailer: c.var.mailer, baseUrl: c.env.BETTER_AUTH_URL })
