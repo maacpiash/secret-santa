@@ -41,6 +41,6 @@ export async function resendInvite(
 	const inviteEmail = await prepareInviteEmails(db, { partyId, inviterId: actor.id, baseUrl })
 	if (!inviteEmail) return { ok: false, error: 'party_not_found' } // deleted since: the new link goes nowhere anyway
 	const { email, token, role, expiresAt } = updated
-	await mailer.send(inviteEmail(email, { token, role: role ?? 'guest', expiresAt }))
+	await mailer.send(inviteEmail(email, { token, role, expiresAt }))
 	return { ok: true, value: null }
 }

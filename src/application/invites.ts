@@ -61,8 +61,7 @@ export async function issueInvites(
 		newToken = randomToken,
 	}: { emails: string[]; invitedBy: UserId; at: Date; newToken?: () => string }
 ): Promise<{ issued: IssuedInvite[]; alreadyInvited: string[] }> {
-	const result: { issued: IssuedInvite[]; alreadyInvited: string[] } = { issued: [], alreadyInvited: [] }
-	if (emails.length === 0) return result
+	if (emails.length === 0) return { issued: [], alreadyInvited: [] }
 
 	const open = await db
 		.select({ id: invites.id, email: invites.email, expiresAt: invites.expiresAt })
@@ -70,25 +69,33 @@ export async function issueInvites(
 		.where(and(inScope(target), inArray(invites.email, emails), openInvite))
 		.all()
 	const openByEmail = new Map(open.map(i => [i.email, i]))
+	// Already out and unexpired: sending it again is reissueInvite.
+	const isOut = (email: string) => {
+		const existing = openByEmail.get(email)
+		return existing !== undefined && !isExpired(existing.expiresAt, at)
+	}
+	const fresh = await Promise.all(
+		emails
+			.filter(email => !isOut(email))
+			.map(async email => {
+				const token = newToken()
+				return { email, token, tokenHash: await sha256Hex(token) }
+			})
+	)
+	if (fresh.length === 0) return { issued: [], alreadyInvited: emails }
+
 	const role = target.kind === 'party' ? { role: target.role } : {}
 	const expiresAt = inviteExpiresAt(at)
-
-	for (const email of emails) {
+	const statements = fresh.map(({ email, tokenHash }) => {
 		const existing = openByEmail.get(email)
-		if (existing && !isExpired(existing.expiresAt, at)) {
-			result.alreadyInvited.push(email) // sending it again is reissueInvite
-			continue
-		}
-		const token = newToken()
-		const tokenHash = await sha256Hex(token)
-		const [issued] = existing
-			? await db
+		return existing
+			? db
 					.update(invites)
 					.set({ tokenHash, ...role, invitedBy, createdAt: at, expiresAt })
 					.where(and(eq(invites.id, existing.id), openInvite))
 					.returning({ id: invites.id })
 			: // DO NOTHING on the one-open-invite index: a parallel send got there first.
-				await db
+				db
 					.insert(invites)
 					.values({
 						id: newInviteId(),
@@ -103,22 +110,36 @@ export async function issueInvites(
 					})
 					.onConflictDoNothing()
 					.returning({ id: invites.id })
-		if (issued) result.issued.push({ id: issued.id, email, token, expiresAt })
-		else result.alreadyInvited.push(email)
-	}
-	return result
+	})
+	// One round trip. Losing a race doesn't fail the batch: that statement just returns no row.
+	const [first, ...rest] = statements
+	const rows = await db.batch([first, ...rest])
+
+	const issued: IssuedInvite[] = []
+	fresh.forEach(({ email, token }, i) => {
+		const [row] = rows[i]
+		if (row) issued.push({ id: row.id, email, token, expiresAt })
+	})
+	const issuedEmails = new Set(issued.map(i => i.email))
+	return { issued, alreadyInvited: emails.filter(email => !issuedEmails.has(email)) }
 }
+
+/** A reissued invite; a party invite's comes with its role. */
+type Reissued = { email: string; token: string; expiresAt: Date }
+export type ReissuedInvite<S extends InviteScope> = S extends { kind: 'party' }
+	? Reissued & { role: MemberRole }
+	: Reissued
 
 /**
  * A fresh link and expiry for an open invite; replacing the hash kills the old link. Null when
  * `id` isn't an open invite in `scope`.
  */
-export async function reissueInvite(
+export async function reissueInvite<S extends InviteScope>(
 	db: Db,
-	scope: InviteScope,
+	scope: S,
 	id: InviteId,
 	{ invitedBy, at, newToken = randomToken }: { invitedBy: UserId; at: Date; newToken?: () => string }
-): Promise<{ email: string; role: MemberRole | null; token: string; expiresAt: Date } | null> {
+): Promise<ReissuedInvite<S> | null> {
 	const token = newToken()
 	const expiresAt = inviteExpiresAt(at)
 	const [updated] = await db
@@ -126,7 +147,8 @@ export async function reissueInvite(
 		.set({ tokenHash: await sha256Hex(token), expiresAt, invitedBy })
 		.where(and(eq(invites.id, id), inScope(scope), openInvite))
 		.returning({ email: invites.email, role: invites.role })
-	return updated ? { ...updated, token, expiresAt } : null
+	// invites_shape_ck: a party invite always has a role.
+	return updated ? ({ ...updated, token, expiresAt } as ReissuedInvite<S>) : null
 }
 
 /** Revokes an open invite: its link stops working. False when `id` isn't one in `scope`. */

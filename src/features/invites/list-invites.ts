@@ -20,7 +20,7 @@
 import { and, desc, eq } from 'drizzle-orm'
 import { openInvite } from '../../application/invites'
 import { requirePartyRole, type PartyAccessError } from '../../application/require-party-role'
-import type { Actor, PartyId, Result } from '../../domain/types'
+import type { Actor, MemberRole, PartyId, Result } from '../../domain/types'
 import type { Db } from '../../infrastructure/data/client'
 import { invites, parties } from '../../infrastructure/data/schema'
 import { isExpired } from '../../domain/invite-expiry'
@@ -51,6 +51,7 @@ async function load(db: Db, partyId: PartyId, at: Date) {
 		partyId,
 		partyName: party!.name,
 		partyStatus: party!.status,
-		invites: rows.map(i => ({ ...i, role: i.role ?? 'guest', expired: isExpired(i.expiresAt, at) })),
+		// invites_shape_ck: a party invite always has a role.
+		invites: rows.map(i => ({ ...i, role: i.role as MemberRole, expired: isExpired(i.expiresAt, at) })),
 	}
 }
