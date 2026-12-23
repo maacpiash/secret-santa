@@ -276,7 +276,8 @@ export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
 			continue
 		}
 
-		let tag: MessageTag | undefined = KEPT[token.tag]
+		// Only KEPT's own keys: `<constructor>` would otherwise find the object's built-in `constructor`.
+		let tag: MessageTag | undefined = Object.hasOwn(KEPT, token.tag) ? KEPT[token.tag] : undefined
 		if (tag === undefined) continue // unwrapped: its content stays, in whatever is open
 		if (tag === 'li' && stack.at(-1)?.node.tag === 'li') stack.pop() // a new item ends the last one, as in a browser
 		if (tag === 'li' && !['ul', 'ol'].includes(stack.at(-1)?.node.tag ?? '')) tag = 'p'

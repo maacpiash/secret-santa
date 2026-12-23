@@ -140,6 +140,10 @@ describe('parseMessageHtml removes everything else', () => {
 		).toBe('<p>abcde</p>')
 	})
 
+	it('unwraps tags named after what every object has, such as <constructor>', async () => {
+		expect(await clean('<p>a<constructor>b</constructor>c</p>')).toBe('<p>abc</p>')
+	})
+
 	it('unwraps quotes and code blocks: their text joins the paragraph around it', async () => {
 		expect(await clean('<p>a</p><blockquote>quoted</blockquote><pre>code</pre>')).toBe('<p>a</p><p>quotedcode</p>')
 	})
