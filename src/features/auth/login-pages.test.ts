@@ -21,6 +21,7 @@ import { exports } from 'cloudflare:workers'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cookiesFrom, joinCookies } from '../../../tests/fake-google'
+import { Browser, Inbox } from '../../../tests/flows/browser'
 import {
 	createTestParty,
 	createUser,
@@ -101,6 +102,18 @@ describe('after asking for a login link', () => {
 		expect(res.status).toBe(302)
 		expect(res.headers.get('location')).toBe('/login')
 	})
+
+	it('keeps the address for 5 minutes, and forgets it on logging in, so after logout the page names nobody', async () => {
+		fakeSiteverify()
+		const email = emailOf(await createUser(db))
+		const sent = (await askFor(email)).headers.getSetCookie().find(c => c.startsWith('link_sent_to='))
+		expect(sent).toMatch(/Max-Age=300\b/)
+
+		const browser = new Browser(new Inbox(), email)
+		await browser.logIn('Ada')
+		await browser.post('/logout')
+		expect((await browser.get('/login/sent')).path).toBe('/login')
+	})
 })
 
 describe('after asking for a sign-up code', () => {
@@ -167,6 +180,17 @@ describe('after asking for a sign-up code', () => {
 		expect(await textOf(page)).toContain("That code didn't work.")
 		await request(location, { cookie })
 		expect((await codeRows(db, email)).map(v => v.value)).toEqual(afterTry)
+	})
+
+	it("shows no error for an `error` that isn't one of its own, such as `constructor`", async () => {
+		fakeSiteverify()
+		const invite = await openInvite(db)
+		const { cookie } = await codePage(invite.email, invite.cookie)
+		for (const error of ['constructor', 'toString', '__proto__', 'nope']) {
+			const html = await (await request(`/login/code?next=%2F&error=${error}`, { cookie })).text()
+			expect(html, error).toContain('name="otp"')
+			expect(html, error).not.toContain('class="error"')
+		}
 	})
 
 	it('sends someone already logged in on to where they were going', async () => {

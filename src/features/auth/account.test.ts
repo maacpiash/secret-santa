@@ -83,6 +83,16 @@ describe('GET /account', () => {
 		expect(html).toContain('Linked: me@gmail.com')
 		expect(html).toContain('action="/account/google/unlink"')
 	})
+
+	it("shows no notice for a `google` that isn't one of its own, and the general error for such an `error`", async () => {
+		const cookie = await sessionCookie(emailOf(await createUser(db)))
+		const plain = await (await request('/account', { cookie })).text()
+		for (const key of ['constructor', 'toString', '__proto__']) {
+			expect(await (await request(`/account?google=${key}`, { cookie })).text(), key).toBe(plain)
+			const html = await (await request(`/account?error=${key}`, { cookie })).text()
+			expect(html, key).toContain('<p class="error">Google wasn&#39;t linked. Please try again.</p>')
+		}
+	})
 })
 
 describe('linking Google with a different address', () => {

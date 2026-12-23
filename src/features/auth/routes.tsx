@@ -24,6 +24,7 @@ import {
 	clearCodeBinding,
 	getCodeBinding,
 	getJoinContext,
+	clearLinkSentTo,
 	getLinkSentTo,
 	rememberLinkSentTo,
 } from '../../presentation/cookies'
@@ -82,15 +83,19 @@ const ACCOUNT_ERRORS: Record<string, string> = {
 const LINK_FAILED = "Google wasn't linked. Please try again."
 
 // Shown on the code page after `?error=…` (POST /login/verify redirects back with one).
-const CODE_ERRORS: Record<string, string> = {
+const CODE_ERRORS = {
 	incomplete: 'Enter the 6-digit code and your name.',
 	wrong: "That code didn't work. Check it, or start again for a new one.",
-}
+} as const satisfies Record<string, string>
 const CODE_GONE =
 	'Codes last 5 minutes and only work in the browser that asked for them. Enter your email to get a new one.'
 
 const codePage = (next: string, error?: keyof typeof CODE_ERRORS) =>
 	`/login/code?next=${encodeURIComponent(next)}${error ? `&error=${error}` : ''}`
+
+/** The message `table` has for `key` from the query, if `key` is one of its own (`?error=constructor` isn't). */
+const messageFor = (table: Record<string, string>, key: string | undefined) =>
+	key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined
 
 export const authRoutes = new Hono<AppEnv>()
 
@@ -197,7 +202,7 @@ authRoutes.get('/login/code', async c => {
 	if (c.var.user) return c.redirect(next)
 	const email = await getCodeBinding(c)
 	if (!email) return c.redirect(`/login?code=gone&next=${encodeURIComponent(next)}`)
-	return c.html(<CodePage email={email} next={next} error={CODE_ERRORS[c.req.query('error') ?? '']} />)
+	return c.html(<CodePage email={email} next={next} error={messageFor(CODE_ERRORS, c.req.query('error'))} />)
 })
 
 // Step 2 (new accounts): code + name, only from the browser that asked for the code.
@@ -250,6 +255,7 @@ authRoutes.post('/auth/continue', async c => {
 	}
 
 	forwardCookies(res, c)
+	clearLinkSentTo(c) // logged in: the "we've sent a login link" page has done its job
 	return c.redirect(safeNext(form.next), 303)
 })
 
@@ -284,8 +290,8 @@ authRoutes.get('/account', requireUser, async c => {
 			email={user.email}
 			google={google}
 			deletion={deletion}
-			notice={ACCOUNT_NOTICES[c.req.query('google') ?? '']}
-			error={error ? (ACCOUNT_ERRORS[error] ?? LINK_FAILED) : undefined}
+			notice={messageFor(ACCOUNT_NOTICES, c.req.query('google'))}
+			error={error ? (messageFor(ACCOUNT_ERRORS, error) ?? LINK_FAILED) : undefined}
 		/>
 	)
 })

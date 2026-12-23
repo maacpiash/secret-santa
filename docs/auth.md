@@ -43,7 +43,7 @@ Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed.
 
 ### Existing account: magic link
 
-1. `POST /login` sets the signed `link_sent_to` cookie (email, 15 minutes) and redirects (`303`) to `GET /login/sent`, which names the address from it.
+1. `POST /login` sets the signed `link_sent_to` cookie (email, 5 minutes, cleared on logging in) and redirects (`303`) to `GET /login/sent`, which names the address from it.
 2. Email contains `${BETTER_AUTH_URL}/auth/continue?token=…&next=…` (not Better Auth's own verify URL). `next` is the login form's `next`, passed to Better Auth as `callbackURL` and read back in `sendMagicLink`, so someone who opened a share link returns to it.
 3. `GET /auth/continue` only shows a **Continue** button.
 4. `POST /auth/continue` calls `auth.api.magicLinkVerify` server-side, forwards the session cookie, and redirects to `safeNext(next)`.

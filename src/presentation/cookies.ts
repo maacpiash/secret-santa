@@ -60,12 +60,14 @@ export const clearCodeBinding = (c: Ctx) => clearCookie(c, CODE)
 
 // ─── Where the login link went ─────────────────────────────────────────────
 // POST /login redirects to GET /login/sent, which names the address from here, so refreshing the
-// page doesn't send the form (and another email) again. Lasts as long as the link does.
+// page doesn't send the form (and another email) again. Short-lived, and cleared on logging in, so
+// on a shared computer the page doesn't keep naming the address.
 
 const SENT = 'link_sent_to'
 
-export const rememberLinkSentTo = (c: Ctx, email: string) => setCookie(c, SENT, email, 15 * 60)
+export const rememberLinkSentTo = (c: Ctx, email: string) => setCookie(c, SENT, email, 5 * 60)
 export const getLinkSentTo = (c: Ctx) => getCookie(c, SENT)
+export const clearLinkSentTo = (c: Ctx) => clearCookie(c, SENT)
 
 // ─── A share link just made ────────────────────────────────────────────────
 // Only the hash is stored, so the raw token exists only between making it and showing it once.
