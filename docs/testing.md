@@ -64,10 +64,16 @@ These were verified while building (with throwaway scripts outside the repo) and
 - Party locked → the share link no longer gets anyone a code.
 - Existing user → magic link; `GET /auth/continue` doesn't log in; `POST` does; the link works once; Better Auth's `GET /api/auth/magic-link/verify` → 404.
 - Magic link for an unknown email creates no account.
+- `POST /login` → `303` to `/login/sent` (magic link) or `/login/code` (code); reloading either sends no email and counts nothing. `/login/code` without the `code_for` cookie → back to the login form, saying why.
+- Malformed or wrong code → `303` back to `/login/code?error=…`; reloading it doesn't spend another try.
 - `POST /auth/google` → `303` to `accounts.google.com` with `prompt=select_account` and an OAuth state cookie.
 - `/login?next=//evil.com` while logged in → redirects to `/`.
 - Cross-origin form POST → 403.
 - Logout ends the session.
+
+### Share link
+
+- Making a link → `303` to the party page, which shows it once (`Cache-Control: no-store`); reloading shows no link and makes no new one. The link never appears in a URL, and isn't shown on another party, to a guest, or once it's turned off.
 
 ## Concurrency tests worth writing
 
