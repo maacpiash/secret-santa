@@ -64,5 +64,5 @@ Everyone who joins by link is pending until a host approves them.
 ## More Information
 
 - Decided on 8 December 2026 with parties and share-link membership (`1fe898c`, former decisions 23, 24 and 25).
-- 23 December 2026: showing a new link changed from "show it in the POST response" to "redirect with the token in a flash cookie". Refreshing that response asked to send the form again, and doing so replaced the link the host had just copied.
+- 23 December 2026: showing a new link changed from "show it in the POST response" to "redirect with the token in a flash cookie" (`09c8f58`). Refreshing that response asked to send the form again, and doing so replaced the link the host had just copied.
 - Related: [Invite people by email with expiring links](015-invite-people-by-email-with-expiring-links.md), the other way in.
