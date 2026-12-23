@@ -102,7 +102,7 @@ describe('POST /login with the daily cap', () => {
 		fakeSiteverify()
 		const member = emailOf(await createUser(db))
 		for (const email of [member, fresh()]) {
-			for (let i = 0; i < DAILY_LOGIN_EMAILS; i++) expect((await login(email)).status).toBe(200)
+			for (let i = 0; i < DAILY_LOGIN_EMAILS; i++) expect((await login(email)).status).toBe(303)
 			const refused = await login(email)
 			expect(refused.status).toBe(429)
 			expect(await refused.text()).toContain('Too many login emails for that address today')

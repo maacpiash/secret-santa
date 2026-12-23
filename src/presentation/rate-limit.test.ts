@@ -68,8 +68,8 @@ describe('login rate limits', () => {
 		const bindings = { AUTH_IP_LIMITER: byIp, LOGIN_EMAIL_LIMITER: roomy() }
 		const email = `ip-${crypto.randomUUID()}@example.test`
 
-		expect((await post('/login', { email, ...solved }, bindings)).status).toBe(200)
-		expect((await post('/login', { email, ...solved }, bindings)).status).toBe(200)
+		expect((await post('/login', { email, ...solved }, bindings)).status).toBe(303)
+		expect((await post('/login', { email, ...solved }, bindings)).status).toBe(303)
 		const third = await post('/login', { email, ...solved }, bindings)
 		expect(third.status).toBe(429)
 		expect(third.headers.get('retry-after')).toBe('60')
@@ -86,7 +86,7 @@ describe('login rate limits', () => {
 		const bindings = { AUTH_IP_LIMITER: roomy(), LOGIN_EMAIL_LIMITER: byEmail }
 		const email = `inbox-${crypto.randomUUID()}@example.test`
 
-		expect((await post('/login', { email, ...solved }, bindings, { ip: '198.51.100.1' })).status).toBe(200)
+		expect((await post('/login', { email, ...solved }, bindings, { ip: '198.51.100.1' })).status).toBe(303)
 		const again = await post('/login', { email: ` ${email.toUpperCase()} `, ...solved }, bindings, {
 			ip: '198.51.100.2',
 		})

@@ -9,7 +9,7 @@ Better Auth 1.7 with the **email OTP** and **magic link** plugins, plus **Google
 | `src/infrastructure/auth/options.ts` | `createAuthOptions(senders)`: settings that don't need `env`; shared with the CLI |
 | `src/infrastructure/auth/create-auth.ts` | `createAuth(env, { ctx, mailer, canSignUp })`: per-request instance; platform owner rule; sign-up hook |
 | `scripts/auth-cli.ts` | Used only by `bun run auth:generate` |
-| `src/presentation/cookies.ts` | Our signed cookies: code-to-browser binding, join context |
+| `src/presentation/cookies.ts` | Our signed cookies: code-to-browser binding, where the login link went, join context, a share link just made |
 | `src/features/auth/start-login.ts` | Email → magic link or code |
 | `src/features/auth/sign-up-eligibility.ts` | Who may create an account |
 | `src/features/auth/sign-up-policy.ts` | Reads the join cookie and calls the eligibility check; plugged in by `src/index.tsx` |
@@ -25,8 +25,8 @@ Better Auth 1.7 with the **email OTP** and **magic link** plugins, plus **Google
 
 | Situation | What happens | Page shown |
 |---|---|---|
-| Account exists | Magic link emailed | "We've sent a login link" |
-| New + allowed to sign up | 6-digit code emailed; `code_for` cookie set | "Enter your code" + name |
+| Account exists | Magic link emailed; `link_sent_to` cookie set | "We've sent a login link" (`/login/sent`) |
+| New + allowed to sign up | 6-digit code emailed; `code_for` cookie set | "Enter your code" + name (`/login/code`) |
 | New + not allowed | Nothing sent; `code_for` cookie set | "Enter your code" + name (identical) |
 | New + this browser opened a live invite for **another** address | Nothing sent, nothing counted | The login form again: "Your invite is for x@…" |
 
@@ -34,8 +34,8 @@ The two "New" rows look the same on purpose, so the form can't be used to probe 
 
 ### New account: code, tied to the browser
 
-1. `POST /login` sets the signed `code_for` cookie (email, 5 minutes).
-2. `POST /login/verify` with `email`, `otp`, `name`: refused unless `code_for` matches the email. Then calls `auth.api.signInEmailOTP` server-side, forwards Better Auth's session cookie, and redirects (`303`) to `next`.
+1. `POST /login` sets the signed `code_for` cookie (email, 5 minutes) and redirects (`303`) to `GET /login/code?next=…`, which names the address from that cookie. Without the cookie (expired, or another browser) it goes back to the login form, saying why.
+2. `POST /login/verify` with `email`, `otp`, `name`: refused unless `code_for` matches the email. A malformed entry or a wrong code redirects back to `/login/code?error=…`. Otherwise it calls `auth.api.signInEmailOTP` server-side, forwards Better Auth's session cookie, and redirects (`303`) to `next`.
 
 **Why:** if a friend mistypes their address, a stranger receives the code. Without this browser's cookie, the stranger can't use it. A link would let them in with one click. The code email deliberately contains no link.
 
@@ -43,9 +43,10 @@ Codes: 6 digits, 5 minutes, **3 wrong attempts** cancel the code, stored hashed.
 
 ### Existing account: magic link
 
-1. Email contains `${BETTER_AUTH_URL}/auth/continue?token=…&next=…` (not Better Auth's own verify URL). `next` is the login form's `next`, passed to Better Auth as `callbackURL` and read back in `sendMagicLink`, so someone who opened a share link returns to it.
-2. `GET /auth/continue` only shows a **Continue** button.
-3. `POST /auth/continue` calls `auth.api.magicLinkVerify` server-side, forwards the session cookie, and redirects to `safeNext(next)`.
+1. `POST /login` sets the signed `link_sent_to` cookie (email, 15 minutes) and redirects (`303`) to `GET /login/sent`, which names the address from it.
+2. Email contains `${BETTER_AUTH_URL}/auth/continue?token=…&next=…` (not Better Auth's own verify URL). `next` is the login form's `next`, passed to Better Auth as `callbackURL` and read back in `sendMagicLink`, so someone who opened a share link returns to it.
+3. `GET /auth/continue` only shows a **Continue** button.
+4. `POST /auth/continue` calls `auth.api.magicLinkVerify` server-side, forwards the session cookie, and redirects to `safeNext(next)`.
 
 **Why:** email security scanners (e.g. Outlook Safe Links) open links to check them. If a GET used up the token, the scanner would log in and the real user would get an error. Links: 15 minutes, single use, hashed, and **can't create accounts** (`disableSignUp: true`).
 

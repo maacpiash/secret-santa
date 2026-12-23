@@ -101,8 +101,8 @@ describe('POST /login checks the Turnstile token', () => {
 		const spy = fakeSiteverify()
 		const me = await createUser(db)
 		const res = await request('/login', { email: emailOf(me), [TURNSTILE_FIELD]: 'solved-token' })
-		expect(res.status).toBe(200)
-		expect(await res.text()).toContain('sent a login link to')
+		expect(res.status).toBe(303)
+		expect(res.headers.get('location')).toBe('/login/sent')
 
 		const calls = siteverifyCalls(spy)
 		expect(calls).toHaveLength(1)
@@ -127,7 +127,7 @@ describe('POST /login checks the Turnstile token', () => {
 		const me = await createUser(db)
 		const form = { email: emailOf(me), [TURNSTILE_FIELD]: 'solved-token' }
 		const res = await request('/login', form, { TURNSTILE_SITEVERIFY_URL: fake })
-		expect(res.status).toBe(200)
+		expect(res.status).toBe(303)
 		await request('/login', form, { TURNSTILE_SITEVERIFY_URL: 'https://evil.test/siteverify' }) // ignored
 		expect(asked).toEqual([fake, SITEVERIFY_URL])
 	})

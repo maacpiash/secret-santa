@@ -59,8 +59,12 @@ const textOf = async (res: Response) =>
 		.replaceAll('&#39;', "'")
 		.replaceAll(/\s+/g, ' ')
 const fresh = (label: string) => `${label}-${crypto.randomUUID()}@example.test`
-const login = (email: string, cookie: string, next: string) =>
-	request('/login', { cookie, form: { email, next, [TURNSTILE_FIELD]: 'solved' } })
+/** Posts the login form and, as a browser does, follows its redirect to the page it lands on. */
+async function login(email: string, cookie: string, next: string) {
+	const res = await request('/login', { cookie, form: { email, next, [TURNSTILE_FIELD]: 'solved' } })
+	const to = res.headers.get('location')
+	return res.status === 303 && to ? request(to, { cookie: joinCookies(cookie, cookiesFrom(res)) }) : res
+}
 
 /** Codes Better Auth holds for `email` (their identifiers name the address). */
 const codesFor = async (db: Db, email: string) =>

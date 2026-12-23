@@ -21,7 +21,7 @@
 import type { Context } from 'hono'
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie'
 import { parseSigned } from 'hono/utils/cookie'
-import type { JoinContext } from '../domain/types'
+import type { JoinContext, PartyId } from '../domain/types'
 import type { AppEnv } from './app-env'
 
 type Ctx = Context<AppEnv>
@@ -57,6 +57,40 @@ const CODE = 'code_for'
 export const bindCodeToBrowser = (c: Ctx, email: string) => setCookie(c, CODE, email, 5 * 60)
 export const getCodeBinding = (c: Ctx) => getCookie(c, CODE)
 export const clearCodeBinding = (c: Ctx) => clearCookie(c, CODE)
+
+// ─── Where the login link went ─────────────────────────────────────────────
+// POST /login redirects to GET /login/sent, which names the address from here, so refreshing the
+// page doesn't send the form (and another email) again. Lasts as long as the link does.
+
+const SENT = 'link_sent_to'
+
+export const rememberLinkSentTo = (c: Ctx, email: string) => setCookie(c, SENT, email, 15 * 60)
+export const getLinkSentTo = (c: Ctx) => getCookie(c, SENT)
+
+// ─── A share link just made ────────────────────────────────────────────────
+// Only the hash is stored, so the raw token exists only between making it and showing it once.
+// Carried across the redirect here instead of in the URL (history, logs); the party page takes
+// it the first time it loads, so a refresh shows nothing and can't make another link.
+
+const NEW_SHARE_LINK = 'new_share_link'
+
+export const keepNewShareLink = (c: Ctx, partyId: PartyId, token: string) =>
+	setCookie(c, NEW_SHARE_LINK, JSON.stringify({ partyId, token }), 60)
+
+/** The token made for this party, if there is one; cleared once read. */
+export async function takeNewShareLink(c: Ctx, partyId: PartyId): Promise<string | null> {
+	const raw = await getCookie(c, NEW_SHARE_LINK)
+	if (!raw) return null
+	try {
+		const v: unknown = JSON.parse(raw)
+		if (typeof v !== 'object' || v === null || !('partyId' in v) || !('token' in v)) return null
+		if (v.partyId !== partyId || typeof v.token !== 'string') return null
+		clearCookie(c, NEW_SHARE_LINK)
+		return v.token
+	} catch {
+		return null
+	}
+}
 
 // ─── Join context ──────────────────────────────────────────────────────────
 // Set when someone opens a share link or invite link, so sign-up (code or Google)

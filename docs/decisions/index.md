@@ -29,7 +29,7 @@ Why things are the way they are, as [MADR](https://adr.github.io/madr/) architec
 | [Render pages on the server with hono/jsx](009-render-pages-on-the-server-with-hono-jsx.md) | 2026-12-11 |
 | [Run tests in workerd with Vitest](010-run-tests-in-workerd-with-vitest.md) | 2026-12-19 |
 | [Keep local config in .env with a separate cookie secret](011-keep-local-config-in-env-with-a-separate-cookie-secret.md) | 2026-12-08 |
-| [Let people ask to join with a share link](012-let-people-ask-to-join-with-a-share-link.md) | 2026-12-08 |
+| [Let people ask to join with a share link](012-let-people-ask-to-join-with-a-share-link.md) | 2026-12-23 |
 | [Manage members from the party page](013-manage-members-from-the-party-page.md) | 2026-12-08 |
 | [Confirm actions and open menus with popovers](014-confirm-actions-and-open-menus-with-popovers.md) | 2026-12-11 |
 | [Invite people by email with expiring links](015-invite-people-by-email-with-expiring-links.md) | 2026-12-11 |

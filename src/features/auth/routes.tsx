@@ -19,7 +19,14 @@ import { Hono, type Context } from 'hono'
 import { GOOGLE_EMAIL_HAS_ACCOUNT, normalizeEmail } from '../../infrastructure/auth/create-auth'
 import { TURNSTILE_FIELD, verifyTurnstile } from '../../infrastructure/security/turnstile'
 import { mailDeps, type AppEnv } from '../../presentation/app-env'
-import { bindCodeToBrowser, clearCodeBinding, getCodeBinding, getJoinContext } from '../../presentation/cookies'
+import {
+	bindCodeToBrowser,
+	clearCodeBinding,
+	getCodeBinding,
+	getJoinContext,
+	getLinkSentTo,
+	rememberLinkSentTo,
+} from '../../presentation/cookies'
 import { addressHash, audit, auditDropOut, auditRefusal } from '../../presentation/audit'
 import { formString, forwardCookies, looksLikeEmail, safeNext } from '../../presentation/http'
 import { currentActor, requireUser } from '../../presentation/middleware'
@@ -74,6 +81,17 @@ const ACCOUNT_ERRORS: Record<string, string> = {
 }
 const LINK_FAILED = "Google wasn't linked. Please try again."
 
+// Shown on the code page after `?error=…` (POST /login/verify redirects back with one).
+const CODE_ERRORS: Record<string, string> = {
+	incomplete: 'Enter the 6-digit code and your name.',
+	wrong: "That code didn't work. Check it, or start again for a new one.",
+}
+const CODE_GONE =
+	'Codes last 5 minutes and only work in the browser that asked for them. Enter your email to get a new one.'
+
+const codePage = (next: string, error?: keyof typeof CODE_ERRORS) =>
+	`/login/code?next=${encodeURIComponent(next)}${error ? `&error=${error}` : ''}`
+
 export const authRoutes = new Hono<AppEnv>()
 
 /**
@@ -93,7 +111,7 @@ authRoutes.get('/login', async c => {
 	const next = safeNext(c.req.query('next'))
 	if (c.var.user) return c.redirect(next)
 	const notice = c.req.query('deleted') ? 'Your account has been deleted.' : undefined
-	let error: string | undefined
+	let error = c.req.query('code') === 'gone' ? CODE_GONE : undefined
 	if (c.req.query('error')) {
 		// Google didn't log them in. With a live invite open in this browser, the likely reason is
 		// that the Google account's address isn't the invited one.
@@ -157,10 +175,29 @@ authRoutes.post('/login', async c => {
 	)
 	// `method` says magic link (has an account) or code (new: sent only if allowed to sign up).
 	audit(c, 'login.email_requested', { method: result.method, addressHash: await addressHash(email) })
-	if (result.method === 'magic-link') return c.html(<CheckEmailPage email={result.email} />)
-
+	// Both answers redirect to a page the browser can reload: refreshing this response would post
+	// the form again, and send (and count) another email.
+	if (result.method === 'magic-link') {
+		await rememberLinkSentTo(c, result.email)
+		return c.redirect('/login/sent', 303)
+	}
 	await bindCodeToBrowser(c, result.email)
-	return c.html(<CodePage email={result.email} next={next} />)
+	return c.redirect(codePage(next), 303)
+})
+
+authRoutes.get('/login/sent', async c => {
+	if (c.var.user) return c.redirect('/')
+	const email = await getLinkSentTo(c)
+	return email ? c.html(<CheckEmailPage email={email} />) : c.redirect('/login')
+})
+
+// The address comes from the code cookie, so the page only ever shows this browser's own request.
+authRoutes.get('/login/code', async c => {
+	const next = safeNext(c.req.query('next'))
+	if (c.var.user) return c.redirect(next)
+	const email = await getCodeBinding(c)
+	if (!email) return c.redirect(`/login?code=gone&next=${encodeURIComponent(next)}`)
+	return c.html(<CodePage email={email} next={next} error={CODE_ERRORS[c.req.query('error') ?? '']} />)
 })
 
 // Step 2 (new accounts): code + name, only from the browser that asked for the code.
@@ -175,23 +212,16 @@ authRoutes.post('/login/verify', async c => {
 		auditRefusal(c, 'login.code_failed', { reason: 'other_browser', addressHash: await addressHash(email) })
 		return loginPage(c, { next, email, error: 'Please start again in this browser to get a new code.' }, 400)
 	}
-	if (!/^\d{6}$/.test(otp) || !name) {
-		return c.html(<CodePage email={email} next={next} error="Enter the 6-digit code and your name." />, 400)
-	}
+	// Mistakes go back to the code page by redirect, so refreshing it doesn't try the code again
+	// (each code allows 3 tries).
+	if (!/^\d{6}$/.test(otp) || !name) return c.redirect(codePage(next, 'incomplete'), 303)
 
 	const res = await c.var.auth.api
 		.signInEmailOTP({ body: { email, otp, name }, headers: c.req.raw.headers, asResponse: true })
 		.catch(() => null)
 	if (!res?.ok) {
 		auditRefusal(c, 'login.code_failed', { reason: 'wrong_code', addressHash: await addressHash(email) })
-		return c.html(
-			<CodePage
-				email={email}
-				next={next}
-				error="That code didn't work. Check it, or start again for a new one."
-			/>,
-			400
-		)
+		return c.redirect(codePage(next, 'wrong'), 303)
 	}
 
 	clearCodeBinding(c)

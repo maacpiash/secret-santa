@@ -22,6 +22,7 @@ import { messageTextWithTokens } from '../../infrastructure/content/render'
 import { toEditorHtml, type MessageNode } from '../../infrastructure/content/sanitise'
 import { mailDeps, type AppEnv } from '../../presentation/app-env'
 import { defaultLocalPart, sendingDomain } from '../../infrastructure/email'
+import { keepNewShareLink, takeNewShareLink } from '../../presentation/cookies'
 import { formString } from '../../presentation/http'
 import { audit } from '../../presentation/audit'
 import { currentActor, requireUser } from '../../presentation/middleware'
@@ -152,9 +153,17 @@ partyRoutes.post('/parties', async c => {
 // ─── View / edit ────────────────────────────────────────────────────────────
 
 partyRoutes.get('/parties/:id', async c => {
-	const result = await getParty({ db: c.var.db }, currentActor(c), partyIdParam(c))
+	const partyId = partyIdParam(c)
+	const result = await getParty({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return partyNotFound(c)
-	return c.html(<PartyPage page={result.value} />)
+	// A share link made just now (POST …/share-link) is shown on this one load, to hosts, while it's still on.
+	const token = await takeNewShareLink(c, partyId)
+	const newShareLink =
+		token && result.value.management?.shareLinkEnabled
+			? new URL(`/p/${token}`, c.env.BETTER_AUTH_URL).toString()
+			: undefined
+	if (newShareLink) c.header('Cache-Control', 'no-store')
+	return c.html(<PartyPage page={result.value} newShareLink={newShareLink} />)
 })
 
 partyRoutes.get('/parties/:id/edit', async c => {
@@ -198,20 +207,15 @@ partyRoutes.post('/parties/:id', async c => {
 
 // ─── Share link ─────────────────────────────────────────────────────────────
 
-// Answers with the page itself instead of the usual 303: the raw token exists only in this
-// response (we store its hash), and putting it in a redirect URL would leak it into history and logs.
+// We store only the token's hash, so the raw token rides to the party page in a short-lived cookie
+// (not the URL: history, logs). A redirect, so refreshing the page can't make yet another link.
 partyRoutes.post('/parties/:id/share-link', async c => {
 	const partyId = partyIdParam(c)
-	const actor = currentActor(c)
-	const result = await rotateShareLink({ db: c.var.db }, actor, partyId)
+	const result = await rotateShareLink({ db: c.var.db }, currentActor(c), partyId)
 	if (!result.ok) return partyError(c, partyId, result.error, PARTY_PAGES)
 	audit(c, 'share_link.created', { partyId })
-
-	const page = await getParty({ db: c.var.db }, actor, partyId)
-	if (!page.ok) return partyNotFound(c)
-	const link = new URL(`/p/${result.value.token}`, c.env.BETTER_AUTH_URL).toString()
-	c.header('Cache-Control', 'no-store')
-	return c.html(<PartyPage page={page.value} newShareLink={link} />)
+	await keepNewShareLink(c, partyId, result.value.token)
+	return c.redirect(`/parties/${partyId}`, 303)
 })
 
 partyRoutes.post('/parties/:id/share-link/disable', async c => {

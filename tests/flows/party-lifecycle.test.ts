@@ -82,6 +82,8 @@ async function drawnParty() {
 	const shared = await host.post(`/parties/${partyId}/share-link`)
 	const shareLink = new URL(/(http:\/\/localhost:8787\/p\/[A-Za-z0-9_-]+)/.exec(shared.html)?.[1] ?? BASE).pathname
 	expect(shareLink).toMatch(/^\/p\//)
+	expect(shared.path).toBe(`/parties/${partyId}`) // reached by redirect: a refresh reloads, and makes no new link
+	expect((await host.get(`/parties/${partyId}`)).html).not.toContain(shareLink)
 	const cat = new Browser(inbox, fresh('cat'))
 	expect((await cat.get(shareLink)).html).toContain('Office party')
 	expect((await cat.logIn('Cat', shareLink)).path).toBe(shareLink)
