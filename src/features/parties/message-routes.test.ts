@@ -108,7 +108,7 @@ describe('the editor page', () => {
 		}
 		expect(nonces.size).toBe(4)
 		expect(editorCsp('n')).toBe(
-			"default-src 'none'; script-src 'nonce-n'; style-src 'self' 'nonce-n'; form-action 'self' https://accounts.google.com; base-uri 'none'; frame-ancestors 'none'; connect-src 'self'"
+			"default-src 'none'; script-src 'nonce-n'; style-src 'self' 'nonce-n'; img-src 'self'; form-action 'self' https://accounts.google.com; base-uri 'none'; frame-ancestors 'none'; connect-src 'self'"
 		)
 	})
 

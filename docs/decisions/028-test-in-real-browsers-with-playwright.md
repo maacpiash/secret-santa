@@ -3,7 +3,7 @@ title: Test in real browsers with Playwright
 parent: Decisions
 nav_order: 28
 status: accepted
-date: 2026-12-15
+date: 2026-12-22
 decision-makers: Ahad Chowdhury
 consulted: Claude Code
 ---
@@ -72,7 +72,6 @@ Vitest stays for everything that doesn't need a browser.
 - Good, because the bot check can't be turned off by configuration.
 - Bad, because the specs share one host, so a spec must never log it out, and parties need unique names.
 - Bad, because a run starts `wrangler dev` and three browsers, so it's slower than `bun run test` and not part of it.
-- Neutral, because Firefox's test browser is set not to fetch `/favicon.ico` (`browser.chrome.site_icons`): there's no favicon, and the strict policy blocks the request before it's sent, so serving one wouldn't help.
 
 ### Confirmation
 
@@ -110,5 +109,6 @@ Vitest stays for everything that doesn't need a browser.
 - 12 December 2026: e2e testing was discussed. Scope B was chosen over A and C, along with a siteverify URL with a fake server, a second port with separate data, and all three browsers. Serving a favicon only to Firefox was asked about; the Firefox setting was used instead, since a favicon wouldn't help.
 - 12 December 2026: `TURNSTILE_SITEVERIFY_URL` (`4562803`, former decision 65), Playwright and axe-core (`38af6de`), and the tests (`6880380`, former decision 66).
 - 15 December 2026: making the tests work in Playwright's UI (`7608113`). A `--ui` window ticks only the first project, skips setup projects that aren't ticked, and runs the global setup once per window. So the host is now made in the global setup instead of a setup project, Chromium is the first project, and each test's inbox ignores emails sent before it started. `SLOWMO` slows each browser action, to follow a run by eye.
+- 22 December 2026: the app now serves a favicon (`public/favicon.ico`), and the strict policy allows images from this site (`img-src 'self'`), so Firefox loads it like any other browser. The `browser.chrome.site_icons` setting is gone.
 - This narrows [Run tests in workerd with Vitest](010-run-tests-in-workerd-with-vitest.md): Vitest stays for everything that doesn't need a browser.
 - Details: [testing.md](../testing.md#end-to-end-tests), [abuse-protection.md](../abuse-protection.md).

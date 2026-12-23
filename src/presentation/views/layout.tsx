@@ -32,6 +32,7 @@ export function Layout({ title, head, children }: { title?: string; head?: Child
 				<title>{title ? `${title} · Secret Santa` : 'Secret Santa'}</title>
 				{/* A static asset (public/), not an inline <style>: the CSP only allows styles from this site. */}
 				<link rel="stylesheet" href="/styles.css" />
+				<link rel="icon" href="/favicon.ico" />
 				{head}
 			</head>
 			<body>

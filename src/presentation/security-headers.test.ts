@@ -42,7 +42,7 @@ describe('Content-Security-Policy', () => {
 
 	it('is the strict policy', () => {
 		expect(STRICT_CSP).toBe(
-			"default-src 'none'; script-src 'none'; style-src 'self'; form-action 'self' https://accounts.google.com; " +
+			"default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; form-action 'self' https://accounts.google.com; " +
 				"base-uri 'none'; frame-ancestors 'none'"
 		)
 	})

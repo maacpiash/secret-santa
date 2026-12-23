@@ -17,7 +17,8 @@
  */
 // Security headers: the Content-Security-Policy, and (at the bottom) Hono's defaults plus a
 // Permissions-Policy. Pages have no inline styles, and almost none have scripts, so by default a
-// page allows no scripts at all and styles only from this site (public/styles.css). Three kinds of
+// page allows no scripts at all, and styles and images only from this site (public/styles.css, and
+// public/favicon.ico: Firefox checks a favicon against img-src). Three kinds of
 // page set their own policy, each allowing scripts only by a nonce fresh for that response: the
 // login form (turnstileCsp: Turnstile's script and iframe), the new/edit party form
 // (inlineScriptCsp: its own small inline script), and the party message editor (editorCsp: Trix,
@@ -31,6 +32,7 @@ const STRICT: Directives = {
 	'default-src': ["'none'"],
 	'script-src': ["'none'"],
 	'style-src': ["'self'"],
+	'img-src': ["'self'"],
 	// Browsers also check form-action on the redirect that follows a POST. "Log in with Google"
 	// and "Link Google" POST to us and we redirect to Google's consent page.
 	'form-action': ["'self'", 'https://accounts.google.com'],

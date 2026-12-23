@@ -45,7 +45,7 @@ Why things are the way they are, as [MADR](https://adr.github.io/madr/) architec
 | [Make organisers by invite and give the platform owner an overview](025-make-organisers-by-invite-and-give-the-platform-owner-an-overview.md) | 2026-12-11 |
 | [Let hosts write party messages in a rich-text editor](026-let-hosts-write-party-messages-in-a-rich-text-editor.md) | 2026-12-11 |
 | [Let hosts change the budget and swap date after the draw](027-let-hosts-change-the-budget-and-swap-date-after-the-draw.md) | 2026-12-11 |
-| [Test in real browsers with Playwright](028-test-in-real-browsers-with-playwright.md) | 2026-12-15 |
+| [Test in real browsers with Playwright](028-test-in-real-browsers-with-playwright.md) | 2026-12-22 |
 | [Type-check and lint with Bun](029-type-check-and-lint-with-bun.md) | 2026-12-20 |
 
 ## Former decision numbers

@@ -43,15 +43,7 @@ export default defineConfig({
 		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
 		{
 			name: 'firefox',
-			use: {
-				...devices['Desktop Firefox'],
-				// Firefox asks every page for /favicon.ico on its own; there's none, and the strict policy
-				// (`default-src 'none'`) blocks the request, which the page checks would report on every
-				// page. Serving one doesn't help: the policy blocks it before it's sent. So this browser
-				// doesn't ask. Real Firefox users still get the console message: it does no harm.
-				// (A project's launchOptions replace the shared ones, so slowMo is repeated here.)
-				launchOptions: { slowMo, firefoxUserPrefs: { 'browser.chrome.site_icons': false } },
-			},
+			use: { ...devices['Desktop Firefox'] },
 		},
 		{ name: 'webkit', use: { ...devices['Desktop Safari'] } },
 	],
