@@ -34,3 +34,11 @@ lerna-debug.log*
 
 # Trix, copied from node_modules by `bun install` (scripts/vendor-trix.ts); still deployed as a static asset
 public/vendor/trix/
+
+# AI agent/harness
+
+# this is linked from .agents/skills using scripts/link-skills.ts
+.claude/skills
+
+# keeping skills supplier-agnostic
+skills-lock.json
