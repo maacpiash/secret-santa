@@ -1,0 +1,126 @@
+# SAST with OpenGrep, on the code that ships. A line reviewed as safe carries a
+# `nosemgrep: <rule>` comment saying why. No dependencies are installed: OpenGrep reads the
+# source only. Reusable: ci.yaml calls it when code changes, weekly.yaml every week (new
+# sast-rules releases arrive without a commit).
+name: SAST
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+env:
+    # Renovate keeps these up to date (see .github/renovate.json).
+    # Cosign 2.x: OpenGrep's releases ship a separate .sig and .cert, and its installer
+    # checks them with cosign 2's flags; cosign 3 expects a bundle (opengrep/opengrep#736).
+    # renovate.json holds it on 2.x.
+    # renovate: datasource=github-releases depName=sigstore/cosign
+    COSIGN_VERSION: v2.6.6
+    # renovate: datasource=github-releases depName=opengrep/opengrep
+    OPENGREP_VERSION: v2.1.0
+    # SAST rules, two sets:
+    # - GitLab's sast-rules (gitlab.com/gitlab-org/security-products/sast-rules): the MIT,
+    #   LGPL-3.0 and LGPL-2.1 + Commons Clause packs. The EE pack (dist/gitlab/) is left out.
+    #   "latest" = newest release tag at run time; put a tag such as v1.2.3 here to pin.
+    SAST_RULES_VERSION: latest
+    # - github.com/opengrep/opengrep-rules (LGPL-2.1 + Commons Clause). Archived, so pinned
+    #   to its last commit; it still has the widest TypeScript coverage.
+    OPENGREP_RULES_REF: f1d2b562b414783763fd02a6ed2736eaed622efa
+
+jobs:
+    scan:
+        name: OpenGrep
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # Cosign lets OpenGrep's installer check its release signature
+            - name: Install Cosign
+              uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+              with:
+                  cosign-release: ${{ env.COSIGN_VERSION }}
+
+            # Official installer, pinned to the release tag, with the Cosign check required
+            - name: Install OpenGrep
+              run: |
+                  set -euo pipefail
+                  mkdir -p "$HOME/.local/bin"
+                  echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+                  curl -fsSL "https://raw.githubusercontent.com/opengrep/opengrep/${OPENGREP_VERSION}/install.sh" \
+                    | bash -s -- -v "$OPENGREP_VERSION" --verify-signatures
+                  "$HOME/.local/bin/opengrep" --version
+
+            - name: OpenGrep (SAST)
+              run: |
+                  set -euo pipefail
+                  configs=()
+
+                  # opengrep-rules, pinned
+                  orules="$RUNNER_TEMP/opengrep-rules"
+                  git init -q "$orules"
+                  git -C "$orules" fetch -q --depth 1 https://github.com/opengrep/opengrep-rules "$OPENGREP_RULES_REF"
+                  git -C "$orules" checkout -q FETCH_HEAD
+                  # Rules that don't fit this app:
+                  #   jquery: there's no jQuery; it reads Hono's c.html() as jQuery's .html()
+                  #   react/portability: i18next; the app is English-only
+                  #   react/best-practice: React style advice, not security (this is hono/jsx)
+                  #   html-in-template-string: flags every HTML template with a variable in it,
+                  #     escaped or not, and the emails and editor HTML are built that way, escaped
+                  #   no-replaceall: warns that old browsers lack replaceAll (ES2021); workerd and
+                  #     current browsers have it, and lint asks for it (prefer-string-replace-all)
+                  rm -r "$orules/javascript/jquery" \
+                    "$orules/javascript/lang/security/html-in-template-string.yaml" \
+                    "$orules/javascript/lang/correctness/no-replaceall.yaml" \
+                    "$orules/typescript/react/portability" \
+                    "$orules/typescript/react/best-practice"
+                  configs+=(--config "$orules/typescript" --config "$orules/javascript")
+                  echo "SAST rules: opengrep-rules \`${OPENGREP_RULES_REF:0:12}\`" >> "$GITHUB_STEP_SUMMARY"
+
+                  # GitLab's sast-rules
+                  repo="https://gitlab.com/gitlab-org/security-products/sast-rules.git"
+                  tag="$SAST_RULES_VERSION"
+                  if [ "$tag" = "latest" ]; then
+                    # `|| true`: with pipefail, grep matching nothing would end the step
+                    # before the error below could say why
+                    tag=$(git ls-remote --tags --refs --sort=-v:refname "$repo" \
+                      | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed -n '1p' || true)
+                  fi
+                  [ -n "$tag" ] || { echo "::error::Couldn't find a sast-rules release tag"; exit 1; }
+                  echo "Using sast-rules $tag"
+                  echo "SAST rules: sast-rules \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
+
+                  # dist/ holds the assembled rule packs that GitLab's own Semgrep analyzer
+                  # uses, one per original scanner. They're built for each release, so they're
+                  # in the release's zip, not in the git tag.
+                  rules="$RUNNER_TEMP/sast-rules"
+                  project="https://gitlab.com/api/v4/projects/gitlab-org%2Fsecurity-products%2Fsast-rules"
+                  curl -fsSL -o "$rules.zip" "$project/packages/generic/sast-rules/$tag/sast-rules-$tag.zip"
+                  unzip -q "$rules.zip" -d "$rules"
+
+                  # Load every pack whose rules target JavaScript or TypeScript, whatever
+                  # the pack is called, except the EE packs in dist/gitlab/ (paid licence).
+                  mapfile -t packs < <(grep -rlE --include='*.yml' --include='*.yaml' --exclude-dir=gitlab \
+                    -e '^[[:space:]]*-[[:space:]]*"?(javascript|typescript|js|ts)"?[[:space:]]*$' \
+                    -e 'languages:[[:space:]]*\[[^]]*(javascript|typescript|js|ts)' \
+                    "$rules/dist" | sort)
+                  [ "${#packs[@]}" -gt 0 ] || { echo "::error::No JavaScript/TypeScript packs in sast-rules $tag"; exit 1; }
+                  echo "Rule packs:" | tee -a "$GITHUB_STEP_SUMMARY"
+                  for pack in "${packs[@]}"; do
+                    configs+=(--config "$pack")
+                    echo "- \`${pack#"$rules/"}\`" | tee -a "$GITHUB_STEP_SUMMARY"
+                  done
+                  # Your own rules (e.g. party-ownership checks) in .opengrep/
+                  if [ -d .opengrep ]; then configs+=(--config .opengrep); fi
+
+                  # Tests don't ship: tests/ is in OpenGrep's built-in ignore list, and the
+                  # test files beside the code are left out here.
+                  opengrep scan --error \
+                    "${configs[@]}" \
+                    --severity ERROR --severity WARNING \
+                    --jobs 2 --max-memory 2048 \
+                    --exclude '*.test.ts' --exclude '*.test.tsx' \
+                    .

@@ -1,25 +1,26 @@
-# CI for Secret Santa (Hono on Cloudflare Workers + D1, Bun)
-# Order: cheap and static first, expensive last. Steps run in sequence in one
-# job, so the first failure stops everything after it.
+# CI for Secret Santa (Hono on Cloudflare Workers + D1, Bun), on every push and pull request.
+# The weekly scans for new CVEs and new SAST rules are in weekly.yaml.
+#
+# One job per kind of check. The first job, `changes`, compares HEAD with the last commit on
+# this branch whose CI passed, and each check runs only if something it reads has changed
+# since then. Measuring from the last *passing* run means a docs-only commit on top of a broken
+# one still re-runs the code checks: a skipped job is never covering for a failed one.
+#
+# - Secrets (Gitleaks): any new commit, docs included.
+# - Format, lint, types; build and unit tests; E2E; SAST (sast.yaml): code, meaning anything
+#   but Markdown and docs/. Build, tests and E2E wait for format, lint and types: cheap
+#   first, costly last.
+# - Supply chain (supply-chain.yaml): package.json, bun.lock or .github/ changed.
+# - A run by hand, a push to prod, or a branch with no passing run yet runs everything.
+#
+# `CI` at the end passes when every job passed or wasn't needed: the one check to require.
 name: CI
 
 on:
     push:
         branches: [trunk, prod]
-        paths-ignore:
-            - '**.md'
-            - 'docs/**'
-            - '.agents/**'
     pull_request:
-        paths-ignore:
-            - '**.md'
-            - 'docs/**'
-            - '.agents/**'
     workflow_dispatch:
-    schedule:
-        # Weekly re-run so new CVEs and new OpenGrep rules are caught even
-        # when the code hasn't changed (Mon 08:17 Sydney, AEDT).
-        - cron: '17 21 * * 0'
 
 permissions:
     contents: read
@@ -31,33 +32,76 @@ concurrency:
     cancel-in-progress: ${{ github.ref != 'refs/heads/prod' }}
 
 env:
-    # Renovate keeps these up to date (see .github/renovate.json).
-    # Cosign 2.x: OpenGrep's releases ship a separate .sig and .cert, and its installer
-    # checks them with cosign 2's flags; cosign 3 expects a bundle (opengrep/opengrep#736).
-    # renovate.json holds it on 2.x. Grant's bundle check needs cosign 2.5 or newer.
-    # renovate: datasource=github-releases depName=sigstore/cosign
-    COSIGN_VERSION: v2.6.6
+    # Renovate keeps this up to date (see .github/renovate.json).
     # renovate: datasource=github-releases depName=gitleaks/gitleaks extractVersion=^v(?<version>.*)$
     GITLEAKS_VERSION: 8.30.1
-    # renovate: datasource=github-releases depName=anchore/grant
-    GRANT_VERSION: v0.8.0
-    # renovate: datasource=github-releases depName=opengrep/opengrep
-    OPENGREP_VERSION: v2.1.0
-    # SAST rules, two sets:
-    # - GitLab's sast-rules (gitlab.com/gitlab-org/security-products/sast-rules): the MIT,
-    #   LGPL-3.0 and LGPL-2.1 + Commons Clause packs. The EE pack (dist/gitlab/) is left out.
-    #   "latest" = newest release tag at run time; put a tag such as v1.2.3 here to pin.
-    SAST_RULES_VERSION: latest
-    # - github.com/opengrep/opengrep-rules (LGPL-2.1 + Commons Clause). Archived, so pinned
-    #   to its last commit; it still has the widest TypeScript coverage.
-    OPENGREP_RULES_REF: f1d2b562b414783763fd02a6ed2736eaed622efa
 
 jobs:
-    pipeline:
-        name: Checks, build and tests
+    changes:
+        name: What changed
         runs-on: ubuntu-24.04
-        timeout-minutes: 25
+        timeout-minutes: 5
+        permissions:
+            contents: read
+            actions: read # to find the last passing run
+        outputs:
+            commits: ${{ steps.diff.outputs.commits }}
+            code: ${{ steps.diff.outputs.code }}
+            deps: ${{ steps.diff.outputs.deps }}
+        steps:
+            - name: Check out (full history, to compare with the last passing commit)
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
 
+            - name: Compare with the last passing run
+              id: diff
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  EVENT: ${{ github.event_name }}
+                  # A pull request's runs are listed under its head branch
+                  BRANCH: ${{ github.head_ref || github.ref_name }}
+              run: |
+                  set -euo pipefail
+                  out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+                  say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+                  everything() { out commits true; out code true; out deps true; say "$1"; exit 0; }
+
+                  [ "$EVENT" != workflow_dispatch ] || everything "Run by hand: every job runs."
+                  [ "$BRANCH" != prod ] || everything "On prod: every job runs."
+
+                  # The newest passing run whose commit HEAD still contains (a force-push can
+                  # leave runs for commits that are gone).
+                  if ! shas=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs" \
+                      -f branch="$BRANCH" -f status=success -F per_page=30 --jq '.workflow_runs[].head_sha'); then
+                    everything "Couldn't list earlier runs: every job runs."
+                  fi
+                  base=""
+                  for sha in $shas; do
+                    if git merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then base=$sha; break; fi
+                  done
+                  [ -n "$base" ] || everything "No passing run on \`$BRANCH\` to compare with: every job runs."
+
+                  changed() { ! git diff --quiet "$base" HEAD -- "$@"; }
+                  yes_no() { if "$@"; then echo true; else echo false; fi; }
+                  commits=$(yes_no test -n "$(git rev-list "$base..HEAD")")
+                  code=$(yes_no changed . ':(exclude)*.md' ':(exclude)docs/')
+                  deps=$(yes_no changed package.json bun.lock .github/)
+                  out commits "$commits"
+                  out code "$code"
+                  out deps "$deps"
+                  say "Compared with \`${base:0:12}\`, the last commit on \`$BRANCH\` whose CI passed:"
+                  say "- new commits: $commits"
+                  say "- code changed: $code"
+                  say "- dependencies or CI changed: $deps"
+
+    secrets:
+        name: Secrets (Gitleaks)
+        needs: changes
+        if: needs.changes.outputs.commits == 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
         steps:
             - name: Check out (full history, for Gitleaks)
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,20 +109,13 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
-            # Cosign lets the Grant and OpenGrep installers check release signatures
-            - name: Install Cosign
-              uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-              with:
-                  cosign-release: ${{ env.COSIGN_VERSION }}
-
-            - name: Install scanners (Gitleaks, Grant, OpenGrep)
+            # Release tarball, checked against the published checksums
+            - name: Install Gitleaks
               run: |
                   set -euo pipefail
                   mkdir -p "$HOME/.local/bin"
                   echo "$HOME/.local/bin" >> "$GITHUB_PATH"
                   cd "$RUNNER_TEMP"
-
-                  # Gitleaks: release tarball, checked against the published checksums
                   base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
                   tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
                   sums="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
@@ -86,33 +123,24 @@ jobs:
                   curl -fsSLO "$base/$sums"
                   sha256sum --check --ignore-missing "$sums"
                   tar -xzf "$tarball" -C "$HOME/.local/bin" gitleaks
-
-                  # Grant and OpenGrep: official installers, pinned to the release tag,
-                  # with Cosign signature checks required (-v / --verify-signatures)
-                  curl -fsSL "https://raw.githubusercontent.com/anchore/grant/${GRANT_VERSION}/install.sh" \
-                    | sh -s -- -v -b "$HOME/.local/bin" "$GRANT_VERSION"
-                  curl -fsSL "https://raw.githubusercontent.com/opengrep/opengrep/${OPENGREP_VERSION}/install.sh" \
-                    | bash -s -- -v "$OPENGREP_VERSION" --verify-signatures
-
                   "$HOME/.local/bin/gitleaks" version
-                  "$HOME/.local/bin/grant" version
-                  "$HOME/.local/bin/opengrep" --version
 
-            # 1. Secrets: first, before any dependency is installed
             - name: Gitleaks (secrets in full git history)
               run: gitleaks git --redact --verbose --no-banner .
 
-            # 2. Dependencies, exactly as locked
-            - name: Set up Bun
-              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+    checks:
+        name: Format, lint and types
+        needs: changes
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  # reads "packageManager": "bun@x.y.z" from package.json
-                  bun-version-file: package.json
+                  persist-credentials: false
 
-            - name: Install dependencies (frozen lockfile)
-              run: bun install --frozen-lockfile
+            - uses: ./.github/actions/setup-bun
 
-            # 3. Format, lint and typecheck
             - name: Format check
               run: bun fmt --check
 
@@ -127,127 +155,53 @@ jobs:
                   bun run cf-typegen
                   git diff --exit-code -- worker-configuration.d.ts
 
-            # 4. Supply chain: SBOM of what actually ships, then licences, then CVEs
-            - name: Install production dependencies only (for the SBOM)
-              run: |
-                  set -euo pipefail
-                  mkdir -p "$RUNNER_TEMP/prod"
-                  cp package.json bun.lock "$RUNNER_TEMP/prod/"
-                  cd "$RUNNER_TEMP/prod"
-                  # --omit drops optional and peer packages (drizzle-kit, vite, esbuild...): build
-                  # tools, not shipped. Syft also reads binaries, and esbuild's would add Go
-                  # modules with no licence (github.com/evanw/esbuild, golang.org/x/sys).
-                  bun install --production --frozen-lockfile --ignore-scripts --omit=optional --omit=peer
+    supply-chain:
+        name: Supply chain
+        needs: changes
+        if: needs.changes.outputs.deps == 'true'
+        uses: ./.github/workflows/supply-chain.yaml
 
-            - name: Syft (SBOM)
-              env:
-                  # Ask the npm registry for each package's licence. Syft lists the packages
-                  # from bun.lock, and some aren't at the top of node_modules (zod,
-                  # @types/trusted-types), so their package.json can't be read there.
-                  SYFT_JAVASCRIPT_SEARCH_REMOTE_LICENSES: 'true'
-              uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+    sast:
+        name: SAST
+        needs: changes
+        if: needs.changes.outputs.code == 'true'
+        uses: ./.github/workflows/sast.yaml
+
+    build:
+        name: Build and unit tests
+        needs: [changes, checks]
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  path: ${{ runner.temp }}/prod
-                  format: spdx-json
-                  output-file: sbom.spdx.json
-                  upload-artifact: true
+                  persist-credentials: false
 
-            - name: Grant (licence policy in .github/grant.yaml)
-              run: grant check -c .github/grant.yaml sbom.spdx.json
+            - uses: ./.github/actions/setup-bun
 
-            - name: Grype (known vulnerabilities)
-              uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
-              with:
-                  sbom: sbom.spdx.json
-                  fail-build: true
-                  severity-cutoff: high
-                  only-fixed: true # fail only when an upgrade exists
-                  output-format: table
-                  cache-db: true
-
-            # 5. SAST, on the code that ships. A line reviewed as safe carries a
-            # `nosemgrep: <rule>` comment saying why.
-            - name: OpenGrep (SAST)
-              run: |
-                  set -euo pipefail
-                  configs=()
-
-                  # opengrep-rules, pinned
-                  orules="$RUNNER_TEMP/opengrep-rules"
-                  git init -q "$orules"
-                  git -C "$orules" fetch -q --depth 1 https://github.com/opengrep/opengrep-rules "$OPENGREP_RULES_REF"
-                  git -C "$orules" checkout -q FETCH_HEAD
-                  # Rules that don't fit this app:
-                  #   jquery: there's no jQuery; it reads Hono's c.html() as jQuery's .html()
-                  #   react/portability: i18next; the app is English-only
-                  #   react/best-practice: React style advice, not security (this is hono/jsx)
-                  #   html-in-template-string: flags every HTML template with a variable in it,
-                  #     escaped or not, and the emails and editor HTML are built that way, escaped
-                  #   no-replaceall: warns that old browsers lack replaceAll (ES2021); workerd and
-                  #     current browsers have it, and lint asks for it (prefer-string-replace-all)
-                  rm -r "$orules/javascript/jquery" \
-                    "$orules/javascript/lang/security/html-in-template-string.yaml" \
-                    "$orules/javascript/lang/correctness/no-replaceall.yaml" \
-                    "$orules/typescript/react/portability" \
-                    "$orules/typescript/react/best-practice"
-                  configs+=(--config "$orules/typescript" --config "$orules/javascript")
-                  echo "SAST rules: opengrep-rules \`${OPENGREP_RULES_REF:0:12}\`" >> "$GITHUB_STEP_SUMMARY"
-
-                  # GitLab's sast-rules
-                  repo="https://gitlab.com/gitlab-org/security-products/sast-rules.git"
-                  tag="$SAST_RULES_VERSION"
-                  if [ "$tag" = "latest" ]; then
-                    # `|| true`: with pipefail, grep matching nothing would end the step
-                    # before the error below could say why
-                    tag=$(git ls-remote --tags --refs --sort=-v:refname "$repo" \
-                      | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed -n '1p' || true)
-                  fi
-                  [ -n "$tag" ] || { echo "::error::Couldn't find a sast-rules release tag"; exit 1; }
-                  echo "Using sast-rules $tag"
-                  echo "SAST rules: sast-rules \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
-
-                  # dist/ holds the assembled rule packs that GitLab's own Semgrep analyzer
-                  # uses, one per original scanner. They're built for each release, so they're
-                  # in the release's zip, not in the git tag.
-                  rules="$RUNNER_TEMP/sast-rules"
-                  project="https://gitlab.com/api/v4/projects/gitlab-org%2Fsecurity-products%2Fsast-rules"
-                  curl -fsSL -o "$rules.zip" "$project/packages/generic/sast-rules/$tag/sast-rules-$tag.zip"
-                  unzip -q "$rules.zip" -d "$rules"
-
-                  # Load every pack whose rules target JavaScript or TypeScript, whatever
-                  # the pack is called, except the EE packs in dist/gitlab/ (paid licence).
-                  mapfile -t packs < <(grep -rlE --include='*.yml' --include='*.yaml' --exclude-dir=gitlab \
-                    -e '^[[:space:]]*-[[:space:]]*"?(javascript|typescript|js|ts)"?[[:space:]]*$' \
-                    -e 'languages:[[:space:]]*\[[^]]*(javascript|typescript|js|ts)' \
-                    "$rules/dist" | sort)
-                  [ "${#packs[@]}" -gt 0 ] || { echo "::error::No JavaScript/TypeScript packs in sast-rules $tag"; exit 1; }
-                  echo "Rule packs:" | tee -a "$GITHUB_STEP_SUMMARY"
-                  for pack in "${packs[@]}"; do
-                    configs+=(--config "$pack")
-                    echo "- \`${pack#"$rules/"}\`" | tee -a "$GITHUB_STEP_SUMMARY"
-                  done
-                  # Your own rules (e.g. party-ownership checks) in .opengrep/
-                  if [ -d .opengrep ]; then configs+=(--config .opengrep); fi
-
-                  # Tests don't ship: tests/ is in OpenGrep's built-in ignore list, and the
-                  # test files beside the code are left out here.
-                  opengrep scan --error \
-                    "${configs[@]}" \
-                    --severity ERROR --severity WARNING \
-                    --jobs 2 --max-memory 2048 \
-                    --exclude '*.test.ts' --exclude '*.test.tsx' \
-                    .
-
-            # 6. Build: bundle the Worker exactly as `deploy` would, without deploying
+            # Bundle the Worker exactly as `deploy` would, without deploying
             - name: Build
               run: bunx wrangler deploy --dry-run --minify --outdir dist
 
-            # 7. Tests
             # `bun run test`, not `bun test`: the latter is Bun's own test runner
             - name: Unit and integration tests (Vitest in workerd)
               run: bun run test --run
 
-            # 8. E2E (Playwright; tests/e2e/server.ts starts the app)
+    # Playwright; tests/e2e/server.ts starts the app
+    e2e:
+        name: E2E tests
+        needs: [changes, checks]
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: ./.github/actions/setup-bun
+
             - name: Install Playwright browsers
               run: bunx playwright install --with-deps chromium firefox webkit
 
@@ -264,3 +218,23 @@ jobs:
                       .wrangler/e2e/results/
                   retention-days: 7
                   if-no-files-found: ignore
+
+    # The one check to require: green when every job passed or wasn't needed
+    result:
+        name: CI
+        if: always()
+        needs: [changes, secrets, checks, supply-chain, sast, build, e2e]
+        runs-on: ubuntu-24.04
+        timeout-minutes: 2
+        steps:
+            - name: Every job passed or wasn't needed
+              env:
+                  RESULTS: ${{ join(needs.*.result, ' ') }}
+              run: |
+                  echo "Job results: $RESULTS"
+                  for result in $RESULTS; do
+                    case "$result" in
+                      success | skipped) ;;
+                      *) echo "::error::A job ended in $result"; exit 1 ;;
+                    esac
+                  done

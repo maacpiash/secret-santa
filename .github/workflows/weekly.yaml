@@ -1,0 +1,26 @@
+# Weekly scans, for what can change without a commit: new CVEs in the dependencies (Grype's
+# database) and new SAST rules (sast-rules "latest", see sast.yaml). Secrets, format, lint,
+# types, build and tests only change with a commit, so ci.yaml covers them on push.
+name: Weekly scans
+
+on:
+    schedule:
+        # Mon 08:17 Sydney, AEDT
+        - cron: '17 21 * * 0'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: weekly-${{ github.ref }}
+    cancel-in-progress: false
+
+jobs:
+    supply-chain:
+        name: Supply chain
+        uses: ./.github/workflows/supply-chain.yaml
+
+    sast:
+        name: SAST
+        uses: ./.github/workflows/sast.yaml

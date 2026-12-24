@@ -1,0 +1,88 @@
+# Supply chain: an SBOM of what actually ships, then its licences, then known CVEs.
+# Reusable: ci.yaml calls it when dependencies or CI change, weekly.yaml every week
+# (new CVEs are published without a commit).
+name: Supply chain
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+env:
+    # Renovate keeps these up to date (see .github/renovate.json).
+    # Grant's bundle check needs cosign 2.5 or newer; renovate.json holds cosign on 2.x
+    # for OpenGrep's installer (see sast.yaml).
+    # renovate: datasource=github-releases depName=sigstore/cosign
+    COSIGN_VERSION: v2.6.6
+    # renovate: datasource=github-releases depName=anchore/grant
+    GRANT_VERSION: v0.8.0
+
+jobs:
+    scan:
+        name: SBOM, licences and CVEs
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            # Cosign lets Grant's installer check its release signature
+            - name: Install Cosign
+              uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+              with:
+                  cosign-release: ${{ env.COSIGN_VERSION }}
+
+            # Official installer, pinned to the release tag, with the Cosign check required (-v)
+            - name: Install Grant
+              run: |
+                  set -euo pipefail
+                  mkdir -p "$HOME/.local/bin"
+                  echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+                  curl -fsSL "https://raw.githubusercontent.com/anchore/grant/${GRANT_VERSION}/install.sh" \
+                    | sh -s -- -v -b "$HOME/.local/bin" "$GRANT_VERSION"
+                  "$HOME/.local/bin/grant" version
+
+            - name: Set up Bun
+              uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  # reads "packageManager": "bun@x.y.z" from package.json
+                  bun-version-file: package.json
+
+            - name: Install production dependencies only (for the SBOM)
+              run: |
+                  set -euo pipefail
+                  mkdir -p "$RUNNER_TEMP/prod"
+                  cp package.json bun.lock "$RUNNER_TEMP/prod/"
+                  cd "$RUNNER_TEMP/prod"
+                  # --omit drops optional and peer packages (drizzle-kit, vite, esbuild...): build
+                  # tools, not shipped. Syft also reads binaries, and esbuild's would add Go
+                  # modules with no licence (github.com/evanw/esbuild, golang.org/x/sys).
+                  bun install --production --frozen-lockfile --ignore-scripts --omit=optional --omit=peer
+
+            - name: Syft (SBOM)
+              env:
+                  # Ask the npm registry for each package's licence. Syft lists the packages
+                  # from bun.lock, and some aren't at the top of node_modules (zod,
+                  # @types/trusted-types), so their package.json can't be read there.
+                  SYFT_JAVASCRIPT_SEARCH_REMOTE_LICENSES: 'true'
+              uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+              with:
+                  path: ${{ runner.temp }}/prod
+                  format: spdx-json
+                  output-file: sbom.spdx.json
+                  upload-artifact: true
+
+            - name: Grant (licence policy in .github/grant.yaml)
+              run: grant check -c .github/grant.yaml sbom.spdx.json
+
+            - name: Grype (known vulnerabilities)
+              uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+              with:
+                  sbom: sbom.spdx.json
+                  fail-build: true
+                  severity-cutoff: high
+                  only-fixed: true # fail only when an upgrade exists
+                  output-format: table
+                  cache-db: true
