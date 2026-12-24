@@ -1,0 +1,6 @@
+{
+	// Type-checks this skill's helpers and the journeys it runs: `bun check -p .agents/skills/verify-secret-santa`.
+	// Node and DOM types, like tests/e2e (the root tsconfig.json covers neither folder).
+	"extends": "../../../tests/e2e/tsconfig.json",
+	"include": ["./*.ts", "../../../.wrangler/verify/journeys/**/*.ts"]
+}
