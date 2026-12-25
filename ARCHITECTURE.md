@@ -44,7 +44,7 @@ src/
     audit.ts                     audit() / auditRefusal(): route events with the user id (and IP on refusals)
     rate-limit.tsx               Workers Rate Limiting bindings: per-IP login, per-address email, per-host invite limits
     security-headers.ts          HSTS, nosniff, Permissions-Policy; the CSP: strict (no scripts), turnstileCsp(nonce) for the login form, inlineScriptCsp(nonce) for the party form, editorCsp(nonce) for the message editor
-    views/layout.tsx             page shell; the header (who's logged in, account menu) for logged-in users
+    views/layout.tsx             page shell; the header (who's logged in, account and log-out buttons) for logged-in users
     views/menu.tsx               Menu: a button that opens a popover of links and form buttons
     views/message-page.tsx       full-page messages (errors, dead links)
   features/

@@ -24,7 +24,7 @@ test.use({ viewport: { width: 375, height: 740 }, isMobile: false })
 const fits = (page: import('@playwright/test').Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-test('the pages fit the screen, and the menus open inside it', async ({ host, newPerson }) => {
+test('the pages fit the screen, and the menus open inside it', async ({ host, newPerson, inbox }) => {
 	const { page } = host
 	const visitor = await newPerson('Visitor')
 	await visitor.page.goto('/login')
@@ -34,8 +34,34 @@ test('the pages fit the screen, and the menus open inside it', async ({ host, ne
 	const path = await createParty(host, unique('A party with quite a long name for a small screen'))
 	expect(await fits(page), 'the party page').toBe(true)
 
+	// A name near the 60-character limit ends in … in the header, and the buttons keep their room.
+	const longName = 'Maximiliana '.repeat(5).trim()
+	const guest = await newPerson(longName, { email: `long-name-${crypto.randomUUID().slice(0, 8)}@example.test` })
+	await guest.page.setViewportSize({ width: 375, height: 740 })
+	await page.getByRole('link', { name: 'Invite by email' }).click()
+	await page.getByLabel('Email addresses, one per line').fill(guest.email)
+	await page.getByRole('button', { name: 'Send invites' }).click()
+	await guest.open(await inbox.link(guest.email, /^\/i\//))
+	await guest.page.getByRole('link', { name: 'Log in or sign up to accept' }).click()
+	await guest.logIn()
+	await guest.page.getByRole('button', { name: 'Join the party' }).click()
+	await guest.page.goto('/')
+	expect(await fits(guest.page), 'the header with a long name').toBe(true)
+	const name = guest.page.getByTitle(longName)
+	expect(await name.evaluate(element => element.scrollWidth > element.clientWidth), 'the name is cut short').toBe(
+		true
+	)
+	for (const button of [
+		guest.page.getByRole('link', { name: 'Your account' }),
+		guest.page.getByRole('button', { name: 'Log out' }),
+	]) {
+		const box = (await button.boundingBox())!
+		expect(box.x + box.width, 'a header button').toBeLessThanOrEqual(375)
+	}
+	await page.goto(path)
+
 	for (const [button, item] of [
-		['Menu ▾', page.getByRole('link', { name: 'Your account' })],
+		['Log out', page.getByRole('button', { name: 'Stay logged in' })],
 		[`Actions for ${host.name}`, page.getByRole('button', { name: 'Make guest' })],
 	] as const) {
 		await page.getByRole('button', { name: button }).click()

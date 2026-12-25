@@ -143,5 +143,7 @@ export async function createParty(host: Person, name: string): Promise<string> {
 	await host.page.getByLabel('Party name', { exact: true }).fill(name)
 	await host.page.getByRole('button', { name: 'Create party' }).click()
 	await expect(host.page.getByRole('heading', { level: 1, name })).toBeVisible()
+	// And the stylesheet: until it applies, the controls for browsers without popovers show too.
+	await host.page.waitForLoadState()
 	return new URL(host.page.url()).pathname
 }

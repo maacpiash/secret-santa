@@ -37,7 +37,6 @@ export async function createAccounts() {
 		await owner.logIn() // a new account: by code
 		await expect(owner.page.getByRole('heading', { name: 'Hi Pat Owner 👋' })).toBeVisible()
 
-		await owner.page.getByRole('button', { name: 'Menu ▾' }).click()
 		await owner.page.getByRole('link', { name: 'Platform' }).click()
 		await owner.page.getByRole('link', { name: 'Organisers', exact: true }).click()
 		await owner.page.getByLabel('Invite an organiser by email').fill(HOST.email)

@@ -41,17 +41,26 @@ const headerOf = (html: string) => /<header class="site-header">[\s\S]*?<\/heade
 describe('the site header', () => {
 	const db = testDb()
 
-	it('says who is logged in, with a menu to their account and to log out', async () => {
+	it('says who is logged in, with buttons for their account and to log out', async () => {
 		const cookie = await sessionCookie(emailOf(await createUser(db, 'user', 'Ann <b>Smith</b>')))
 		const res = await get('/', cookie)
 		expect(res.headers.get('content-security-policy')).toBe(STRICT_CSP)
 		const html = await res.text()
 		const header = headerOf(html)
-		expect(header).toContain('Logged in as <strong>Ann &lt;b&gt;Smith&lt;/b&gt;</strong>')
-		expect(header).toMatch(/<button type="button" class="menu-button" popovertarget="account-menu"/)
-		expect(header).toContain('<div id="account-menu" popover="auto" class="menu-list">')
-		expect(header).toContain('<a href="/account">Your account</a>')
-		expect(header).toContain('<form method="post" action="/logout"><button type="submit">Log out</button></form>')
+		expect(header).toContain(
+			'<span class="logged-in-as" title="Ann &lt;b&gt;Smith&lt;/b&gt;">Logged in as <strong>Ann &lt;b&gt;Smith&lt;/b&gt;</strong>'
+		)
+		expect(header).toContain('<a href="/account" class="icon-button" aria-label="Your account"')
+		expect(header).not.toContain('class="menu-button"')
+		// Log out asks first, in a popover; without the Popover API, the plain form logs out at once.
+		expect(header).toContain('popovertarget="logout-dialog" aria-label="Log out"')
+		expect(header).toContain('<dialog id="logout-dialog" popover="auto" aria-labelledby="logout-dialog-title">')
+		expect(header).toContain(
+			'<form method="post" action="/logout"><button class="primary" type="submit">Log out</button></form>'
+		)
+		expect(header).toMatch(
+			/<form method="post" action="\/logout" class="inline without-popover"><button type="submit"/
+		)
 		expect(header).not.toContain('/platform')
 		expect(html).not.toContain('<script')
 	})
@@ -59,7 +68,9 @@ describe('the site header', () => {
 	it('is on every page, links to Platform for the platform owner only', async () => {
 		const owner = await sessionCookie((await platformOwner(db)).email)
 		for (const path of ['/', '/account', '/platform']) {
-			expect(headerOf(await (await get(path, owner)).text())).toContain('<a href="/platform">Platform</a>')
+			expect(headerOf(await (await get(path, owner)).text())).toContain(
+				'<a href="/platform" class="icon-button" aria-label="Platform"'
+			)
 		}
 		const organiser = await sessionCookie(emailOf(await createUser(db, 'organiser')))
 		expect(headerOf(await (await get('/', organiser)).text())).not.toContain('/platform')
