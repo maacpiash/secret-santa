@@ -74,6 +74,9 @@ export class Person {
 		}
 		await page.getByRole('button', { name: 'Continue', exact: true }).click()
 		await expect(page.getByRole('banner')).toContainText(`Logged in as ${this.name}`)
+		// And the rest of the page: going on before it loads cancels its stylesheet, which WebKit
+		// reports as a failed request.
+		await page.waitForLoadState()
 	}
 
 	/** Opens a link from an email, as clicking it would. */

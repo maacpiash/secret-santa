@@ -24,7 +24,7 @@ test.use({ viewport: { width: 375, height: 740 }, isMobile: false })
 const fits = (page: import('@playwright/test').Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-test('the pages fit the screen, and the menus open inside it', async ({ host, newPerson, inbox }) => {
+test('the pages fit the screen, and the menus open inside it', async ({ host, newPerson }) => {
 	const { page } = host
 	const visitor = await newPerson('Visitor')
 	await visitor.page.goto('/login')
@@ -38,13 +38,13 @@ test('the pages fit the screen, and the menus open inside it', async ({ host, ne
 	const longName = 'Maximiliana '.repeat(5).trim()
 	const guest = await newPerson(longName, { email: `long-name-${crypto.randomUUID().slice(0, 8)}@example.test` })
 	await guest.page.setViewportSize({ width: 375, height: 740 })
-	await page.getByRole('link', { name: 'Invite by email' }).click()
-	await page.getByLabel('Email addresses, one per line').fill(guest.email)
-	await page.getByRole('button', { name: 'Send invites' }).click()
-	await guest.open(await inbox.link(guest.email, /^\/i\//))
-	await guest.page.getByRole('link', { name: 'Log in or sign up to accept' }).click()
+	// Signed up through the share link, not an invite: invites share the host's 5 sends a minute
+	// with party.spec.ts, in every browser.
+	await page.getByRole('button', { name: 'Create a share link' }).click()
+	const shareLink = await page.getByRole('textbox', { name: 'Share link' }).inputValue()
+	await guest.open(new URL(shareLink).pathname)
+	await guest.page.getByRole('link', { name: 'Log in or sign up to join' }).click()
 	await guest.logIn()
-	await guest.page.getByRole('button', { name: 'Join the party' }).click()
 	await guest.page.goto('/')
 	expect(await fits(guest.page), 'the header with a long name').toBe(true)
 	const name = guest.page.getByTitle(longName)
