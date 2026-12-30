@@ -10,18 +10,18 @@ _Avoid_: admin, superuser
 
 **Organiser**:
 An account the **Platform owner** has allowed to create **Parties**.
-_Avoid_: creator, host
+_Avoid_: creator, host (that's a role in a **Party**; an organiser needn't hold it)
 
 **Member**:
-A person's place in a **Party**, as an **Owner** or a **Guest**: pending until approved, and removed once they leave or are taken out.
+A person's place in a **Party**, as a **Host** or a **Guest**: pending until approved, and removed once they leave or are taken out.
 _Avoid_: participant (that's narrower), attendee
 
-**Owner**:
+**Host**:
 A **Member** who runs a **Party**. A party can have several (the extra ones are co-hosts) and always keeps at least one.
-_Avoid_: host, admin, organiser
+_Avoid_: owner (easily confused with the **Platform owner**), admin, organiser
 
 **Guest**:
-A **Member** who isn't an **Owner**.
+A **Member** who isn't a **Host**.
 
 **Participant**:
 An approved **Member** who is in the **Draw**. Members can sit it out.
@@ -34,7 +34,7 @@ One gift swap, with its **Members**, budget, swap date and **Draw**. It's open (
 _Avoid_: group, event, exchange
 
 **Party message**:
-An email the **Owners** can reword for their **Party**, such as the invite or the draw announcement.
+An email the **Hosts** can reword for their **Party**, such as the invite or the draw announcement.
 _Avoid_: template
 
 ## Invites and links
@@ -59,7 +59,7 @@ To take back an **Open invite**, so its link stops working.
 _Avoid_: cancel (that's for a **Draw**), delete
 
 **Share link**:
-A **Party**'s one link for group chats. Anyone with it can ask to join, and an **Owner** approves them.
+A **Party**'s one link for group chats. Anyone with it can ask to join, and a **Host** approves them.
 _Avoid_: join link, party link
 
 ## The draw
@@ -85,7 +85,7 @@ Two **Participants** who mustn't draw each other, such as a couple.
 _Avoid_: restriction, block
 
 **Drop-out**:
-Someone leaving a drawn **Party**: they leave, an **Owner** removes them, or they delete their account.
+Someone leaving a drawn **Party**: they leave, a **Host** removes them, or they delete their account.
 _Avoid_: leaver (for the event)
 
 **Takeover**:
