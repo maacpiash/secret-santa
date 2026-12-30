@@ -60,7 +60,7 @@ Hosts write the invite email, the draw email and a note on the reveal page in th
 
 ### 9. Deploy
 
-Custom Domain, secrets, remote migrations, Google redirect URI, `pia.sh/santa`. See [deployment.md](deployment.md).
+Custom Domain, secrets, remote migrations, Google redirect URI. See [deployment.md](deployment.md).
 
 ## Later
 

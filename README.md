@@ -2,7 +2,7 @@
 
 A small web app for running Secret Santa parties with friends. Hosts create a party, invite people by email or with a shareable link, approve who joins, lock the party and run the draw. Each guest logs in to see only their own recipient.
 
-Live at **https://santa.ahadchowdhury.com** (short link: `pia.sh/santa`).
+Live at **https://santa.ahadchowdhury.com**.
 
 ## How it works
 
