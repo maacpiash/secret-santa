@@ -197,6 +197,16 @@ jobs:
                   retention-days: 7
                   if-no-files-found: ignore
 
+            # For the README's coverage badge. An upload that fails doesn't fail CI: the thresholds
+            # in vitest.config.ts are the gate.
+            - name: Upload coverage to Codecov
+              if: ${{ !cancelled() }}
+              uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+              with:
+                  token: ${{ secrets.CODECOV_TOKEN }}
+                  files: .wrangler/coverage/lcov.info
+                  disable_search: true
+
     # Playwright; tests/e2e/server.ts starts the app
     e2e:
         name: E2E tests

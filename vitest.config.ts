@@ -60,7 +60,7 @@ export default defineConfig(async () => {
 				provider: 'istanbul' as const,
 				include: ['src/**/*.{ts,tsx}'],
 				exclude: ['src/**/*.test.{ts,tsx}', 'src/infrastructure/data/auth-schema.ts'],
-				reporter: ['text-summary', 'html'],
+				reporter: ['text-summary', 'html', 'lcovonly'], // lcov.info: for Codecov, in CI
 				reportsDirectory: '.wrangler/coverage',
 				// The bar for each: a change that drops one below it fails the run (and CI).
 				thresholds: { statements: 95, branches: 95, functions: 95, lines: 95 },
