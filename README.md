@@ -65,3 +65,6 @@ To log in the first time, use the address in `PLATFORM_OWNER_EMAIL`. That accoun
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the code is organised and why
 - [AGENTS.md](AGENTS.md): short index and hard rules for AI coding agents (`CLAUDE.md` imports it)
 - [docs/](docs/): product rules, data model, auth, development, testing, deployment, roadmap and decisions
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to help, and the checks a change must pass
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how people in the project treat each other, and how to report it when they don't
+- [SECURITY.md](SECURITY.md): how to report a security problem privately

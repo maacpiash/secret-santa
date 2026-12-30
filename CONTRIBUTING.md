@@ -4,6 +4,8 @@ Thanks for wanting to help. Secret Santa is a small app that one person maintain
 
 **Found a security problem?** Don't open an issue. Report it privately, as [SECURITY.md](SECURITY.md) explains.
 
+Everyone taking part, in issues, pull requests and reviews, follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Before you start
 
 - **Bugs:** open an issue with what you did, what you expected and what happened instead. A failing test is the best bug report there is.
