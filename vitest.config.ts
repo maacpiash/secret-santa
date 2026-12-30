@@ -55,6 +55,16 @@ export default defineConfig(async () => {
 			// `bun test`'s stand-in, which runs this suite (bunfig.toml), and the Playwright specs
 			// (`bun run test:e2e`): not Vitest's.
 			exclude: [...configDefaults.exclude, 'tests/bun/**', 'tests/e2e/**'],
+			// `bun run test:coverage`. Istanbul, because workerd has no V8 coverage.
+			coverage: {
+				provider: 'istanbul' as const,
+				include: ['src/**/*.{ts,tsx}'],
+				exclude: ['src/**/*.test.{ts,tsx}', 'src/infrastructure/data/auth-schema.ts'],
+				reporter: ['text-summary', 'html'],
+				reportsDirectory: '.wrangler/coverage',
+				// The bar for each: a change that drops one below it fails the run (and CI).
+				thresholds: { statements: 95, branches: 95, functions: 95, lines: 95 },
+			},
 		},
 	}
 })

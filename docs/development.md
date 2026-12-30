@@ -55,6 +55,7 @@ The docs assume these exist:
   "typecheck": "bun check && bun check -p tests/e2e",
   "lint": "bun lint --max-warnings=0",
   "test": "vitest",
+  "test:coverage": "vitest run --coverage",
   "test:e2e": "playwright test -c tests/e2e",
   "auth:generate": "auth generate --config scripts/auth-cli.ts --adapter drizzle --dialect sqlite --output src/infrastructure/data/auth-schema.ts --yes",
   "db:generate": "drizzle-kit generate",
@@ -77,6 +78,7 @@ After adding, removing or upgrading a dependency, run `bun run notices` to rewri
 | Type-check | `bun run typecheck` |
 | Lint | `bun run lint` (`bun lint --fix` fixes what it can; the rules are in `bunfig.toml`) |
 | Tests | `bun run test` |
+| Test coverage | `bun run test:coverage` (open `.wrangler/coverage/index.html`) |
 | End-to-end tests (real browsers, port 8788) | `bun run test:e2e` |
 | Query local DB | `bunx wrangler d1 execute santa --local --command "select email, role from user"` |
 | Reset local DB | Delete `.wrangler/state`, then `bun run db:migrate:local` |

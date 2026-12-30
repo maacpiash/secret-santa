@@ -11,6 +11,7 @@
     "typecheck": "bun check && bun check -p tests/e2e",
     "lint": "bun lint --max-warnings=0",
     "test": "vitest",
+    "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test -c tests/e2e",
     "auth:generate": "auth generate --config scripts/auth-cli.ts --adapter drizzle --dialect sqlite --output src/infrastructure/data/auth-schema.ts --yes",
     "db:generate": "drizzle-kit generate",

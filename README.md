@@ -46,6 +46,7 @@ To log in the first time, use the address in `PLATFORM_OWNER_EMAIL`. That accoun
 | `bun run typecheck` | `bun check` for the app and for the end-to-end tests |
 | `bun run lint` | `bun lint` with the rules that need types; fails on warnings too |
 | `bun run test` | Vitest (tests run inside workerd) |
+| `bun run test:coverage` | The same tests, with a coverage report in `.wrangler/coverage/` |
 | `bun run test:e2e` | Playwright: Chromium, Firefox and WebKit against `wrangler dev` on port 8788 |
 | `bun run cf-typegen` | Regenerate `worker-configuration.d.ts` after changing `wrangler.jsonc` |
 | `bun run auth:generate` | Regenerate Better Auth's tables after changing its options |

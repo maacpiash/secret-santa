@@ -184,9 +184,18 @@ jobs:
             - name: Build
               run: bunx wrangler deploy --dry-run --minify --outdir dist
 
-            # `bun run test`, not `bun test`: the latter is Bun's own test runner
+            # `bun run test:coverage`, not `bun test`: the latter is Bun's own test runner
             - name: Unit and integration tests (Vitest in workerd)
-              run: bun run test --run
+              run: bun run test:coverage
+
+            - name: Upload coverage report
+              if: ${{ !cancelled() }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: coverage-report
+                  path: .wrangler/coverage/
+                  retention-days: 7
+                  if-no-files-found: ignore
 
     # Playwright; tests/e2e/server.ts starts the app
     e2e:
