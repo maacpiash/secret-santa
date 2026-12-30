@@ -1,4 +1,9 @@
-# Secret Santa • [![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/maacpiash/secret-santa/ci.yaml?style=flat-square&logo=github&label=CI)](https://github.com/maacpiash/secret-santa/actions/workflows/ci.yaml) [![Test coverage](https://img.shields.io/codecov/c/github/maacpiash/secret-santa?style=flat-square&logo=codecov&label=coverage)](https://app.codecov.io/gh/maacpiash/secret-santa) [![Deployed on Cloudflare Workers](https://img.shields.io/badge/platform-Workers-F38020?style=flat-square&logo=cloudflare)](https://santa.ahadchowdhury.com)
+# Secret Santa
+
+[![Build and Deploy CI Status](https://img.shields.io/github/actions/workflow/status/maacpiash/secret-santa/ci.yaml?style=flat-square&logo=github&label=Check%2C%20Build%2C%20Test)](https://github.com/maacpiash/secret-santa/actions/workflows/ci.yaml)
+[![Weekly SAST and Supply Chain CI Status](https://img.shields.io/github/actions/workflow/status/maacpiash/secret-santa/weekly.yaml?style=flat-square&logo=github&label=SAST%2C%20Supply%20chain)](https://github.com/maacpiash/secret-santa/actions/workflows/weekly.yaml)
+[![Test coverage](https://img.shields.io/codecov/c/github/maacpiash/secret-santa?style=flat-square&logo=codecov&label=coverage)](https://app.codecov.io/gh/maacpiash/secret-santa)
+[![Deployed on Cloudflare Workers](https://img.shields.io/badge/Platform-Workers-F38020?style=flat-square&logo=cloudflare)](https://santa.ahadchowdhury.com)
 
 A small web app for running Secret Santa parties with friends. Hosts create a party, invite people by email or with a shareable link, approve who joins, lock the party and run the draw. Each guest logs in to see only their own recipient.
 
