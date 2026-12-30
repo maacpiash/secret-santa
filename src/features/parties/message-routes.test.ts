@@ -167,7 +167,18 @@ describe('the editor page', () => {
 		).toBe(403)
 		expect((await request(`/parties/${partyId}/messages/draw/reset`, { cookie: guest, form: {} })).status).toBe(403)
 		expect(await stored(db, partyId, 'draw_email')).toBeUndefined()
-		expect((await request(`/parties/${partyId}/messages/nope`, { cookie: (await hostOf(db)).cookie })).status).toBe(
+		const host = (await hostOf(db)).cookie
+		const nope = `/parties/${partyId}/messages/nope`
+		for (const [path, form] of [
+			[nope, undefined],
+			[nope, { intent: 'save' }],
+			[`${nope}/preview`, {}],
+			[`${nope}/reset`, undefined],
+			[`${nope}/reset`, {}],
+		] as const)
+			expect((await request(path, { cookie: host, form })).status, path).toBe(404)
+		// A stranger's draft with mistakes in it gets the same answer as a good one.
+		expect((await save(partyId, 'draw', stranger, { subject: '', button_label: '', body_html: '' })).status).toBe(
 			404
 		)
 	})
@@ -208,6 +219,19 @@ describe('saving', () => {
 		expect(textOf(await (await request(res.headers.get('location')!, { cookie })).text())).toContain(
 			"Saved. It's used from now on."
 		)
+	})
+
+	it('names a missing button label, and every placeholder it doesn’t know', async () => {
+		const { partyId, cookie } = await hostOf(db)
+		const res = await save(partyId, 'draw', cookie, {
+			subject: 'Drawn',
+			button_label: '',
+			body_html: '<div>{{nope}} and {{nah}}</div>',
+		})
+		expect(res.status).toBe(400)
+		const text = textOf(await res.text())
+		expect(text).toContain("{{nope}}, {{nah}} aren't placeholders.")
+		expect(text).toContain("Write the button's words.")
 	})
 
 	it('takes the plain text box without JavaScript', async () => {
@@ -313,6 +337,19 @@ describe('preview, test and reset', () => {
 		}
 	})
 
+	it('sends tests and no-script previews for hosts only, and has no test for the reveal page', async () => {
+		const { owner, partyId, cookie } = await hostOf(db)
+		const guest = await sessionCookie(emailOf(await addMember(db, partyId)))
+		const draft = { subject: 'Hi', button_label: 'Go', body_html: '<div>Hi</div>' }
+		for (const intent of ['test', 'preview'])
+			expect((await save(partyId, 'invite', guest, { intent, ...draft })).status, intent).toBe(403)
+
+		// The reveal page isn't an email: asking for a test just previews it.
+		const reveal = await save(partyId, 'reveal', cookie, { intent: 'test', body_html: '<div>Hi</div>' })
+		expect(reveal.status).toBe(200)
+		expect(await db.select().from(messageTestSends).where(eq(messageTestSends.userId, owner.id)).all()).toEqual([])
+	})
+
 	it('previews a draft on the page without JavaScript, saving nothing', async () => {
 		const { partyId, cookie } = await hostOf(db)
 		const res = await save(partyId, 'draw', cookie, {
@@ -349,6 +386,31 @@ describe('preview, test and reset', () => {
 			await db.select().from(messageTestSends).where(eq(messageTestSends.userId, owner.id)).all()
 		).toHaveLength(HOURLY_TEST_EMAILS)
 		expect(await stored(db, partyId, 'invite_email')).toBeUndefined()
+	})
+
+	it('previews an empty reveal note as nothing extra on the page', async () => {
+		const { partyId, cookie } = await hostOf(db)
+		const res = await save(partyId, 'reveal', cookie, { intent: 'preview', body_html: '' })
+		const text = textOf(await res.text())
+		expect(text).toContain("Nothing: the page shows only who they're buying for.")
+		expect(text).toContain("as their recipient's")
+	})
+
+	it('lists the defaults on a drawn party as they are, and which can’t change now', async () => {
+		const { owner, partyId } = await createDrawnPartyOf(db, 3)
+		const text = textOf(
+			await (
+				await request(`/parties/${partyId}/messages`, { cookie: await sessionCookie(emailOf(owner)) })
+			).text()
+		)
+		expect(text).toContain('None yet') // the reveal page's note
+		expect(text).toContain("The default · can't change now")
+	})
+
+	it('won’t reset a message once it has gone out', async () => {
+		const { owner, partyId } = await createDrawnPartyOf(db, 3)
+		const cookie = await sessionCookie(emailOf(owner))
+		expect((await request(`/parties/${partyId}/messages/draw/reset`, { cookie, form: {} })).status).toBe(409)
 	})
 
 	it('goes back to the default, confirmed on a page without the Popover API', async () => {

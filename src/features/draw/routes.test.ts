@@ -20,7 +20,15 @@
 import { exports } from 'cloudflare:workers'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { addMember, createPartyOf, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
+import {
+	addMember,
+	createDrawnPartyOf,
+	createPartyOf,
+	emailOf,
+	sessionCookie,
+	setPartyStatus,
+	testDb,
+} from '../../../tests/fixtures'
 import { user } from '../../infrastructure/data/auth-schema'
 import { assignments, parties } from '../../infrastructure/data/schema'
 
@@ -135,5 +143,82 @@ describe("who can't draw whom (HTTP)", () => {
 
 		expect((await send(`${base}/remove`, host, form(guests[1].id, guests[0].id))).status).toBe(303)
 		expect(await (await get(base, host)).text()).toContain('Nobody yet')
+	})
+})
+
+describe('host controls that change nothing, and guests trying them', () => {
+	const db = testDb()
+	const send = (path: string, cookie: string, form: Record<string, string>) =>
+		exports.default.fetch(
+			new Request(`${BASE}${path}`, {
+				method: 'POST',
+				headers: { cookie, origin: BASE, 'content-type': 'application/x-www-form-urlencoded' },
+				body: new URLSearchParams(form),
+				redirect: 'manual',
+			})
+		)
+
+	it('locking or unlocking twice just goes back to the party', async () => {
+		const { owner, partyId } = await createPartyOf(db, 3)
+		const host = await sessionCookie(emailOf(owner))
+		for (const action of ['unlock', 'lock', 'lock', 'unlock', 'unlock']) {
+			const res = await post(`/parties/${partyId}/${action}`, host)
+			expect(res.status, action).toBe(303)
+			expect(res.headers.get('location'), action).toBe(`/parties/${partyId}`)
+		}
+	})
+
+	it("keeps guests from unlocking, the draw's confirmation page and removing exclusions", async () => {
+		const { partyId, guests } = await createPartyOf(db, 3)
+		const guest = await sessionCookie(emailOf(guests[0]))
+		expect((await post(`/parties/${partyId}/unlock`, guest)).status).toBe(403)
+		expect((await get(`/parties/${partyId}/draw`, guest)).status).toBe(403)
+		const pair = { a: guests[0].id, b: guests[1].id }
+		expect((await send(`/parties/${partyId}/exclusions/remove`, guest, pair)).status).toBe(403)
+	})
+
+	it('says why a pair was refused, and takes an exclusion that is already there, or never was, in its stride', async () => {
+		const { owner, partyId, guests } = await createPartyOf(db, 3)
+		const host = await sessionCookie(emailOf(owner))
+		const base = `/parties/${partyId}/exclusions`
+
+		const same = await send(base, host, { a: guests[0].id, b: guests[0].id })
+		expect(await same.text()).toContain('Pick two different people.')
+		const stranger = await send(base, host, { a: guests[0].id, b: crypto.randomUUID() })
+		expect(stranger.status).toBe(400)
+		expect(await stranger.text()).toContain('Pick two people who are in the party.')
+
+		const pair = { a: guests[0].id, b: guests[1].id }
+		for (const path of [base, base, `${base}/remove`, `${base}/remove`])
+			expect((await send(path, host, pair)).headers.get('location'), path).toBe(base)
+		expect(await (await get(base, host)).text()).toContain('Nobody yet')
+	})
+})
+
+describe('the draw pages, as they read', () => {
+	const db = testDb()
+
+	it("confirms the draw only for a locked party, and says when there aren't enough people", async () => {
+		const { owner, partyId } = await createPartyOf(db, 2)
+		const host = await sessionCookie(emailOf(owner))
+		expect((await get(`/parties/${partyId}/draw`, host)).status).toBe(409) // still open
+		await setPartyStatus(db, partyId, 'locked')
+		const few = await get(`/parties/${partyId}/draw`, host)
+		expect(await few.text()).toContain('people need to be in the draw; there are 2')
+		expect(await (await get(`/parties/${partyId}/exclusions`, host)).text()).toContain(
+			'The party is locked, so this list'
+		)
+
+		const drawn = await createDrawnPartyOf(db, 3)
+		const res = await get(`/parties/${drawn.partyId}/draw`, await sessionCookie(emailOf(drawn.owner)))
+		expect(res.status).toBe(409)
+		expect(await res.text()).toContain('Already drawn')
+	})
+
+	it('shows a budget that was never set as not set', async () => {
+		const { partyId, guests } = await createDrawnPartyOf(db, 3)
+		await db.update(parties).set({ budgetCents: null }).where(eq(parties.id, partyId))
+		const html = await (await get(`/parties/${partyId}/recipient`, await sessionCookie(emailOf(guests[0])))).text()
+		expect(html).toMatch(/Budget<\/dt>\s*<dd>\s*Not set/)
 	})
 })

@@ -20,7 +20,7 @@
 import { exports } from 'cloudflare:workers'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { createDrawnPartyOf, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
+import { createDrawnPartyOf, createPartyOf, createUser, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
 import type { PartyId } from '../../domain/types'
 import { parties } from '../../infrastructure/data/schema'
 import { STRICT_CSP } from '../../presentation/security-headers'
@@ -100,5 +100,19 @@ describe('editing a drawn party', () => {
 			(await request(`/parties/${partyId}`, { cookie: guest, form: { budget: '1', swapDate: '' } })).status
 		).toBe(403)
 		expect((await stored(partyId))?.budgetCents).toBe(5000)
+	})
+})
+
+describe('editing an open party, for hosts only', () => {
+	const db = testDb()
+
+	it("is a 404 for someone outside the party, and refuses a guest's full form", async () => {
+		const { partyId, guests } = await createPartyOf(db, 3)
+		const stranger = await sessionCookie(emailOf(await createUser(db)))
+		expect((await request(`/parties/${partyId}/edit`, { cookie: stranger })).status).toBe(404)
+
+		const guest = await sessionCookie(emailOf(guests[0]))
+		const form = { name: 'Renamed', budget: '10', swapDate: '', emailName: 'renamed' }
+		expect((await request(`/parties/${partyId}`, { cookie: guest, form })).status).toBe(403)
 	})
 })

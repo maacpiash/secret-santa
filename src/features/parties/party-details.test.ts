@@ -157,6 +157,14 @@ describe('email name', () => {
 	})
 })
 
+describe('reservedEmailNames', () => {
+	it('reserves the built-in names, and any extra ones, lowercased', () => {
+		expect(reservedEmailNames().has('postmaster')).toBe(true)
+		expect(reservedEmailNames(['Santa']).has('santa')).toBe(true)
+		expect(reservedEmailNames().has('santa')).toBe(false)
+	})
+})
+
 describe('emailNameFor (the address shown under the field)', () => {
 	const reserved = reservedEmailNames(['Santa'])
 

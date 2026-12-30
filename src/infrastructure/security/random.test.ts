@@ -37,3 +37,14 @@ describe('cryptoRandomInt', () => {
 		expect(() => cryptoRandomInt(max)).toThrow(RangeError)
 	})
 })
+
+describe('cryptoRandomInt, for a range that 2^32 is not a multiple of', () => {
+	it('throws away draws past the last whole multiple, so every result stays in range', () => {
+		// Just over half of 2^32: about half the raw draws are past the last multiple and drawn again.
+		const max = 2 ** 31 + 1
+		for (let i = 0; i < 64; i++) {
+			const n = cryptoRandomInt(max)
+			expect(Number.isInteger(n) && n >= 0 && n < max).toBe(true)
+		}
+	})
+})

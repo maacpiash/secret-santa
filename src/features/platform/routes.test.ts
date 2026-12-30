@@ -20,6 +20,7 @@ import { exports } from 'cloudflare:workers'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import {
+	addMember,
 	captureMailer,
 	createTestParty,
 	createUser,
@@ -28,8 +29,10 @@ import {
 	sessionCookie,
 	testDb,
 } from '../../../tests/fixtures'
+import type { IsoDate } from '../../domain/types'
 import { user } from '../../infrastructure/data/auth-schema'
 import type { Db } from '../../infrastructure/data/client'
+import { invites, parties, partyMembers } from '../../infrastructure/data/schema'
 import { STRICT_CSP } from '../../presentation/security-headers'
 import { isEligibleToSignUp } from '../auth/sign-up-eligibility' // a test may reach across features
 import { inviteOrganiser } from './invite-organiser'
@@ -120,6 +123,67 @@ describe('/platform', () => {
 		const bad = await request('/platform/organisers/invite', { cookie, form: { email: 'not an email' } })
 		expect(bad.status).toBe(400)
 		expect(await bad.text()).toContain('look like an email address.')
+
+		const empty = await request('/platform/organisers/invite', { cookie, form: { email: '  ' } })
+		expect(empty.status).toBe(400)
+		expect(await empty.text()).toContain('Enter an email address.')
+	})
+
+	it('resends and revokes an invite, and says so once it’s gone', async () => {
+		const cookie = await ownerCookie(db)
+		const { inviteId } = await inviteToken(db, `resend-${crypto.randomUUID()}@example.test`)
+		const invitePath = `/platform/organisers/invites/${inviteId}`
+
+		const resent = await request(`${invitePath}/resend`, { cookie, form: {} })
+		expect(resent.headers.get('location')).toBe('/platform/organisers?done=resent')
+		const revoked = await request(`${invitePath}/revoke`, { cookie, form: {} })
+		expect(revoked.headers.get('location')).toBe('/platform/organisers?done=revoked')
+
+		for (const action of ['resend', 'revoke']) {
+			const gone = await request(`${invitePath}/${action}`, { cookie, form: {} })
+			expect(gone.status, action).toBe(404)
+			expect(await gone.text(), action).toContain('Invite not found')
+		}
+	})
+
+	it("says so when the person to remove isn't an organiser", async () => {
+		const someone = await createUser(db)
+		const cookie = await ownerCookie(db)
+		for (const form of [undefined, {}]) {
+			const res = await request(`/platform/organisers/${someone.id}/remove`, { cookie, form })
+			expect(res.status).toBe(404)
+			expect(await res.text()).toContain('Not an organiser')
+		}
+	})
+
+	it('lists a party’s swap date and who’s waiting, links parties the owner is in, and marks expired invites', async () => {
+		const { partyId } = await createTestParty(db, 'Waiting party')
+		await db
+			.update(parties)
+			.set({ swapDate: '2026-12-20' as IsoDate })
+			.where(eq(parties.id, partyId))
+		await addMember(db, partyId, { status: 'pending' })
+		const owner = await platformOwner(db)
+		await db.insert(partyMembers).values({
+			partyId,
+			userId: owner.actor.id,
+			role: 'guest',
+			status: 'approved',
+			source: 'link',
+			joinedAt: new Date(),
+			approvedAt: new Date(),
+		})
+		const { inviteId } = await inviteToken(db, `late-${crypto.randomUUID()}@example.test`)
+		await db
+			.update(invites)
+			.set({ expiresAt: new Date(Date.now() - 1000) })
+			.where(eq(invites.id, inviteId))
+
+		const cookie = await ownerCookie(db)
+		const overview = await (await request('/platform', { cookie })).text()
+		expect(overview).toMatch(/Waiting party[\s\S]*· Sun, 20 Dec 2026[\s\S]*1 waiting for approval/)
+		expect(overview).toContain(`<a href="/parties/${partyId}">`)
+		expect(await (await request('/platform/organisers', { cookie })).text()).toMatch(/·\s*expired/)
 	})
 
 	it('shows nothing for a notice it doesn’t know', async () => {
@@ -168,6 +232,17 @@ describe('/o/:token', () => {
 		const res = await request('/o/not-a-real-token')
 		expect(res.status).toBe(404)
 		expect(res.headers.getSetCookie()).toEqual([])
+	})
+
+	it('says so when the invite has expired', async () => {
+		const { token, inviteId } = await inviteToken(db, `late-${crypto.randomUUID()}@example.test`)
+		await db
+			.update(invites)
+			.set({ expiresAt: new Date(Date.now() - 1000) })
+			.where(eq(invites.id, inviteId))
+		const res = await request(`/o/${token}`)
+		expect(res.status).toBe(410)
+		expect(await res.text()).toContain('Invite expired')
 	})
 
 	it('makes the invited person an organiser, who can then create a party', async () => {

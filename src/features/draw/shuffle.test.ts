@@ -86,6 +86,11 @@ describe('drawLoop', () => {
 })
 
 describe('drawLoopAvoiding', () => {
+	it('refuses fewer than two people, or anyone twice', () => {
+		expect(() => drawLoopAvoiding(['Ann'], cryptoRandomInt, () => true)).toThrow(RangeError)
+		expect(() => drawLoopAvoiding(['Ann', 'Bob', 'Ann'], cryptoRandomInt, () => true)).toThrow(RangeError)
+	})
+
 	const couples = (n: number) =>
 		Array.from({ length: n / 2 }, (_, i) => ({ userA: `p${2 * i}`, userB: `p${2 * i + 1}` }))
 

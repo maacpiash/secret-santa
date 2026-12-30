@@ -222,3 +222,17 @@ describe('previewInvite', () => {
 		expect(await previewInvite({ db }, null, token)).toEqual({ ok: false, error: 'party_not_open' })
 	})
 })
+
+describe('acceptInvite, twice at once', () => {
+	it('lets both tabs through when the invitee accepts in two at once', async () => {
+		const { owner, partyId } = await createTestParty(db)
+		const friend = await createUser(db)
+		const token = await inviteByEmail(db, owner, partyId, emailOf(friend))
+		const results = await Promise.all([acceptInvite({ db }, friend, token), acceptInvite({ db }, friend, token)])
+		expect(results).toEqual([
+			{ ok: true, value: { partyId } },
+			{ ok: true, value: { partyId } },
+		])
+		expect((await getMember(db, partyId, friend.id))?.status).toBe('approved')
+	})
+})

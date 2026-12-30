@@ -256,6 +256,20 @@ describe('POST /account/google/unlink', () => {
 		return { me, cookie }
 	}
 
+	it('goes back to the account page when there is no Google account to unlink, and says when one was', async () => {
+		const cookie = await sessionCookie(emailOf(await createUser(db)))
+		expect((await request('/account/google/unlink', { method: 'POST', cookie })).headers.get('location')).toBe(
+			'/account'
+		)
+		const page = await (await request('/account?google=unlinked', { cookie })).text()
+		expect(page).toContain('Google is unlinked. You can still log in with your email.')
+	})
+
+	it('says Google is linked when it doesn’t know the Google address', async () => {
+		const { cookie } = await withGoogle()
+		expect(await (await request('/account', { cookie })).text()).toMatch(/<dt>Google<\/dt>\s*<dd>Linked<\/dd>/)
+	})
+
 	it('unlinks Google, even though it was the only account row (email login still works)', async () => {
 		const { me, cookie } = await withGoogle()
 		const res = await request('/account/google/unlink', { method: 'POST', cookie })

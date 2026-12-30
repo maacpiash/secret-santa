@@ -19,6 +19,7 @@
 // refreshing it neither shows the link again nor makes another one.
 import { exports } from 'cloudflare:workers'
 import { eq } from 'drizzle-orm'
+import { serializeSigned } from 'hono/utils/cookie'
 import { describe, expect, it } from 'vitest'
 import { cookiesFrom, joinCookies } from '../../../tests/fake-google'
 import { createPartyOf, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
@@ -92,5 +93,50 @@ describe('making a share link', () => {
 		const page = await request(`/parties/${partyId}`, { cookie: joinCookies(guest, cookiesFrom(made)) })
 		expect(shownLink(await page.text())).toBeUndefined()
 		expect((await request(`/parties/${partyId}/share-link`, { cookie: guest, form: {} })).status).toBe(403)
+		expect((await request(`/parties/${partyId}/share-link/disable`, { cookie: guest, form: {} })).status).toBe(403)
+	})
+})
+
+describe('making a share link over https', () => {
+	const db = testDb()
+
+	it('carries it to the party page in a __Host- cookie, read once and then cleared', async () => {
+		const { owner, partyId } = await createPartyOf(db, 3)
+		const session = await sessionCookie(emailOf(owner))
+		const https = (path: string, cookie: string, form?: Record<string, string>) =>
+			exports.default.fetch(
+				new Request(`https://localhost:8787${path}`, {
+					method: form ? 'POST' : 'GET',
+					headers: { cookie, origin: 'https://localhost:8787' },
+					body: form ? new URLSearchParams(form) : undefined,
+					redirect: 'manual',
+				})
+			)
+
+		const made = await https(`/parties/${partyId}/share-link`, session, {})
+		expect(made.status).toBe(303)
+		const setCookie = made.headers.getSetCookie().find(c => c.startsWith('__Host-new_share_link='))
+		expect(setCookie).toMatch(/; Secure/)
+		expect(setCookie).toMatch(/; Path=\//)
+
+		const page = await https(`/parties/${partyId}`, joinCookies(session, cookiesFrom(made)))
+		expect(await page.text()).toMatch(/value="http:\/\/localhost:8787\/p\/[A-Za-z0-9_-]+"/)
+		expect(page.headers.getSetCookie().some(c => c.startsWith('__Host-new_share_link=;'))).toBe(true)
+	})
+})
+
+describe('the share-link cookie, in a shape it doesn’t expect', () => {
+	const db = testDb()
+
+	it('shows no link, even signed with the right secret', async () => {
+		const { owner, partyId } = await createPartyOf(db, 3)
+		const host = await sessionCookie(emailOf(owner))
+		for (const value of ['5', JSON.stringify({ partyId }), JSON.stringify({ partyId, token: 5 })]) {
+			const cookie = (await serializeSigned('new_share_link', value, 'test-cookie-secret', { path: '/' })).split(
+				';'
+			)[0]
+			const page = await request(`/parties/${partyId}`, { cookie: `${host}; ${cookie}` })
+			expect(shownLink(await page.text()), value).toBeUndefined()
+		}
 	})
 })

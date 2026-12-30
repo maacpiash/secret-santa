@@ -58,4 +58,25 @@ describe('cloudflareMailer', () => {
 		expect(sent[0].subject).toBe('Bob Bcc: everyone@example.test invited you')
 		expect(sent[0].from?.name).toBe('Office Reply-To: evil@example.test')
 	})
+
+	it.each([
+		[
+			'an error code',
+			Object.assign(new Error('suppressed'), { code: 'E_RECIPIENT_SUPPRESSED' }),
+			'Email Sending failed (E_RECIPIENT_SUPPRESSED): suppressed',
+		],
+		['no code', new Error('timed out'), 'Email Sending failed: timed out'],
+		['something that isn’t an Error', 'down', 'Email Sending failed: down'],
+	])('says why sending failed, with %s', async (_, thrown, message) => {
+		// eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a binding may reject with anything
+		const binding = { send: async () => Promise.reject(thrown) } as unknown as SendEmail
+		const mailer = cloudflareMailer(
+			binding,
+			{ email: 'noreply@santa.example.test', name: 'Secret Santa' },
+			'santa.example.test'
+		)
+		await expect(
+			mailer.send({ kind: 'invite', to: 'ann@example.test', subject: 'Hi', text: 'Hello' })
+		).rejects.toThrow(message)
+	})
 })

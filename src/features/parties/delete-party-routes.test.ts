@@ -19,7 +19,7 @@
 import { exports } from 'cloudflare:workers'
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { createDrawnPartyOf, createPartyOf, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
+import { createDrawnPartyOf, createPartyOf, createUser, emailOf, sessionCookie, testDb } from '../../../tests/fixtures'
 import type { PartyId } from '../../domain/types'
 import { parties } from '../../infrastructure/data/schema'
 import { STRICT_CSP } from '../../presentation/security-headers'
@@ -94,5 +94,19 @@ describe('deleting a party', () => {
 			(await request(`/parties/${partyId}/delete`, { cookie: guest, form: { confirm: 'DELETE' } })).status
 		).toBe(403)
 		expect(await exists(partyId)).toBe(true)
+	})
+})
+
+describe('deleting a party, for anyone else', () => {
+	const db = testDb()
+
+	it("is a 404 outside the party, and a guest's unconfirmed form is refused too", async () => {
+		const { partyId, guests } = await createPartyOf(db, 3)
+		const stranger = await sessionCookie(emailOf(await createUser(db)))
+		expect((await request(`/parties/${partyId}/delete`, { cookie: stranger })).status).toBe(404)
+		const guest = await sessionCookie(emailOf(guests[0]))
+		expect((await request(`/parties/${partyId}/delete`, { cookie: guest, form: { confirm: 'no' } })).status).toBe(
+			403
+		)
 	})
 })

@@ -28,6 +28,7 @@ import {
 	emailOf,
 	fakeSiteverify,
 	inviteByEmail,
+	platformOwner,
 	sessionCookie,
 	testDb,
 } from '../../../tests/fixtures'
@@ -197,5 +198,38 @@ describe('after asking for a sign-up code', () => {
 		const cookie = await sessionCookie(fresh())
 		const res = await request(`/login/code?next=${encodeURIComponent(next)}`, { cookie })
 		expect(res.headers.get('location')).toBe(next)
+	})
+})
+
+describe('pages that send you elsewhere', () => {
+	const db = testDb()
+
+	it('sends someone already logged in past the login pages', async () => {
+		const cookie = await sessionCookie(fresh())
+		expect((await request('/login?next=/account', { cookie })).headers.get('location')).toBe('/account')
+		expect((await request('/login/sent', { cookie })).headers.get('location')).toBe('/')
+	})
+
+	it('goes back to the login form from a login link without its token', async () => {
+		expect((await request('/auth/continue')).headers.get('location')).toBe('/login')
+		const posted = await request('/auth/continue', { form: { token: '' } })
+		expect(posted.status).toBe(400)
+	})
+
+	it('logs out to the login form, coming back to `next` after logging in again', async () => {
+		const loggedOut = await request('/logout', { form: {} })
+		expect(loggedOut.headers.get('location')).toBe('/login')
+		const cookie = await sessionCookie(fresh())
+		const res = await request('/logout', { cookie, form: { next: '/i/some-invite' } })
+		expect(res.headers.get('location')).toBe(`/login?next=${encodeURIComponent('/i/some-invite')}`)
+	})
+
+	it("won't delete the platform owner's account, on the page or by the form", async () => {
+		const cookie = await sessionCookie((await platformOwner(db)).email)
+		for (const form of [undefined, { confirm: 'DELETE' }]) {
+			const res = await request('/account/delete', { cookie, form })
+			expect(res.status).toBe(403)
+			expect(await textOf(res)).toContain("The platform owner's account can't be deleted.")
+		}
 	})
 })

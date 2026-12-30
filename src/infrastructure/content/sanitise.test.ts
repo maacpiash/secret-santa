@@ -227,6 +227,15 @@ describe('parseMessageHtml always gives a balanced tree', () => {
 		)
 	})
 
+	it('keeps a self-closing tag open until its parent closes', async () => {
+		expect(await clean('<div><strong/>bold</div><p>after</p>')).toBe('<p><strong>bold</strong></p><p>after</p>')
+	})
+
+	it('drops a figure whose attachment JSON is not an object, and text that is only control characters', async () => {
+		expect(await clean('<p>a</p><figure data-trix-attachment="5">x</figure><p>b</p>')).toBe('<p>a</p><p>b</p>')
+		expect(await clean('<p>a</p>\u0007<p>b</p>')).toBe('<p>a</p><p>b</p>')
+	})
+
 	it('drops the rest of the document after a script that never ends', async () => {
 		expect(await clean('<div>a</div><script>alert(1)<div>b</div>')).toBe('<p>a</p>')
 	})

@@ -38,4 +38,11 @@ describe('sign-up hook', () => {
 		await sessionCookie(`${local}@example.test`, '\u202E \n')
 		expect(await nameOf(`${local}@example.test`)).toBe(local)
 	})
+
+	it("makes the platform owner's address the platform owner, however it's typed", async () => {
+		await sessionCookie('Owner@Example.test', 'Pat Platform') // PLATFORM_OWNER_EMAIL in vitest.config.ts
+		expect(
+			(await db.select({ role: user.role }).from(user).where(eq(user.email, 'owner@example.test')).get())?.role
+		).toBe('admin')
+	})
 })

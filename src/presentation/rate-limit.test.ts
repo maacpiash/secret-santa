@@ -19,7 +19,7 @@
 // (the test runtime's own limiters are set high in vitest.config.ts; see there).
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTestParty, emailOf, fakeSiteverify, sessionCookie, testDb } from '../../tests/fixtures'
+import { createTestParty, emailOf, fakeSiteverify, platformOwner, sessionCookie, testDb } from '../../tests/fixtures'
 import { TURNSTILE_FIELD } from '../infrastructure/security/turnstile'
 import app from '../index'
 
@@ -132,5 +132,31 @@ describe('invite rate limits', () => {
 		expect(await second.text()).toContain('sent a lot of invites')
 		expect((await post(`/parties/${partyId}/invites/any-invite/resend`, {}, bindings, { cookie })).status).toBe(429)
 		expect([...byHost.counts.keys()]).toEqual([owner.id])
+	})
+})
+
+describe('organiser invite rate limits', () => {
+	const db = testDb()
+
+	it('limits the platform owner’s sends and resends, pointing back to the organisers page', async () => {
+		const { actor, email } = await platformOwner(db)
+		const cookie = await sessionCookie(email)
+		const byOwner = limiter(1)
+		const bindings = { INVITE_LIMITER: byOwner }
+		const invite = () =>
+			post('/platform/organisers/invite', { email: `o-${crypto.randomUUID()}@example.test` }, bindings, {
+				cookie,
+			})
+
+		expect((await invite()).status).toBe(303)
+		const second = await invite()
+		expect(second.status).toBe(429)
+		const html = await second.text()
+		expect(html).toContain('sent a lot of invites')
+		expect(html).toContain('href="/platform/organisers"')
+		expect((await post('/platform/organisers/invites/any-invite/resend', {}, bindings, { cookie })).status).toBe(
+			429
+		)
+		expect([...byOwner.counts.keys()]).toEqual([actor.id])
 	})
 })

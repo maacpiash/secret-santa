@@ -177,3 +177,22 @@ describe('resendInvite / revokeInvite / listInvites', () => {
 		expect(await listInvites({ db }, guest, partyId)).toEqual({ ok: false, error: 'forbidden' })
 	})
 })
+
+describe('sendInvites with nobody new', () => {
+	it('sends nothing for an empty list, or for addresses already in the party', async () => {
+		const { owner, partyId } = await createTestParty(db)
+		const member = await addMember(db, partyId)
+		const { sent, mailer } = captureMailer()
+		const deps = { db, mailer, baseUrl }
+		expect(await sendInvites(deps, owner, { partyId, emails: [], role: 'guest' })).toEqual({
+			ok: true,
+			value: { invited: [], alreadyMembers: [], alreadyInvited: [] },
+		})
+		expect(await sendInvites(deps, owner, { partyId, emails: [emailOf(member)], role: 'guest' })).toEqual({
+			ok: true,
+			value: { invited: [], alreadyMembers: [emailOf(member)], alreadyInvited: [] },
+		})
+		expect(sent).toEqual([])
+		expect(await invitesFor(partyId)).toEqual([])
+	})
+})

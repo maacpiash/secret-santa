@@ -295,3 +295,21 @@ describe('listing and removing organisers', () => {
 		expect(await roleOf(db, actor)).toBe('admin')
 	})
 })
+
+describe('accepting an organiser invite twice at once', () => {
+	const db = testDb()
+
+	it('lets both tabs through', async () => {
+		const someone = await createUser(db)
+		const { token } = await invite(db, `${someone.id}@example.test`)
+		const results = await Promise.all([
+			acceptOrganiserInvite({ db }, someone, token),
+			acceptOrganiserInvite({ db }, someone, token),
+		])
+		expect(results).toEqual([
+			{ ok: true, value: null },
+			{ ok: true, value: null },
+		])
+		expect(await roleOf(db, someone)).toBe('organiser')
+	})
+})
