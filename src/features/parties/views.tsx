@@ -611,9 +611,8 @@ function PeopleSection(props: { partyId: string; status: PartyStatus; viewerId: 
 	const inDraw = approved.filter(m => m.participates).length
 	const base = (m: Member) => `/parties/${props.partyId}/members/${m.userId}`
 
-	const action = (m: Member, path: string, label: string, field?: [string, string]) => (
+	const action = (m: Member, path: string, label: string) => (
 		<form method="post" action={`${base(m)}/${path}`} class="inline">
-			{field && <input type="hidden" name={field[0]} value={field[1]} />}
 			<button type="submit">{label}</button>
 		</form>
 	)

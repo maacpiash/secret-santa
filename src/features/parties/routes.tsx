@@ -300,7 +300,7 @@ function editorPage(
 		notice?: string
 		problem?: string
 		previewed?: boolean
-	} = {},
+	},
 	status: 200 | 400 | 429 = 200
 ) {
 	const nonce = data.editable ? newNonce() : null

@@ -306,7 +306,7 @@ export async function parseMessageHtml(html: string): Promise<MessageNode[]> {
 			href === undefined ? { type: 'element', tag, children: [] } : { type: 'element', tag, href, children: [] }
 		children().push(node)
 		if (token.hasEnd) stack.push({ node, id: token.id })
-		else if (!VOID.has(token.tag)) stack.push({ node, id: null }) // `<div/>`: open until its parent closes
+		else stack.push({ node, id: null }) // `<div/>`: open until its parent closes (`<br>`, the one void tag kept, is done above)
 	}
 	return prune(root)
 }
